@@ -30,6 +30,8 @@ namespace Arkuzo
         public string EntryFile;
         public string ImageFile;
         public bool IsBuiltIn;
+        public bool IsWorkshop;
+        public bool WantsAudio;
         public List<WallpaperOptionDef> Options = new List<WallpaperOptionDef>();
     }
 
@@ -38,6 +40,7 @@ namespace Arkuzo
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly string _appDir;
         private readonly string _builtInRoot;
+        private readonly string _workshopRoot;
         private readonly string _dataDir;
         private readonly string _configPath;
 
@@ -50,6 +53,7 @@ namespace Arkuzo
         public Dictionary<string, Dictionary<string, object>> OptionValues { get; private set; }
 
         public string BuiltInRoot { get { return _builtInRoot; } }
+        public string WorkshopRoot { get { return _workshopRoot; } }
         public string AppDir { get { return _appDir; } }
 
         public WallpaperStore()
@@ -57,6 +61,7 @@ namespace Arkuzo
             _appDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
             _builtInRoot = Path.Combine(_appDir, "wallpapers");
             _dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arkuzo");
+            _workshopRoot = Path.Combine(_dataDir, "workshop");
             _configPath = Path.Combine(_dataDir, "config.json");
             Wallpapers = new List<WallpaperItem>();
             CustomFolders = new List<string>();
@@ -84,6 +89,28 @@ namespace Arkuzo
                 {
                     WallpaperItem item = TryReadWallpaper(d, true);
                     if (item != null) Wallpapers.Add(item);
+                }
+            }
+
+            if (Directory.Exists(_workshopRoot))
+            {
+                string[] wdirs = Directory.GetDirectories(_workshopRoot);
+                Array.Sort(wdirs, StringComparer.OrdinalIgnoreCase);
+                foreach (string wd in wdirs)
+                {
+                    WallpaperItem item = TryReadWallpaper(wd, false);
+                    if (item == null) continue;
+                    item.IsWorkshop = true;
+                    bool exists = false;
+                    for (int i = 0; i < Wallpapers.Count; i++)
+                    {
+                        if (string.Equals(Wallpapers[i].Id, item.Id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            exists = true;
+                            break;
+                        }
+                    }
+                    if (!exists) Wallpapers.Add(item);
                 }
             }
 
@@ -197,6 +224,7 @@ namespace Arkuzo
             string author = "Arkuzo";
             string desc = "";
             string img = Path.Combine(folder, "image.png");
+            bool wantsAudio = false;
             List<WallpaperOptionDef> opts = new List<WallpaperOptionDef>();
 
             if (File.Exists(manifestPath))
@@ -211,6 +239,10 @@ namespace Arkuzo
                         if (root.ContainsKey("author") && root["author"] != null) author = Convert.ToString(root["author"]);
                         if (root.ContainsKey("description") && root["description"] != null) desc = Convert.ToString(root["description"]);
                         if (root.ContainsKey("entry") && root["entry"] != null) entry = Convert.ToString(root["entry"]);
+                        if (root.ContainsKey("audio") && root["audio"] != null)
+                        {
+                            try { wantsAudio = Convert.ToBoolean(root["audio"]); } catch { }
+                        }
                         if (root.ContainsKey("image") && root["image"] != null)
                         {
                             string im = Convert.ToString(root["image"]);
@@ -257,6 +289,7 @@ namespace Arkuzo
             if (!File.Exists(Path.Combine(folder, entry))) return null;
 
             WallpaperItem item = new WallpaperItem();
+            item.WantsAudio = wantsAudio;
             item.Id = builtIn ? Path.GetFileName(folder) : folder;
             item.Name = name;
             item.Author = author;

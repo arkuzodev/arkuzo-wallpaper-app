@@ -25,7 +25,23 @@ const apply = {
 if (window.arkuzo) {
   window.arkuzo.onPause((paused) => {
     effect.setOptions({ speed: paused ? 0 : savedSpeed });
+    if (paused) {
+      if (effect.req) {
+        cancelAnimationFrame(effect.req);
+        effect.req = null;
+      }
+    } else if (!effect.req && typeof effect.animationLoop === 'function') {
+      effect.animationLoop();
+    }
   });
+  if (window.arkuzo.onIdle) {
+    window.arkuzo.onIdle((idle) => {
+      if (effect.renderer && effect.renderer.setPixelRatio) {
+        effect.renderer.setPixelRatio(idle ? 0.65 : Math.min(window.devicePixelRatio || 1, 1.5));
+        if (typeof effect.resize === 'function') effect.resize();
+      }
+    });
+  }
 }
 
 if (window.octos && octos.UserOptions) {

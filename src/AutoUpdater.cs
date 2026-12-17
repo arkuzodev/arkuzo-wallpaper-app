@@ -25,7 +25,7 @@ namespace Arkuzo
 
     internal static class AutoUpdater
     {
-        public const string CurrentVersion = "1.0.0";
+        public const string CurrentVersion = "1.1.0";
         public const string RepoOwner = "arkuzodev";
         public const string RepoName = "arkuzo-wallpaper-app";
 
@@ -41,6 +41,43 @@ namespace Arkuzo
         private static string _changelogEtag;
         private static string _cachedChangelogMd;
         private static DateTime _lastChangelogMissUtc = DateTime.MinValue;
+
+        public static string GetEffectiveLocalVersion()
+        {
+            string best = CurrentVersion;
+            try
+            {
+                string appDir = AppDomain.CurrentDomain.BaseDirectory;
+                string verFile = Path.Combine(appDir, "VERSION");
+                if (File.Exists(verFile))
+                {
+                    string v = (File.ReadAllText(verFile, Encoding.UTF8) ?? "").Trim();
+                    if (v.StartsWith("v") || v.StartsWith("V")) v = v.Substring(1);
+                    if (!string.IsNullOrEmpty(v) && IsNewer(v, best))
+                    {
+                        best = v;
+                    }
+                }
+
+                string jsonFile = Path.Combine(appDir, "version.json");
+                if (File.Exists(jsonFile))
+                {
+                    string raw = File.ReadAllText(jsonFile, Encoding.UTF8);
+                    Dictionary<string, object> root = Json.Deserialize<Dictionary<string, object>>(raw);
+                    if (root != null && root.ContainsKey("version") && root["version"] != null)
+                    {
+                        string jv = Convert.ToString(root["version"]).Trim();
+                        if (jv.StartsWith("v") || jv.StartsWith("V")) jv = jv.Substring(1);
+                        if (!string.IsNullOrEmpty(jv) && IsNewer(jv, best))
+                        {
+                            best = jv;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return best;
+        }
 
         public static Task<UpdateInfo> CheckForUpdatesAsync()
         {
@@ -83,8 +120,10 @@ namespace Arkuzo
                     info = versionInfo ?? releaseInfo;
                 }
 
-                if (info != null && IsNewer(info.LatestVersion, CurrentVersion))
+                string localVer = GetEffectiveLocalVersion();
+                if (info != null && IsNewer(info.LatestVersion, localVer))
                 {
+                    info.CurrentVersion = localVer;
                     if (info.Notes == null || info.Notes.Count == 0)
                     {
                         List<string> changelogNotes = TryFetchChangelogNotes(info.LatestVersion, forceRefresh);

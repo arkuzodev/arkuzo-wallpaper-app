@@ -46,9 +46,11 @@
     bloom: 72,
     turbulence: 75,
     speed: 50,
-    fps: 144
+    fps: 60
   };
   var isPaused = false;
+  var isIdle = false;
+  var lastInteractionAt = performance.now();
 
   var activityTarget = 0;
   var activitySmooth = 0;
@@ -61,6 +63,7 @@
   var camY = 0;
 
   window.addEventListener('pointermove', function (e) {
+    lastInteractionAt = performance.now();
     if (window.innerWidth > 0 && window.innerHeight > 0) {
       mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
       mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
@@ -115,6 +118,18 @@
     '  );',
     '}',
     '',
+    'float fbm3(vec2 p) {',
+    '  float v = 0.0;',
+    '  float a = 0.5;',
+    '  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);',
+    '  for (int i = 0; i < 3; i++) {',
+    '    v += a * noise2(p);',
+    '    p = rot * p * 2.04 + vec2(17.3, 31.7);',
+    '    a *= 0.5;',
+    '  }',
+    '  return v;',
+    '}',
+    '',
     'float fbm4(vec2 p) {',
     '  float v = 0.0;',
     '  float a = 0.5;',
@@ -141,8 +156,8 @@
     '}',
     '',
     'float nebulaCloud(vec2 p) {',
-    '  vec2 w1 = vec2(fbm4(p), fbm4(p + vec2(5.2, 1.3)));',
-    '  return fbm4(p * 1.35 + w1 * (1.1 + 0.7 * uTurb));',
+    '  vec2 w1 = vec2(fbm3(p), fbm3(p + vec2(5.2, 1.3)));',
+    '  return fbm3(p * 1.35 + w1 * (1.1 + 0.7 * uTurb));',
     '}',
     '',
     'float starGrid(vec2 sp, float scale, float density, float size) {',
@@ -428,7 +443,7 @@
 
   function initWebGL() {
     try {
-      gl = glCanvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }) ||
+      gl = glCanvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'default' }) ||
            glCanvas.getContext('experimental-webgl', { alpha: false, antialias: false, depth: false, stencil: false });
       if (!gl) return false;
 
@@ -490,11 +505,25 @@
   var width = 0;
   var height = 0;
 
+  // Pre-baked 32x32 glow sprite so drawStars never allocates radial gradients per frame
+  var glowSprite = document.createElement('canvas');
+  glowSprite.width = 32;
+  glowSprite.height = 32;
+  (function () {
+    var gctx = glowSprite.getContext('2d');
+    var g = gctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.32, 'rgba(220,232,255,0.28)');
+    g.addColorStop(1, 'rgba(220,232,255,0)');
+    gctx.fillStyle = g;
+    gctx.fillRect(0, 0, 32, 32);
+  })();
+
   function resize() {
     width = window.innerWidth || 1920;
     height = window.innerHeight || 1080;
 
-    var starDpr = Math.min(2, window.devicePixelRatio || 1);
+    var starDpr = 1;
     starCanvas.width = Math.round(width * starDpr);
     starCanvas.height = Math.round(height * starDpr);
     starCtx.setTransform(starDpr, 0, 0, starDpr, 0, 0);
@@ -505,11 +534,15 @@
       var gh = Math.max(180, Math.round(height * glDpr));
       glCanvas.width = gw;
       glCanvas.height = gh;
-      resizeFBO(fbos.scene, gw, gh);
-      resizeFBO(fbos.halfA, Math.max(160, gw >> 1), Math.max(90, gh >> 1));
-      resizeFBO(fbos.halfB, Math.max(160, gw >> 1), Math.max(90, gh >> 1));
-      resizeFBO(fbos.qtrA, Math.max(80, gw >> 2), Math.max(45, gh >> 2));
-      resizeFBO(fbos.qtrB, Math.max(80, gw >> 2), Math.max(45, gh >> 2));
+
+      var sceneScale = 0.72;
+      var sw = Math.max(320, Math.round(gw * sceneScale));
+      var sh = Math.max(180, Math.round(gh * sceneScale));
+      resizeFBO(fbos.scene, sw, sh);
+      resizeFBO(fbos.halfA, Math.max(160, sw >> 1), Math.max(90, sh >> 1));
+      resizeFBO(fbos.halfB, Math.max(160, sw >> 1), Math.max(90, sh >> 1));
+      resizeFBO(fbos.qtrA, Math.max(80, sw >> 2), Math.max(45, sh >> 2));
+      resizeFBO(fbos.qtrB, Math.max(80, sw >> 2), Math.max(45, sh >> 2));
     }
   }
   resize();
@@ -551,14 +584,9 @@
 
       if (s.bright) {
         var gr = s.r * 4.2;
-        var g = starCtx.createRadialGradient(sx, sy, 0, sx, sy, gr);
-        g.addColorStop(0, 'rgba(255,255,255,' + a + ')');
-        g.addColorStop(0.32, 'rgba(220,232,255,' + (a * 0.28) + ')');
-        g.addColorStop(1, 'rgba(220,232,255,0)');
-        starCtx.fillStyle = g;
-        starCtx.beginPath();
-        starCtx.arc(sx, sy, gr, 0, TAU);
-        starCtx.fill();
+        starCtx.globalAlpha = a;
+        starCtx.drawImage(glowSprite, sx - gr, sy - gr, gr * 2, gr * 2);
+        starCtx.globalAlpha = 1;
       }
 
       starCtx.fillStyle = 'rgba(245,248,255,' + a + ')';
@@ -676,14 +704,16 @@
 
   var simTime = 0;
   var lastFrame = 0;
+  var lastStarFrame = 0;
   var rafId = 0;
 
   function frame(now) {
     rafId = 0;
     if (isPaused || document.hidden) return;
-    var targetFps = Math.max(15, Math.min(240, cfg.fps || 144));
-    var uncapped = targetFps >= 140;
-    var minStep = 1000 / targetFps;
+    var targetFps = Math.max(15, Math.min(240, cfg.fps || 60));
+    var effectiveFps = (isIdle || (now - lastInteractionAt > 20000)) ? Math.min(targetFps, 24) : targetFps;
+    var uncapped = effectiveFps >= 140;
+    var minStep = 1000 / effectiveFps;
     if (uncapped || !lastFrame || now - lastFrame >= minStep - 1.5) {
       var dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0.016;
       lastFrame = now;
@@ -698,7 +728,11 @@
       }
 
       drawGL(simTime);
-      drawStars(simTime, dt);
+      if (meteors.length > 0 || !lastStarFrame || now - lastStarFrame >= 50) {
+        var starDt = lastStarFrame ? Math.min(0.2, (now - lastStarFrame) / 1000) : dt;
+        lastStarFrame = now;
+        drawStars(simTime, starDt);
+      }
     }
     rafId = requestAnimationFrame(frame);
   }
@@ -714,6 +748,12 @@
     if (!document.hidden && !isPaused) startLoop();
   });
 
+  if (window.arkuzo && window.arkuzo.onIdle) {
+    window.arkuzo.onIdle(function (idle) {
+      isIdle = !!idle;
+    });
+  }
+
   startLoop();
 
   window.SpaceBG = {
@@ -725,11 +765,16 @@
           rafId = 0;
         }
       } else {
+        lastInteractionAt = performance.now();
         startLoop();
       }
     },
+    setIdle: function (idle) {
+      isIdle = !!idle;
+    },
     setOptions: function (opts) {
       if (!opts) return;
+      lastInteractionAt = performance.now();
       var rebuild = false;
       if (opts.theme && THEMES[opts.theme]) {
         cfg.theme = opts.theme;

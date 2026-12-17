@@ -41,11 +41,13 @@ namespace Arkuzo
         private readonly WallpaperStore _store;
         private readonly WallpaperHost _host;
         private readonly SystemTelemetry _telemetry;
+        private readonly AudioCapture _audio;
         private readonly FullscreenWatcher _watcher;
         private readonly NotifyIcon _tray;
         private readonly ContextMenuStrip _trayMenu;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly bool _startMinimized;
+        private readonly bool _noUpdate;
         private readonly System.Windows.Forms.Timer _updateTimer;
 
         private CoreWebView2Controller _uiController;
@@ -57,10 +59,11 @@ namespace Arkuzo
         private string _dismissedPopupVersion;
         private bool _checkingUpdate;
 
-        public ManagerForm(WallpaperStore store, bool startMinimized)
+        public ManagerForm(WallpaperStore store, bool startMinimized, bool noUpdate)
         {
             _store = store;
             _startMinimized = startMinimized;
+            _noUpdate = noUpdate;
 
             Text = "Arkuzo";
             FormBorderStyle = FormBorderStyle.None;
@@ -78,24 +81,32 @@ namespace Arkuzo
 
             _host = new WallpaperHost(_store);
             _telemetry = new SystemTelemetry();
+            _audio = new AudioCapture();
             _watcher = new FullscreenWatcher();
             _watcher.Enabled = _store.AutoPause;
 
             _telemetry.TelemetryReady += delegate(string json) { _host.SendTelemetryJson(json); };
+            _audio.AudioReady += delegate(string json) { _host.SendAudioJson(json); };
             _watcher.CoverStateChanged += delegate(bool covered)
             {
                 if (_store.AutoPause && !_manualPause)
                 {
-                    _host.SetPaused(covered);
+                    _host.SetPaused(covered, covered);
                 }
+            };
+            _watcher.IdleStateChanged += delegate(bool idle)
+            {
+                _host.SetIdle(idle);
             };
             _host.PauseStateChanged += delegate(bool paused)
             {
                 _telemetry.SetPaused(paused);
+                SyncAudioCaptureState();
                 if (IsHandleCreated) BeginInvoke(new Action(PushStatus));
             };
             _host.Initialized += delegate
             {
+                SyncAudioCaptureState();
                 if (Visible && _uiController == null && IsHandleCreated)
                 {
                     BeginInvoke(new Action(delegate { AttachUiAsync(); }));
@@ -174,7 +185,10 @@ namespace Arkuzo
                 {
                     _host.SetPaused(false);
                 }
-                StartStartupUpdateCheck();
+                if (!_noUpdate)
+                {
+                    StartStartupUpdateCheck();
+                }
             }
             catch (Exception ex)
             {
@@ -294,6 +308,7 @@ namespace Arkuzo
                         _store.SelectedId = target.Id;
                         _store.SaveConfig();
                         _host.NavigateTo(target);
+                        SyncAudioCaptureState();
                         PushFullState();
                     }
                 }
@@ -347,6 +362,21 @@ namespace Arkuzo
                     _store.RemoveCustomFolder(Convert.ToString(msg["folder"]));
                     PushFullState();
                 }
+                else if (type == "fetchWorkshop")
+                {
+                    bool force = msg.ContainsKey("force") && Convert.ToBoolean(msg["force"]);
+                    FetchWorkshopAsync(force);
+                }
+                else if (type == "installWorkshopTheme")
+                {
+                    string wid = Convert.ToString(msg.ContainsKey("id") ? msg["id"] : "");
+                    InstallWorkshopThemeAsync(wid);
+                }
+                else if (type == "uninstallWorkshopTheme")
+                {
+                    string wid = Convert.ToString(msg.ContainsKey("id") ? msg["id"] : "");
+                    UninstallWorkshopTheme(wid);
+                }
             }
             catch { }
         }
@@ -378,6 +408,7 @@ namespace Arkuzo
                     w["description"] = item.Description;
                     w["folderPath"] = item.FolderPath;
                     w["isBuiltIn"] = item.IsBuiltIn;
+                    w["isWorkshop"] = item.IsWorkshop;
                     w["imageUrl"] = GetImageUrl(item);
 
                     List<Dictionary<string, object>> opts = new List<Dictionary<string, object>>();
@@ -406,7 +437,8 @@ namespace Arkuzo
                 data["paused"] = _host.IsPaused;
                 data["autoPause"] = _store.AutoPause;
                 data["startup"] = _store.IsStartupEnabled();
-                data["appVersion"] = AutoUpdater.CurrentVersion;
+                data["appVersion"] = AutoUpdater.GetEffectiveLocalVersion();
+                data["devMode"] = _noUpdate;
                 data["resolution"] = string.Format("{0}×{1}", b.Width, b.Height);
                 data["options"] = sel != null ? _store.GetEffectiveOptions(sel) : new Dictionary<string, object>();
 
@@ -478,8 +510,16 @@ namespace Arkuzo
             _tray.Visible = false;
             _tray.Dispose();
             _watcher.Dispose();
+            _audio.Dispose();
             _telemetry.Dispose();
             _host.Dispose();
+        }
+
+        private void SyncAudioCaptureState()
+        {
+            WallpaperItem cur = _store.GetSelected();
+            bool shouldCapture = !_host.IsPaused && cur != null && cur.WantsAudio;
+            _audio.SetActive(shouldCapture);
         }
 
         private async void StartStartupUpdateCheck()
@@ -567,6 +607,20 @@ namespace Arkuzo
 
         private async void CheckUpdatesManualAsync()
         {
+            if (_noUpdate)
+            {
+                if (_uiWeb != null)
+                {
+                    try
+                    {
+                        Dictionary<string, object> msg = new Dictionary<string, object>();
+                        msg["type"] = "updateDisabled";
+                        _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+                    }
+                    catch { }
+                }
+                return;
+            }
             UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync(true);
             if (info != null)
             {
@@ -587,6 +641,73 @@ namespace Arkuzo
                 }
                 catch { }
             }
+        }
+
+        private async void FetchWorkshopAsync(bool force)
+        {
+            WorkshopFetchResult res = await WorkshopService.FetchThemesAsync(_store.WorkshopRoot, force);
+            if (_uiWeb == null) return;
+            try
+            {
+                List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
+                foreach (WorkshopThemeInfo t in res.Themes)
+                {
+                    Dictionary<string, object> d = new Dictionary<string, object>();
+                    d["id"] = t.Id;
+                    d["name"] = t.Name;
+                    d["author"] = t.Author;
+                    d["description"] = t.Description;
+                    d["imageUrl"] = t.ImageUrl;
+                    d["installed"] = t.Installed;
+                    list.Add(d);
+                }
+
+                Dictionary<string, object> msg = new Dictionary<string, object>();
+                msg["type"] = "workshopList";
+                msg["items"] = list;
+                msg["error"] = res.Error ?? "";
+                _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+            }
+            catch { }
+        }
+
+        private async void InstallWorkshopThemeAsync(string id)
+        {
+            bool ok = await WorkshopService.InstallThemeAsync(id, _store.WorkshopRoot);
+            if (ok)
+            {
+                _store.RefreshWallpapers();
+                PushFullState();
+            }
+
+            if (_uiWeb != null)
+            {
+                try
+                {
+                    Dictionary<string, object> msg = new Dictionary<string, object>();
+                    msg["type"] = "workshopInstallResult";
+                    msg["id"] = id;
+                    msg["ok"] = ok;
+                    _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+                }
+                catch { }
+            }
+
+            FetchWorkshopAsync(false);
+        }
+
+        private void UninstallWorkshopTheme(string id)
+        {
+            bool wasSelected = string.Equals(_store.SelectedId, id, StringComparison.OrdinalIgnoreCase);
+            WorkshopService.UninstallTheme(id, _store.WorkshopRoot);
+            _store.RefreshWallpapers();
+            if (wasSelected && _store.GetSelected() != null)
+            {
+                _host.NavigateTo(_store.GetSelected());
+            }
+            SyncAudioCaptureState();
+            PushFullState();
+            FetchWorkshopAsync(false);
         }
 
         private void PushUpdateAvailable(UpdateInfo info, bool openModal)

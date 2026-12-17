@@ -64,6 +64,7 @@ namespace Arkuzo
 
             bool startMinimized = false;
             bool bootstrapOnly = false;
+            bool noUpdate = false;
             if (args != null)
             {
                 for (int i = 0; i < args.Length; i++)
@@ -77,10 +78,18 @@ namespace Arkuzo
                     {
                         bootstrapOnly = true;
                     }
+                    else if (a == "--no-update" || a == "--dev")
+                    {
+                        noUpdate = true;
+                    }
                 }
             }
 
-            if (!Bootstrap.EnsureRuntimeFiles(AppDomain.CurrentDomain.BaseDirectory))
+            bool ready = noUpdate
+                ? Bootstrap.EnsureWebView2Only(AppDomain.CurrentDomain.BaseDirectory)
+                : Bootstrap.EnsureRuntimeFiles(AppDomain.CurrentDomain.BaseDirectory);
+
+            if (!ready)
             {
                 GC.KeepAlive(mutex);
                 return;
@@ -92,18 +101,18 @@ namespace Arkuzo
                 return;
             }
 
-            RunApp(startMinimized);
+            RunApp(startMinimized, noUpdate);
 
             GC.KeepAlive(mutex);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static void RunApp(bool startMinimized)
+        private static void RunApp(bool startMinimized, bool noUpdate)
         {
             WallpaperStore store = new WallpaperStore();
             store.Load();
 
-            using (ManagerForm form = new ManagerForm(store, startMinimized))
+            using (ManagerForm form = new ManagerForm(store, startMinimized, noUpdate))
             {
                 Application.Run(form);
             }

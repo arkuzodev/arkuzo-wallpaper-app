@@ -49,10 +49,13 @@ namespace Arkuzo
         private CoreWebView2 _webView;
         private bool _paused;
         private bool _suspended;
+        private bool _hideOnSuspend;
+        private bool _idle;
         private WallpaperItem _currentItem;
         private string _lastTelemetryJson;
 
         public bool IsPaused { get { return _paused; } }
+        public WallpaperItem CurrentItem { get { return _currentItem; } }
         public CoreWebView2Environment SharedEnvironment { get { return _env; } }
         public event Action<bool> PauseStateChanged;
         public event Action Initialized;
@@ -70,7 +73,7 @@ namespace Arkuzo
             _hostForm.Bounds = bounds;
 
             _suspendTimer = new System.Windows.Forms.Timer();
-            _suspendTimer.Interval = 2400;
+            _suspendTimer.Interval = 350;
             _suspendTimer.Tick += OnSuspendTimerTick;
         }
 
@@ -162,9 +165,51 @@ namespace Arkuzo
   var opts = {};
   var optListeners = { load: [], change: [] };
   var pcListeners = [];
+  var audioListeners = [];
   var pauseListeners = [];
+  var idleListeners = [];
   var lastPc = null;
   var lastPaused = false;
+  var lastIdle = false;
+  var renderedFrames = 0;
+  var pausedQueue = [];
+  var nativeRafMap = {};
+  var nextFakeId = -1;
+  var origRAF = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : null;
+  var origCAF = window.cancelAnimationFrame ? window.cancelAnimationFrame.bind(window) : null;
+
+  if (origRAF && origCAF) {
+    window.requestAnimationFrame = function(cb) {
+      if (typeof cb !== 'function') return 0;
+      if (!lastPaused || renderedFrames < 2) {
+        var fakeId = nextFakeId--;
+        var realId = origRAF(function(ts) {
+          delete nativeRafMap[fakeId];
+          renderedFrames++;
+          cb(ts);
+        });
+        nativeRafMap[fakeId] = realId;
+        return fakeId;
+      }
+      var heldId = nextFakeId--;
+      pausedQueue.push({ id: heldId, cb: cb });
+      return heldId;
+    };
+
+    window.cancelAnimationFrame = function(id) {
+      if (nativeRafMap[id] !== undefined) {
+        origCAF(nativeRafMap[id]);
+        delete nativeRafMap[id];
+        return;
+      }
+      for (var i = pausedQueue.length - 1; i >= 0; i--) {
+        if (pausedQueue[i].id === id) {
+          pausedQueue.splice(i, 1);
+          break;
+        }
+      }
+    };
+  }
 
   function fire(arr, arg) {
     for (var i = 0; i < arr.length; i++) {
@@ -174,7 +219,9 @@ namespace Arkuzo
 
   window.arkuzo = {
     onTelemetry: function(fn) { if (typeof fn === 'function') { pcListeners.push(fn); if (lastPc) fn(lastPc); } },
+    onAudio: function(fn) { if (typeof fn === 'function') { audioListeners.push(fn); } },
     onPause: function(fn) { if (typeof fn === 'function') { pauseListeners.push(fn); fn(lastPaused); } },
+    onIdle: function(fn) { if (typeof fn === 'function') { idleListeners.push(fn); fn(lastIdle); } },
     getOptions: function() { return opts; }
   };
 
@@ -211,9 +258,28 @@ namespace Arkuzo
       } else if (m.type === 'pc' && m.data) {
         lastPc = m.data;
         fire(pcListeners, m.data);
+      } else if (m.type === 'audio' && m.data) {
+        fire(audioListeners, m.data);
       } else if (m.type === 'pause') {
+        var wasPaused = lastPaused;
         lastPaused = !!m.paused;
         fire(pauseListeners, lastPaused);
+        if (wasPaused && !lastPaused && pausedQueue.length > 0 && origRAF) {
+          var toFlush = pausedQueue.splice(0, pausedQueue.length);
+          for (var qi = 0; qi < toFlush.length; qi++) {
+            (function(item) {
+              var realId = origRAF(function(ts) {
+                delete nativeRafMap[item.id];
+                renderedFrames++;
+                item.cb(ts);
+              });
+              nativeRafMap[item.id] = realId;
+            })(toFlush[qi]);
+          }
+        }
+      } else if (m.type === 'idle') {
+        lastIdle = !!m.idle;
+        fire(idleListeners, lastIdle);
       }
     });
   }
@@ -223,16 +289,26 @@ namespace Arkuzo
         private void WakeForLiveEdit()
         {
             _suspendTimer.Stop();
+            _hideOnSuspend = false;
             if (_suspended && _webView != null)
             {
                 try { _webView.Resume(); } catch { }
                 _suspended = false;
+            }
+            if (_controller != null && !_controller.IsVisible)
+            {
+                _controller.IsVisible = true;
             }
             if (_paused)
             {
                 _paused = false;
                 if (PauseStateChanged != null) PauseStateChanged(false);
                 PostMessage(new Dictionary<string, object> { { "type", "pause" }, { "paused", false } });
+            }
+            if (_idle)
+            {
+                _idle = false;
+                PostMessage(new Dictionary<string, object> { { "type", "idle" }, { "idle", false } });
             }
         }
 
@@ -266,6 +342,7 @@ namespace Arkuzo
                 SendTelemetryJson(_lastTelemetryJson);
             }
             PostMessage(new Dictionary<string, object> { { "type", "pause" }, { "paused", _paused } });
+            PostMessage(new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
         }
 
         public void SendAllOptions(WallpaperItem item)
@@ -312,42 +389,73 @@ namespace Arkuzo
             catch { }
         }
 
+        public void SendAudioJson(string rawAudioJson)
+        {
+            if (_webView == null || _paused || _suspended) return;
+            try
+            {
+                if (_hostForm.InvokeRequired)
+                {
+                    _hostForm.BeginInvoke(new Action<string>(SendAudioJson), rawAudioJson);
+                    return;
+                }
+                _webView.PostWebMessageAsJson("{\"type\":\"audio\",\"data\":" + rawAudioJson + "}");
+            }
+            catch { }
+        }
+
+        public void SetIdle(bool idle)
+        {
+            if (_idle == idle) return;
+            _idle = idle;
+            if (_webView != null && !_paused && !_suspended)
+            {
+                PostMessage(new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
+            }
+        }
+
         public void SetPaused(bool paused)
         {
+            SetPaused(paused, false);
+        }
+
+        public void SetPaused(bool paused, bool hideForSuspend)
+        {
             if (_paused == paused) return;
+
             _paused = paused;
+            _hideOnSuspend = false;
             if (PauseStateChanged != null) PauseStateChanged(_paused);
 
             if (_webView == null) return;
 
+            _suspendTimer.Stop();
+            if (_suspended)
+            {
+                try { _webView.Resume(); } catch { }
+                _suspended = false;
+            }
+            if (_controller != null && !_controller.IsVisible)
+            {
+                _controller.IsVisible = true;
+            }
+
             if (!paused)
             {
-                _suspendTimer.Stop();
-                if (_suspended)
-                {
-                    try { _webView.Resume(); } catch { }
-                    _suspended = false;
-                }
                 PostMessage(new Dictionary<string, object> { { "type", "pause" }, { "paused", false } });
+                PostMessage(new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
                 if (!string.IsNullOrEmpty(_lastTelemetryJson)) SendTelemetryJson(_lastTelemetryJson);
             }
             else
             {
+                // Freeze rAF via bridge while keeping _controller.IsVisible = true so static wallpaper remains visible
                 PostMessage(new Dictionary<string, object> { { "type", "pause" }, { "paused", true } });
-                _suspendTimer.Stop();
-                _suspendTimer.Start();
             }
         }
 
-        private async void OnSuspendTimerTick(object sender, EventArgs e)
+        private void OnSuspendTimerTick(object sender, EventArgs e)
         {
             _suspendTimer.Stop();
-            if (!_paused || _webView == null || _suspended) return;
-            try
-            {
-                _suspended = await _webView.TrySuspendAsync();
-            }
-            catch { }
         }
 
         private void PostMessage(object payload)

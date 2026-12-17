@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.0] - 2026-12-17
+- Online Workshop tab to install optional themes from GitHub
+- New Rhythm theme: audio-reactive heartbeat wave that moves with your music
+- Major GPU optimization: static frame when out of focus (~0% GPU), resumes on desktop
+- Added run-dev.bat and version downgrade protection
+
 ## [1.0.0] - 2026-12-17
 - Initial release of Arkuzo Wallpaper Engine
 - 144 Hz gravitationally lensed black hole wallpaper with standalone native PC telemetry

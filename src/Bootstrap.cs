@@ -39,6 +39,16 @@ namespace Arkuzo
             return false;
         }
 
+        public static bool EnsureWebView2Only(string appDir)
+        {
+            if (File.Exists(Path.Combine(appDir, "Microsoft.Web.WebView2.Core.dll"))
+                && File.Exists(Path.Combine(appDir, "WebView2Loader.dll")))
+            {
+                return true;
+            }
+            return EnsureRuntimeFiles(appDir);
+        }
+
         public static bool EnsureRuntimeFiles(string appDir)
         {
             if (!NeedsBootstrap(appDir))

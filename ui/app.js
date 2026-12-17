@@ -27,6 +27,14 @@
   var cardGrid = document.getElementById('card-grid');
   var wpCount = document.getElementById('wp-count');
   var customList = document.getElementById('custom-list');
+  var workshopGrid = document.getElementById('workshop-grid');
+  var wsStatus = document.getElementById('ws-status');
+  var btnWsRefresh = document.getElementById('btn-ws-refresh');
+
+  var workshopLoaded = false;
+  var workshopItems = [];
+  var workshopError = '';
+  var installingIds = {};
 
   var inspHead = document.getElementById('insp-head');
   var inspTitle = document.getElementById('insp-title');
@@ -58,7 +66,107 @@
   var isInstallingUpdate = false;
 
   function send(msg) {
-    if (window.chrome && window.chrome.webview) {
+    function renderWorkshop() {
+    workshopGrid.innerHTML = '';
+    if (workshopError) {
+      wsStatus.hidden = false;
+      wsStatus.textContent = workshopError;
+    } else if (!workshopItems.length) {
+      wsStatus.hidden = false;
+      wsStatus.innerHTML = 'No optional themes found in <code>workshop/</code> on GitHub yet. Drop any theme folder (with <code>index.html</code> and <code>octos.json</code>) into <code>workshop/</code> and push to <code>main</code>, then click Refresh.';
+    } else {
+      wsStatus.hidden = true;
+    }
+
+    workshopItems.forEach(function (item) {
+      var isInstalled = !!item.installed;
+      var isActive = isInstalled && state.selectedId === item.id;
+      var isBusy = !!installingIds[item.id];
+
+      var card = document.createElement('div');
+      card.className = 'ws-card' + (isInstalled ? ' installed' : '');
+
+      var thumbWrap = document.createElement('div');
+      thumbWrap.className = 'ws-thumb-wrap';
+      if (item.imageUrl) {
+        var img = document.createElement('img');
+        img.className = 'ws-thumb';
+        img.src = item.imageUrl;
+        img.alt = item.name;
+        img.onerror = function () { img.style.display = 'none'; };
+        thumbWrap.appendChild(img);
+      }
+
+      if (isActive || isInstalled) {
+        var badge = document.createElement('span');
+        badge.className = 'ws-badge';
+        badge.textContent = isActive ? 'Active' : 'Installed';
+        thumbWrap.appendChild(badge);
+      }
+
+      var body = document.createElement('div');
+      body.className = 'ws-body';
+
+      var head = document.createElement('div');
+      head.className = 'ws-title-row';
+      var title = document.createElement('b');
+      title.textContent = item.name || item.id;
+      var auth = document.createElement('span');
+      auth.className = 'ws-author';
+      auth.textContent = item.author || 'Arkuzo';
+      head.appendChild(title);
+      head.appendChild(auth);
+
+      var desc = document.createElement('p');
+      desc.className = 'ws-desc';
+      desc.textContent = item.description || 'Optional online wallpaper theme';
+
+      var actions = document.createElement('div');
+      actions.className = 'ws-actions';
+
+      if (!isInstalled) {
+        var instBtn = document.createElement('button');
+        instBtn.type = 'button';
+        instBtn.className = 'ws-btn-install';
+        instBtn.disabled = isBusy;
+        instBtn.textContent = isBusy ? 'Installing...' : 'Install';
+        instBtn.addEventListener('click', function () {
+          installingIds[item.id] = true;
+          renderWorkshop();
+          send({ type: 'installWorkshopTheme', id: item.id });
+        });
+        actions.appendChild(instBtn);
+      } else {
+        var applyBtn = document.createElement('button');
+        applyBtn.type = 'button';
+        applyBtn.className = 'ws-btn-apply';
+        applyBtn.textContent = isActive ? 'Active in Library' : 'Apply Theme';
+        applyBtn.addEventListener('click', function () {
+          send({ type: 'selectWallpaper', id: item.id });
+        });
+
+        var rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'rm-btn';
+        rmBtn.textContent = 'Uninstall';
+        rmBtn.addEventListener('click', function () {
+          send({ type: 'uninstallWorkshopTheme', id: item.id });
+        });
+
+        actions.appendChild(applyBtn);
+        actions.appendChild(rmBtn);
+      }
+
+      body.appendChild(head);
+      body.appendChild(desc);
+      body.appendChild(actions);
+      card.appendChild(thumbWrap);
+      card.appendChild(body);
+      workshopGrid.appendChild(card);
+    });
+  }
+
+  if (window.chrome && window.chrome.webview) {
       window.chrome.webview.postMessage(msg);
     }
   }
@@ -200,7 +308,24 @@
     positionSlider(navTabs, navSlider);
     viewLibrary.hidden = activeTab !== 'library';
     viewWorkshop.hidden = activeTab !== 'workshop';
+    if (activeTab === 'workshop' && !workshopLoaded) {
+      requestWorkshop(false);
+    }
   });
+
+  btnWsRefresh.addEventListener('click', function () {
+    requestWorkshop(true);
+  });
+
+  function requestWorkshop(force) {
+    btnWsRefresh.disabled = true;
+    btnWsRefresh.textContent = 'Loading...';
+    if (!workshopItems.length) {
+      wsStatus.hidden = false;
+      wsStatus.textContent = 'Checking online themes from GitHub...';
+    }
+    send({ type: 'fetchWorkshop', force: !!force });
+  }
 
   filterTabs.addEventListener('click', function (e) {
     var b = e.target.closest('.seg-btn');
@@ -231,7 +356,7 @@
   function renderStatus() {
     statusPill.classList.toggle('paused', !!state.paused);
     statusText.textContent = state.paused ? 'Paused' : ('Active · ' + (state.resolution || '1920×1080'));
-    if (state.appVersion) appVersionEl.textContent = 'v' + state.appVersion;
+    if (state.appVersion) appVersionEl.textContent = 'v' + state.appVersion + (state.devMode ? ' · Dev' : '');
     syncToggle(togAutoPause, state.autoPause);
     syncToggle(togStartup, state.startup);
   }
@@ -309,9 +434,9 @@
       cardGrid.appendChild(card);
     });
 
-    // Custom list in Browse Workshop tab
+    // Custom list in Browse Workshop tab (exclude built-in and workshop-managed themes)
     customList.innerHTML = '';
-    (state.wallpapers || []).filter(function (w) { return !w.isBuiltIn; }).forEach(function (w) {
+    (state.wallpapers || []).filter(function (w) { return !w.isBuiltIn && !w.isWorkshop; }).forEach(function (w) {
       var row = document.createElement('div');
       row.className = 'custom-row';
       var info = document.createElement('div');
@@ -509,6 +634,106 @@
     });
   }
 
+  function renderWorkshop() {
+    workshopGrid.innerHTML = '';
+    if (workshopError) {
+      wsStatus.hidden = false;
+      wsStatus.textContent = workshopError;
+    } else if (!workshopItems.length) {
+      wsStatus.hidden = false;
+      wsStatus.innerHTML = 'No optional themes found in <code>workshop/</code> on GitHub yet. Drop any theme folder (with <code>index.html</code> and <code>octos.json</code>) into <code>workshop/</code> and push to <code>main</code>, then click Refresh.';
+    } else {
+      wsStatus.hidden = true;
+    }
+
+    workshopItems.forEach(function (item) {
+      var isInstalled = !!item.installed;
+      var isActive = isInstalled && state.selectedId === item.id;
+      var isBusy = !!installingIds[item.id];
+
+      var card = document.createElement('div');
+      card.className = 'ws-card' + (isInstalled ? ' installed' : '');
+
+      var thumbWrap = document.createElement('div');
+      thumbWrap.className = 'ws-thumb-wrap';
+      if (item.imageUrl) {
+        var img = document.createElement('img');
+        img.className = 'ws-thumb';
+        img.src = item.imageUrl;
+        img.alt = item.name;
+        img.onerror = function () { img.style.display = 'none'; };
+        thumbWrap.appendChild(img);
+      }
+
+      if (isActive || isInstalled) {
+        var badge = document.createElement('span');
+        badge.className = 'ws-badge';
+        badge.textContent = isActive ? 'Active' : 'Installed';
+        thumbWrap.appendChild(badge);
+      }
+
+      var body = document.createElement('div');
+      body.className = 'ws-body';
+
+      var head = document.createElement('div');
+      head.className = 'ws-title-row';
+      var title = document.createElement('b');
+      title.textContent = item.name || item.id;
+      var auth = document.createElement('span');
+      auth.className = 'ws-author';
+      auth.textContent = item.author || 'Arkuzo';
+      head.appendChild(title);
+      head.appendChild(auth);
+
+      var desc = document.createElement('p');
+      desc.className = 'ws-desc';
+      desc.textContent = item.description || 'Optional online wallpaper theme';
+
+      var actions = document.createElement('div');
+      actions.className = 'ws-actions';
+
+      if (!isInstalled) {
+        var instBtn = document.createElement('button');
+        instBtn.type = 'button';
+        instBtn.className = 'ws-btn-install';
+        instBtn.disabled = isBusy;
+        instBtn.textContent = isBusy ? 'Installing...' : 'Install';
+        instBtn.addEventListener('click', function () {
+          installingIds[item.id] = true;
+          renderWorkshop();
+          send({ type: 'installWorkshopTheme', id: item.id });
+        });
+        actions.appendChild(instBtn);
+      } else {
+        var applyBtn = document.createElement('button');
+        applyBtn.type = 'button';
+        applyBtn.className = 'ws-btn-apply';
+        applyBtn.textContent = isActive ? 'Active in Library' : 'Apply Theme';
+        applyBtn.addEventListener('click', function () {
+          send({ type: 'selectWallpaper', id: item.id });
+        });
+
+        var rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'rm-btn';
+        rmBtn.textContent = 'Uninstall';
+        rmBtn.addEventListener('click', function () {
+          send({ type: 'uninstallWorkshopTheme', id: item.id });
+        });
+
+        actions.appendChild(applyBtn);
+        actions.appendChild(rmBtn);
+      }
+
+      body.appendChild(head);
+      body.appendChild(desc);
+      body.appendChild(actions);
+      card.appendChild(thumbWrap);
+      card.appendChild(body);
+      workshopGrid.appendChild(card);
+    });
+  }
+
   if (window.chrome && window.chrome.webview) {
     window.chrome.webview.addEventListener('message', function (ev) {
       var m = ev.data;
@@ -533,10 +758,23 @@
       } else if (m.type === 'updateUpToDate') {
         btnCheckUpdate.textContent = 'Up to date ✓';
         setTimeout(function () { btnCheckUpdate.textContent = 'Check for updates'; }, 2500);
+      } else if (m.type === 'updateDisabled') {
+        btnCheckUpdate.textContent = 'Dev mode (off)';
+        setTimeout(function () { btnCheckUpdate.textContent = 'Check for updates'; }, 2500);
       } else if (m.type === 'updateProgress') {
         updProgWrap.hidden = false;
         updProgBar.style.width = (m.percent || 0) + '%';
         updProgTxt.textContent = m.status || '';
+      } else if (m.type === 'workshopList') {
+        workshopLoaded = true;
+        btnWsRefresh.disabled = false;
+        btnWsRefresh.textContent = 'Refresh';
+        workshopItems = m.items || [];
+        workshopError = m.error || '';
+        renderWorkshop();
+      } else if (m.type === 'workshopInstallResult') {
+        if (m.id) delete installingIds[m.id];
+        renderWorkshop();
       }
     });
   }
@@ -559,6 +797,32 @@
     } else if (window.location.search.indexOf('previewBanner=1') !== -1) {
       pendingUpdate = previewSample;
       showUpdateBanner(previewSample);
+    } else if (window.location.search.indexOf('previewWorkshop=1') !== -1) {
+      activeTab = 'workshop';
+      navTabs.querySelectorAll('.seg-btn').forEach(function (x) { x.classList.toggle('active', x.dataset.tab === 'workshop'); });
+      positionSlider(navTabs, navSlider);
+      viewLibrary.hidden = true;
+      viewWorkshop.hidden = false;
+      workshopLoaded = true;
+      workshopItems = [
+        {
+          id: 'ArkuzoSpace',
+          name: 'Event Horizon',
+          author: 'Arkuzo',
+          description: 'Gravitationally lensed black hole with turbulent plasma and GPU bloom.',
+          imageUrl: '../wallpapers/ArkuzoSpace/image.png',
+          installed: true
+        },
+        {
+          id: 'VantaClouds',
+          name: 'Nebula Drift',
+          author: 'Arkuzo',
+          description: 'Smooth volumetric 3D sky clouds with real-time lighting.',
+          imageUrl: '../wallpapers/VantaClouds/image.png',
+          installed: false
+        }
+      ];
+      renderWorkshop();
     }
   } catch (e) {}
 

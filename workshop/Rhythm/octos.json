@@ -1,0 +1,62 @@
+{
+  "name": "Rhythm",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "audio": true,
+  "description": "Audio-reactive heartbeat wave on pure obsidian black that springs to life with your music.",
+  "entry": "index.html",
+  "image": "image.png",
+  "options": {
+    "theme": {
+      "type": "select",
+      "label": "Wave Palette",
+      "options": ["Pulse White", "Crimson Heartbeat", "Cyber Cyan", "Ultraviolet", "Emerald Vital"],
+      "value": "Pulse White"
+    },
+    "waveStyle": {
+      "type": "select",
+      "label": "Wave Style",
+      "options": ["Heartbeat Silk", "EKG Monitor", "Pure Oscilloscope"],
+      "value": "Heartbeat Silk"
+    },
+    "sensitivity": {
+      "type": "range",
+      "label": "Audio Sensitivity",
+      "min": 40,
+      "max": 200,
+      "step": 5,
+      "value": 115
+    },
+    "glow": {
+      "type": "range",
+      "label": "Neon Glow",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 75
+    },
+    "echoLayers": {
+      "type": "range",
+      "label": "Harmonic Echoes",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "value": 4
+    },
+    "idlePulse": {
+      "type": "checkbox",
+      "label": "Idle Heartbeat",
+      "value": true
+    },
+    "showMirrorBars": {
+      "type": "checkbox",
+      "label": "Spectrum Horizon",
+      "value": false
+    },
+    "showClock": {
+      "type": "checkbox",
+      "label": "Minimal Clock",
+      "value": false
+    }
+  }
+}

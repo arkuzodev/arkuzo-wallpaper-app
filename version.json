@@ -1,13 +1,11 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "date": "2026-12-17",
   "notes": [
-    "Initial release of Arkuzo Wallpaper Engine",
-    "144 Hz gravitationally lensed black hole wallpaper with standalone native PC telemetry",
-    "Built-in Vanta Clouds wallpaper with offline support",
-    "Frameless obsidian glass Manager UI with live theme & option controls",
-    "Automatic fullscreen pause with WebView2 TrySuspendAsync",
-    "Built-in GitHub auto-updater with changelog popup"
+    "Online Workshop tab to install optional themes from GitHub",
+    "New Rhythm theme: audio-reactive heartbeat wave that moves with your music",
+    "Major GPU optimization: static frame when out of focus (~0% GPU), resumes on desktop",
+    "Added run-dev.bat and version downgrade protection"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
