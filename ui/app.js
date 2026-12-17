@@ -1,0 +1,498 @@
+(function () {
+  'use strict';
+
+  var state = {
+    wallpapers: [],
+    selectedId: '',
+    favorites: [],
+    paused: false,
+    autoPause: true,
+    startup: false,
+    resolution: '1920×1080',
+    options: {}
+  };
+
+  var activeTab = 'library';
+  var activeFilter = 'all';
+
+  var titlebar = document.getElementById('titlebar');
+  var statusPill = document.getElementById('status-pill');
+  var statusText = document.getElementById('status-text');
+  var navTabs = document.getElementById('nav-tabs');
+  var navSlider = document.getElementById('nav-slider');
+  var filterTabs = document.getElementById('filter-tabs');
+  var filterSlider = document.getElementById('filter-slider');
+  var viewLibrary = document.getElementById('view-library');
+  var viewWorkshop = document.getElementById('view-workshop');
+  var cardGrid = document.getElementById('card-grid');
+  var wpCount = document.getElementById('wp-count');
+  var customList = document.getElementById('custom-list');
+
+  var inspHead = document.getElementById('insp-head');
+  var inspTitle = document.getElementById('insp-title');
+  var inspDesc = document.getElementById('insp-desc');
+  var inspOptions = document.getElementById('insp-options');
+  var togAutoPause = document.getElementById('tog-autopause');
+  var togStartup = document.getElementById('tog-startup');
+  var appVersionEl = document.getElementById('app-version');
+  var btnCheckUpdate = document.getElementById('btn-check-update');
+
+  var updateModal = document.getElementById('update-modal');
+  var updVersions = document.getElementById('upd-versions');
+  var updNotes = document.getElementById('upd-notes');
+  var updProgWrap = document.getElementById('upd-prog-wrap');
+  var updProgBar = document.getElementById('upd-prog-bar');
+  var updProgTxt = document.getElementById('upd-prog-txt');
+  var btnUpdLater = document.getElementById('btn-upd-later');
+  var btnUpdGithub = document.getElementById('btn-upd-github');
+  var btnUpdInstall = document.getElementById('btn-upd-install');
+  var pendingReleaseUrl = 'https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest';
+
+  function send(msg) {
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage(msg);
+    }
+  }
+
+  // ---------- Frameless Window Drag & Controls ----------
+  titlebar.addEventListener('mousedown', function (e) {
+    if (e.button !== 0) return;
+    if (e.target.closest('button, .seg-tabs')) return;
+    send({ type: 'windowDrag' });
+  });
+
+  document.getElementById('btn-min').addEventListener('click', function () { send({ type: 'windowMinimize' }); });
+  document.getElementById('btn-max').addEventListener('click', function () { send({ type: 'windowMaximize' }); });
+  document.getElementById('btn-close').addEventListener('click', function () { send({ type: 'windowClose' }); });
+  statusPill.addEventListener('click', function () { send({ type: 'togglePause' }); });
+  document.getElementById('btn-add-folder').addEventListener('click', function () { send({ type: 'addFolder' }); });
+
+  togAutoPause.addEventListener('click', function () {
+    state.autoPause = !state.autoPause;
+    syncToggle(togAutoPause, state.autoPause);
+    send({ type: 'setAutoPause', value: state.autoPause });
+  });
+
+  togStartup.addEventListener('click', function () {
+    state.startup = !state.startup;
+    syncToggle(togStartup, state.startup);
+    send({ type: 'setStartup', value: state.startup });
+  });
+
+  btnCheckUpdate.addEventListener('click', function () {
+    btnCheckUpdate.textContent = 'Checking...';
+    send({ type: 'checkUpdate' });
+  });
+
+  btnUpdLater.addEventListener('click', function () {
+    updateModal.hidden = true;
+    send({ type: 'skipUpdate' });
+  });
+
+  btnUpdGithub.addEventListener('click', function () {
+    send({ type: 'openExternal', url: pendingReleaseUrl });
+  });
+
+  btnUpdInstall.addEventListener('click', function () {
+    btnUpdInstall.disabled = true;
+    btnUpdLater.disabled = true;
+    updProgWrap.hidden = false;
+    updProgBar.style.width = '5%';
+    updProgTxt.textContent = 'Starting download...';
+    send({ type: 'installUpdate' });
+  });
+
+  function showUpdateModal(data) {
+    if (!data) return;
+    updVersions.textContent = 'v' + (data.currentVersion || '1.0.0') + ' → v' + (data.latestVersion || '');
+    pendingReleaseUrl = data.releaseUrl || pendingReleaseUrl;
+    updNotes.innerHTML = '';
+    var list = (data.notes && data.notes.length) ? data.notes : ['Performance improvements and bug fixes'];
+    list.forEach(function (line) {
+      var li = document.createElement('li');
+      li.textContent = line;
+      updNotes.appendChild(li);
+    });
+    updProgWrap.hidden = true;
+    btnUpdInstall.disabled = false;
+    btnUpdLater.disabled = false;
+    updateModal.hidden = false;
+  }
+
+  function syncToggle(btn, on) {
+    btn.classList.toggle('on', !!on);
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+  }
+
+  // ---------- Sliding Segmented Tabs ----------
+  function positionSlider(container, slider) {
+    var active = container.querySelector('.seg-btn.active');
+    if (!active || !slider) return;
+    slider.style.width = active.offsetWidth + 'px';
+    slider.style.transform = 'translateX(' + (active.offsetLeft - 3) + 'px)';
+  }
+
+  navTabs.addEventListener('click', function (e) {
+    var b = e.target.closest('.seg-btn');
+    if (!b) return;
+    activeTab = b.dataset.tab;
+    navTabs.querySelectorAll('.seg-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+    positionSlider(navTabs, navSlider);
+    viewLibrary.hidden = activeTab !== 'library';
+    viewWorkshop.hidden = activeTab !== 'workshop';
+  });
+
+  filterTabs.addEventListener('click', function (e) {
+    var b = e.target.closest('.seg-btn');
+    if (!b) return;
+    activeFilter = b.dataset.filter;
+    filterTabs.querySelectorAll('.seg-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+    positionSlider(filterTabs, filterSlider);
+    renderGallery();
+  });
+
+  window.addEventListener('resize', function () {
+    positionSlider(navTabs, navSlider);
+    positionSlider(filterTabs, filterSlider);
+  });
+
+  // ---------- Close Open Popovers ----------
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.select-wrap')) {
+      document.querySelectorAll('.select-wrap.open').forEach(function (el) {
+        el.classList.remove('open');
+        var m = el.querySelector('.select-menu');
+        if (m) m.hidden = true;
+      });
+    }
+  });
+
+  // ---------- Renderers ----------
+  function renderStatus() {
+    statusPill.classList.toggle('paused', !!state.paused);
+    statusText.textContent = state.paused ? 'Paused' : ('Active · ' + (state.resolution || '1920×1080'));
+    if (state.appVersion) appVersionEl.textContent = 'v' + state.appVersion;
+    syncToggle(togAutoPause, state.autoPause);
+    syncToggle(togStartup, state.startup);
+  }
+
+  function isFav(id) {
+    return (state.favorites || []).indexOf(id) >= 0;
+  }
+
+  function renderGallery() {
+    var list = (state.wallpapers || []).filter(function (w) {
+      if (activeFilter === 'favorites') return isFav(w.id);
+      return true;
+    });
+
+    wpCount.textContent = '(' + list.length + (list.length === 1 ? ' wallpaper)' : ' wallpapers)');
+    cardGrid.innerHTML = '';
+
+    list.forEach(function (w, idx) {
+      var active = w.id === state.selectedId;
+      var fav = isFav(w.id);
+      var card = document.createElement('div');
+      card.className = 'wp-card' + (active ? ' active' : '');
+      card.style.animationDelay = (idx * 35) + 'ms';
+
+      var wrap = document.createElement('div');
+      wrap.className = 'wp-thumb-wrap';
+
+      if (w.imageUrl) {
+        var img = document.createElement('img');
+        img.className = 'wp-thumb';
+        img.src = w.imageUrl;
+        img.alt = w.name;
+        wrap.appendChild(img);
+      }
+
+      var scrim = document.createElement('div');
+      scrim.className = 'wp-scrim';
+      wrap.appendChild(scrim);
+
+      if (active) {
+        var badge = document.createElement('span');
+        badge.className = 'active-badge';
+        badge.textContent = 'ACTIVE';
+        wrap.appendChild(badge);
+      }
+
+      var favBtn = document.createElement('button');
+      favBtn.type = 'button';
+      favBtn.className = 'fav-btn' + (fav ? ' on' : '');
+      favBtn.title = fav ? 'Remove from Favorites' : 'Add to Favorites';
+      favBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="' + (fav ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.4"><path d="M8 1.5l1.95 4 4.4.64-3.18 3.1.75 4.38L8 11.55l-3.92 2.07.75-4.38L1.65 6.14l4.4-.64L8 1.5z"/></svg>';
+      favBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        send({ type: 'toggleFavorite', id: w.id });
+      });
+      wrap.appendChild(favBtn);
+
+      var meta = document.createElement('div');
+      meta.className = 'wp-meta';
+      var nm = document.createElement('div');
+      nm.className = 'wp-name';
+      nm.textContent = w.name;
+      var au = document.createElement('div');
+      au.className = 'wp-author';
+      au.textContent = (active ? 'Active · ' : '') + (w.author || 'Arkuzo');
+      meta.appendChild(nm);
+      meta.appendChild(au);
+      wrap.appendChild(meta);
+
+      card.appendChild(wrap);
+      card.addEventListener('click', function () {
+        if (!active) send({ type: 'selectWallpaper', id: w.id });
+      });
+
+      cardGrid.appendChild(card);
+    });
+
+    // Custom list in Browse Workshop tab
+    customList.innerHTML = '';
+    (state.wallpapers || []).filter(function (w) { return !w.isBuiltIn; }).forEach(function (w) {
+      var row = document.createElement('div');
+      row.className = 'custom-row';
+      var info = document.createElement('div');
+      var b = document.createElement('b'); b.textContent = w.name;
+      var s = document.createElement('span'); s.textContent = w.folderPath;
+      info.appendChild(b); info.appendChild(s);
+      var rm = document.createElement('button');
+      rm.type = 'button'; rm.className = 'rm-btn'; rm.textContent = 'Remove';
+      rm.addEventListener('click', function () { send({ type: 'removeFolder', folder: w.folderPath }); });
+      row.appendChild(info); row.appendChild(rm);
+      customList.appendChild(row);
+    });
+  }
+
+  var lastInspId = '';
+  function renderInspector() {
+    var item = (state.wallpapers || []).find(function (w) { return w.id === state.selectedId; });
+    if (!item) return;
+
+    if (lastInspId !== item.id) {
+      lastInspId = item.id;
+      inspHead.style.animation = 'none';
+      void inspHead.offsetWidth;
+      inspHead.style.animation = '';
+    }
+
+    inspTitle.textContent = item.name;
+    inspDesc.textContent = item.description || '';
+    inspOptions.innerHTML = '';
+
+    var vals = state.options || {};
+
+    (item.options || []).forEach(function (opt) {
+      var val = Object.prototype.hasOwnProperty.call(vals, opt.id) ? vals[opt.id] : opt.value;
+
+      if (opt.type === 'select' || opt.type === 'dropdown') {
+        var blk = document.createElement('div');
+        blk.className = 'opt-block';
+        var lbl = document.createElement('span');
+        lbl.className = 'opt-label';
+        lbl.textContent = opt.label;
+        blk.appendChild(lbl);
+
+        var wrap = document.createElement('div');
+        wrap.className = 'select-wrap';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'select-btn';
+        btn.innerHTML = '<i class="select-dot"></i><span></span><svg class="select-chev" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        btn.querySelector('span').textContent = String(val || '');
+
+        var menu = document.createElement('div');
+        menu.className = 'select-menu';
+        menu.hidden = true;
+
+        (opt.choices || []).forEach(function (ch) {
+          var it = document.createElement('button');
+          it.type = 'button';
+          it.className = 'select-item' + (ch === String(val) ? ' active' : '');
+          it.textContent = ch;
+          it.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            btn.querySelector('span').textContent = ch;
+            menu.querySelectorAll('.select-item').forEach(function (x) { x.classList.toggle('active', x === it); });
+            wrap.classList.remove('open');
+            menu.hidden = true;
+            vals[opt.id] = ch;
+            send({ type: 'setOption', id: opt.id, value: ch });
+          });
+          menu.appendChild(it);
+        });
+
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var wasOpen = wrap.classList.contains('open');
+          document.querySelectorAll('.select-wrap.open').forEach(function (el) {
+            el.classList.remove('open');
+            el.querySelector('.select-menu').hidden = true;
+          });
+          if (!wasOpen) {
+            wrap.classList.add('open');
+            menu.hidden = false;
+          }
+        });
+
+        wrap.appendChild(btn);
+        wrap.appendChild(menu);
+        blk.appendChild(wrap);
+        inspOptions.appendChild(blk);
+      } else if (opt.type === 'range' || opt.type === 'number') {
+        var rBlk = document.createElement('div');
+        rBlk.className = 'opt-block';
+        var rLbl = document.createElement('span');
+        rLbl.className = 'opt-label';
+        rLbl.textContent = opt.label;
+        rBlk.appendChild(rLbl);
+
+        var row = document.createElement('div');
+        row.className = 'range-row';
+
+        var min = Number(opt.min != null ? opt.min : 0);
+        var max = Number(opt.max != null ? opt.max : 100);
+        var step = Number(opt.step != null && opt.step > 0 ? opt.step : 1);
+        var numVal = Number(val != null ? val : min);
+        var isPct = /opacity/i.test(opt.id) || /opacity/i.test(opt.label);
+
+        var slider = document.createElement('input');
+        slider.type = 'range';
+        slider.className = 'slider';
+        slider.min = min;
+        slider.max = max;
+        slider.step = step;
+        slider.value = numVal;
+
+        var pill = document.createElement('div');
+        pill.className = 'val-pill';
+
+        function syncSlider(v) {
+          var pct = max > min ? ((v - min) / (max - min)) * 100 : 0;
+          slider.style.setProperty('--pct', pct.toFixed(1) + '%');
+          pill.textContent = String(v) + (isPct ? '%' : '');
+        }
+        syncSlider(numVal);
+
+        slider.addEventListener('input', function () {
+          var v = Number(slider.value);
+          syncSlider(v);
+          vals[opt.id] = v;
+          send({ type: 'setOption', id: opt.id, value: v });
+        });
+
+        row.appendChild(slider);
+        row.appendChild(pill);
+        rBlk.appendChild(row);
+        inspOptions.appendChild(rBlk);
+      } else if (opt.type === 'checkbox') {
+        var tRow = document.createElement('div');
+        tRow.className = 'opt-toggle-row';
+        var tLbl = document.createElement('span');
+        tLbl.className = 'opt-label';
+        tLbl.textContent = opt.label;
+
+        var on = typeof val === 'boolean' ? val : String(val).toLowerCase() !== 'false' && String(val) !== '0';
+        var tog = document.createElement('button');
+        tog.type = 'button';
+        tog.className = 'toggle' + (on ? ' on' : '');
+        tog.setAttribute('role', 'switch');
+        tog.setAttribute('aria-checked', on ? 'true' : 'false');
+        tog.innerHTML = '<span class="toggle-knob"></span>';
+
+        tog.addEventListener('click', function () {
+          var next = !tog.classList.contains('on');
+          syncToggle(tog, next);
+          vals[opt.id] = next;
+          send({ type: 'setOption', id: opt.id, value: next });
+        });
+
+        tRow.appendChild(tLbl);
+        tRow.appendChild(tog);
+        inspOptions.appendChild(tRow);
+      } else if (opt.type === 'color' || opt.type === 'color-picker') {
+        var cRow = document.createElement('div');
+        cRow.className = 'color-row';
+        var cLbl = document.createElement('span');
+        cLbl.className = 'opt-label';
+        cLbl.textContent = opt.label;
+
+        var hex = String(val || '#ffffff');
+        var cBtn = document.createElement('label');
+        cBtn.className = 'color-pill';
+        var sw = document.createElement('span');
+        sw.className = 'color-swatch';
+        sw.style.background = hex;
+        var hx = document.createElement('span');
+        hx.textContent = hex.toUpperCase();
+        var inp = document.createElement('input');
+        inp.type = 'color';
+        inp.className = 'color-input-hidden';
+        inp.value = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#ffffff';
+
+        inp.addEventListener('input', function () {
+          sw.style.background = inp.value;
+          hx.textContent = inp.value.toUpperCase();
+          vals[opt.id] = inp.value;
+          send({ type: 'setOption', id: opt.id, value: inp.value });
+        });
+
+        cBtn.appendChild(sw);
+        cBtn.appendChild(hx);
+        cBtn.appendChild(inp);
+        cRow.appendChild(cLbl);
+        cRow.appendChild(cBtn);
+        inspOptions.appendChild(cRow);
+      }
+    });
+  }
+
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener('message', function (ev) {
+      var m = ev.data;
+      if (!m || !m.type) return;
+      if (m.type === 'state' && m.data) {
+        state = m.data;
+        renderStatus();
+        renderGallery();
+        renderInspector();
+        positionSlider(navTabs, navSlider);
+        positionSlider(filterTabs, filterSlider);
+      } else if (m.type === 'status') {
+        state.paused = !!m.paused;
+        renderStatus();
+      } else if (m.type === 'updateAvailable' && m.data) {
+        btnCheckUpdate.textContent = 'Check for updates';
+        showUpdateModal(m.data);
+      } else if (m.type === 'updateUpToDate') {
+        btnCheckUpdate.textContent = 'Up to date ✓';
+        setTimeout(function () { btnCheckUpdate.textContent = 'Check for updates'; }, 2500);
+      } else if (m.type === 'updateProgress') {
+        updProgWrap.hidden = false;
+        updProgBar.style.width = (m.percent || 0) + '%';
+        updProgTxt.textContent = m.status || '';
+      }
+    });
+  }
+
+  try {
+    if (window.location.search.indexOf('previewUpdate=1') !== -1) {
+      showUpdateModal({
+        currentVersion: '1.0.0',
+        latestVersion: '1.1.0',
+        notes: [
+          '144 Hz gravitationally lensed black hole optimization',
+          'Instant theme & option hot-reloading without returning to desktop',
+          'New obsidian glass Manager UI with animated controls',
+          'Automatic fullscreen pause with WebView2 TrySuspendAsync'
+        ]
+      });
+    }
+  } catch (e) {}
+
+  positionSlider(navTabs, navSlider);
+  positionSlider(filterTabs, filterSlider);
+  send({ type: 'ready' });
+})();

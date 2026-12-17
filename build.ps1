@@ -1,0 +1,43 @@
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if (-not (Test-Path $csc)) { throw "csc.exe not found at $csc" }
+
+$wv2Core = Join-Path $root "Microsoft.Web.WebView2.Core.dll"
+$wv2Loader = Join-Path $root "WebView2Loader.dll"
+if (-not (Test-Path $wv2Core) -or -not (Test-Path $wv2Loader)) {
+  Write-Host "Downloading Microsoft.Web.WebView2 (1.0.2903.40)..."
+  $nupkg = Join-Path $env:TEMP "arkuzo-wv2.zip"
+  $wvTmp = Join-Path $env:TEMP "arkuzo-wv2-extract"
+  Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2903.40" -OutFile $nupkg -UseBasicParsing
+  if (Test-Path $wvTmp) { Remove-Item $wvTmp -Recurse -Force }
+  Expand-Archive -Path $nupkg -DestinationPath $wvTmp -Force
+  Copy-Item (Join-Path $wvTmp "lib\net462\Microsoft.Web.WebView2.Core.dll") $wv2Core -Force
+  Copy-Item (Join-Path $wvTmp "runtimes\win-x64\native\WebView2Loader.dll") $wv2Loader -Force
+  Remove-Item $nupkg, $wvTmp -Recurse -Force
+}
+
+$outExe = Join-Path $root "Arkuzo.exe"
+$ico = Join-Path $root "assets\arkuzo.ico"
+$srcs = Get-ChildItem (Join-Path $root "src") -Filter "*.cs" | Select-Object -ExpandProperty FullName
+
+$args = @(
+  "/nologo",
+  "/target:winexe",
+  "/platform:x64",
+  "/optimize+",
+  "/out:$outExe",
+  "/win32icon:$ico",
+  "/reference:System.dll",
+  "/reference:System.Core.dll",
+  "/reference:System.Drawing.dll",
+  "/reference:System.Windows.Forms.dll",
+  "/reference:System.Web.Extensions.dll",
+  "/reference:System.IO.Compression.dll",
+  "/reference:System.IO.Compression.FileSystem.dll",
+  "/reference:$wv2Core"
+) + $srcs
+
+& $csc @args
+if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
+Get-Item $outExe | Select-Object FullName, Length

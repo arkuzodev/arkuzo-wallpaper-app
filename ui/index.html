@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arkuzo</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header id="titlebar">
+      <div class="tb-left">
+        <img class="tb-logo" src="logo.png" alt="Arkuzo">
+        <span class="tb-brand">ARKUZO</span>
+        <button type="button" id="status-pill" class="status-pill" title="Click to pause or resume">
+          <i class="status-dot"></i>
+          <span id="status-text">Active · 1920×1080</span>
+        </button>
+      </div>
+
+      <div class="tb-center">
+        <div class="seg-tabs" id="nav-tabs" role="tablist">
+          <span class="seg-slider" id="nav-slider"></span>
+          <button type="button" class="seg-btn active" data-tab="library" role="tab">My Library</button>
+          <button type="button" class="seg-btn" data-tab="workshop" role="tab">Browse Workshop</button>
+        </div>
+      </div>
+
+      <div class="tb-right">
+        <button type="button" id="btn-min" class="win-btn" title="Minimize" aria-label="Minimize">
+          <svg viewBox="0 0 12 12"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" id="btn-max" class="win-btn" title="Maximize" aria-label="Maximize">
+          <svg viewBox="0 0 12 12" fill="none"><rect x="2.3" y="3.3" width="6.2" height="6.2" rx="1.1" stroke="currentColor" stroke-width="1.2"/><path d="M4.2 3.3V2.7c0-.55.45-1 1-1h3.6c.55 0 1 .45 1 1v3.6c0 .55-.45 1-1 1h-.6" stroke="currentColor" stroke-width="1.2"/></svg>
+        </button>
+        <button type="button" id="btn-close" class="win-btn close" title="Hide to Tray" aria-label="Close">
+          <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <section class="main-pane">
+        <!-- Library Tab -->
+        <div id="view-library" class="tab-view active">
+          <div class="pane-top">
+            <div class="pane-heading">
+              <h1>Library</h1>
+              <span id="wp-count" class="wp-count">(0 wallpapers)</span>
+            </div>
+            <div class="seg-tabs small" id="filter-tabs">
+              <span class="seg-slider" id="filter-slider"></span>
+              <button type="button" class="seg-btn active" data-filter="all">All</button>
+              <button type="button" class="seg-btn" data-filter="animated">Animated</button>
+              <button type="button" class="seg-btn" data-filter="favorites">Favorites</button>
+            </div>
+          </div>
+
+          <div id="card-grid" class="card-grid"></div>
+        </div>
+
+        <!-- Browse Workshop / Local Import Tab -->
+        <div id="view-workshop" class="tab-view" hidden>
+          <div class="pane-top">
+            <div class="pane-heading">
+              <h1>Local &amp; Custom</h1>
+              <span class="wp-count">Octos &amp; HTML Wallpapers</span>
+            </div>
+          </div>
+          <div class="workshop-card">
+            <div class="workshop-copy">
+              <h2>Add Local Wallpaper Folder</h2>
+              <p>Import any HTML, WebGL, or Octos-compatible wallpaper folder (containing <code>index.html</code> and optional <code>octos.json</code>).</p>
+            </div>
+            <button type="button" id="btn-add-folder" class="primary-btn">+ Add Folder</button>
+          </div>
+          <div id="custom-list" class="custom-list"></div>
+        </div>
+      </section>
+
+      <aside class="inspector-pane">
+        <div id="inspector-scroll" class="inspector-scroll">
+          <div id="insp-head" class="insp-head">
+            <h2 id="insp-title">Arkuzo Space</h2>
+            <p id="insp-desc"></p>
+          </div>
+
+          <div id="insp-options" class="insp-options"></div>
+
+          <div class="insp-divider"></div>
+
+          <div class="insp-system">
+            <div class="opt-toggle-row">
+              <span class="opt-label">Auto-pause on fullscreen</span>
+              <button type="button" id="tog-autopause" class="toggle" role="switch" aria-checked="true">
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+            <div class="opt-toggle-row">
+              <span class="opt-label">Start with Windows</span>
+              <button type="button" id="tog-startup" class="toggle" role="switch" aria-checked="false">
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+            <div class="insp-version-row">
+              <span id="app-version" class="ver-label">v1.0.0</span>
+              <button type="button" id="btn-check-update" class="ver-btn">Check for updates</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Update Available Modal -->
+    <div id="update-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-labelledby="upd-title">
+        <div class="modal-head">
+          <img class="modal-logo" src="logo.png" alt="Arkuzo">
+          <div>
+            <h3 id="upd-title">Update Available</h3>
+            <span id="upd-versions" class="ver-badge">v1.0.0 → v1.1.0</span>
+          </div>
+        </div>
+        <div class="modal-body">
+          <div class="modal-cap">What's New</div>
+          <ul id="upd-notes" class="upd-notes"></ul>
+          <div id="upd-prog-wrap" class="upd-prog-wrap" hidden>
+            <div class="upd-prog-track"><i id="upd-prog-bar"></i></div>
+            <span id="upd-prog-txt" class="upd-prog-txt">Downloading update...</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-upd-later" class="ghost-btn">Later</button>
+          <button type="button" id="btn-upd-github" class="ghost-btn">View on GitHub</button>
+          <button type="button" id="btn-upd-install" class="primary-btn">Update &amp; Restart</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

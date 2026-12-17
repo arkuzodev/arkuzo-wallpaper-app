@@ -1,0 +1,14 @@
+{
+  "name": "Vanta Clouds",
+  "author": "Arkuzo",
+  "description": "Animated 3D clouds wallpaper.",
+  "entry": "index.html",
+  "image": "image.png",
+  "version": "1.0.1",
+  "options": {
+    "speed": { "type": "range", "label": "Speed", "min": 0, "max": 5, "step": 0.1, "value": 1 },
+    "skyColor": { "type": "color-picker", "label": "Sky color", "value": "#68b8d7" },
+    "cloudColor": { "type": "color-picker", "label": "Cloud color", "value": "#adc1de" },
+    "sunColor": { "type": "color-picker", "label": "Sun color", "value": "#ff9919" }
+  }
+}

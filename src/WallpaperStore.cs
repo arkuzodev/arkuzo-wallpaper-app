@@ -1,0 +1,381 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Web.Script.Serialization;
+using Microsoft.Win32;
+
+namespace Arkuzo
+{
+    internal sealed class WallpaperOptionDef
+    {
+        public string Id;
+        public string Label;
+        public string Type;
+        public object Value;
+        public double Min;
+        public double Max;
+        public double Step;
+        public List<string> Choices = new List<string>();
+    }
+
+    internal sealed class WallpaperItem
+    {
+        public string Id;
+        public string Name;
+        public string Author;
+        public string Description;
+        public string FolderPath;
+        public string EntryFile;
+        public string ImageFile;
+        public bool IsBuiltIn;
+        public List<WallpaperOptionDef> Options = new List<WallpaperOptionDef>();
+    }
+
+    internal sealed class WallpaperStore
+    {
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
+        private readonly string _appDir;
+        private readonly string _builtInRoot;
+        private readonly string _dataDir;
+        private readonly string _configPath;
+
+        public List<WallpaperItem> Wallpapers { get; private set; }
+        public string SelectedId { get; set; }
+        public bool AutoPause { get; set; }
+        public string SkippedVersion { get; set; }
+        public List<string> CustomFolders { get; private set; }
+        public List<string> Favorites { get; private set; }
+        public Dictionary<string, Dictionary<string, object>> OptionValues { get; private set; }
+
+        public string BuiltInRoot { get { return _builtInRoot; } }
+        public string AppDir { get { return _appDir; } }
+
+        public WallpaperStore()
+        {
+            _appDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            _builtInRoot = Path.Combine(_appDir, "wallpapers");
+            _dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arkuzo");
+            _configPath = Path.Combine(_dataDir, "config.json");
+            Wallpapers = new List<WallpaperItem>();
+            CustomFolders = new List<string>();
+            Favorites = new List<string>();
+            OptionValues = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+            AutoPause = true;
+            SkippedVersion = "";
+            SelectedId = "ArkuzoSpace";
+        }
+
+        public void Load()
+        {
+            LoadConfig();
+            RefreshWallpapers();
+        }
+
+        public void RefreshWallpapers()
+        {
+            Wallpapers.Clear();
+            if (Directory.Exists(_builtInRoot))
+            {
+                string[] dirs = Directory.GetDirectories(_builtInRoot);
+                Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
+                foreach (string d in dirs)
+                {
+                    WallpaperItem item = TryReadWallpaper(d, true);
+                    if (item != null) Wallpapers.Add(item);
+                }
+            }
+
+            foreach (string custom in CustomFolders)
+            {
+                if (Directory.Exists(custom))
+                {
+                    WallpaperItem item = TryReadWallpaper(custom, false);
+                    if (item != null) Wallpapers.Add(item);
+                }
+            }
+
+            if (GetSelected() == null && Wallpapers.Count > 0)
+            {
+                SelectedId = Wallpapers[0].Id;
+            }
+        }
+
+        public WallpaperItem GetSelected()
+        {
+            for (int i = 0; i < Wallpapers.Count; i++)
+            {
+                if (string.Equals(Wallpapers[i].Id, SelectedId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Wallpapers[i];
+                }
+            }
+            return null;
+        }
+
+        public void AddCustomFolder(string folder)
+        {
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+            foreach (string f in CustomFolders)
+            {
+                if (string.Equals(f, folder, StringComparison.OrdinalIgnoreCase)) return;
+            }
+            CustomFolders.Add(folder);
+            RefreshWallpapers();
+            SaveConfig();
+        }
+
+        public void RemoveCustomFolder(string folder)
+        {
+            for (int i = CustomFolders.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(CustomFolders[i], folder, StringComparison.OrdinalIgnoreCase))
+                {
+                    CustomFolders.RemoveAt(i);
+                }
+            }
+            RefreshWallpapers();
+            SaveConfig();
+        }
+
+        public void ToggleFavorite(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            int idx = -1;
+            for (int i = 0; i < Favorites.Count; i++)
+            {
+                if (string.Equals(Favorites[i], id, StringComparison.OrdinalIgnoreCase))
+                {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx >= 0) Favorites.RemoveAt(idx);
+            else Favorites.Add(id);
+            SaveConfig();
+        }
+
+        public Dictionary<string, object> GetEffectiveOptions(WallpaperItem item)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            if (item == null) return res;
+
+            Dictionary<string, object> saved = null;
+            OptionValues.TryGetValue(item.Id, out saved);
+
+            foreach (WallpaperOptionDef opt in item.Options)
+            {
+                object val = opt.Value;
+                if (saved != null && saved.ContainsKey(opt.Id))
+                {
+                    val = saved[opt.Id];
+                }
+                res[opt.Id] = val;
+            }
+            return res;
+        }
+
+        public void SetOptionValue(string wallpaperId, string optionId, object value)
+        {
+            Dictionary<string, object> dict;
+            if (!OptionValues.TryGetValue(wallpaperId, out dict))
+            {
+                dict = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                OptionValues[wallpaperId] = dict;
+            }
+            dict[optionId] = value;
+            SaveConfig();
+        }
+
+        private WallpaperItem TryReadWallpaper(string folder, bool builtIn)
+        {
+            string manifestPath = Path.Combine(folder, "octos.json");
+            string indexPath = Path.Combine(folder, "index.html");
+            string entry = "index.html";
+            string name = Path.GetFileName(folder);
+            string author = "Arkuzo";
+            string desc = "";
+            string img = Path.Combine(folder, "image.png");
+            List<WallpaperOptionDef> opts = new List<WallpaperOptionDef>();
+
+            if (File.Exists(manifestPath))
+            {
+                try
+                {
+                    string raw = File.ReadAllText(manifestPath, Encoding.UTF8);
+                    Dictionary<string, object> root = _json.Deserialize<Dictionary<string, object>>(raw);
+                    if (root != null)
+                    {
+                        if (root.ContainsKey("name") && root["name"] != null) name = Convert.ToString(root["name"]);
+                        if (root.ContainsKey("author") && root["author"] != null) author = Convert.ToString(root["author"]);
+                        if (root.ContainsKey("description") && root["description"] != null) desc = Convert.ToString(root["description"]);
+                        if (root.ContainsKey("entry") && root["entry"] != null) entry = Convert.ToString(root["entry"]);
+                        if (root.ContainsKey("image") && root["image"] != null)
+                        {
+                            string im = Convert.ToString(root["image"]);
+                            if (!string.IsNullOrEmpty(im)) img = Path.Combine(folder, im);
+                        }
+
+                        Dictionary<string, object> optMap = null;
+                        if (root.ContainsKey("options")) optMap = root["options"] as Dictionary<string, object>;
+                        else if (root.ContainsKey("prefs")) optMap = root["prefs"] as Dictionary<string, object>;
+
+                        if (optMap != null)
+                        {
+                            foreach (KeyValuePair<string, object> kv in optMap)
+                            {
+                                Dictionary<string, object> od = kv.Value as Dictionary<string, object>;
+                                if (od == null) continue;
+                                WallpaperOptionDef def = new WallpaperOptionDef();
+                                def.Id = kv.Key;
+                                def.Label = od.ContainsKey("label") ? Convert.ToString(od["label"]) : kv.Key;
+                                def.Type = od.ContainsKey("type") ? Convert.ToString(od["type"]).ToLowerInvariant() : "checkbox";
+                                def.Value = od.ContainsKey("value") ? od["value"] : null;
+                                def.Min = od.ContainsKey("min") ? ToDouble(od["min"], 0) : 0;
+                                def.Max = od.ContainsKey("max") ? ToDouble(od["max"], 100) : 100;
+                                def.Step = od.ContainsKey("step") ? ToDouble(od["step"], 1) : 1;
+                                if (od.ContainsKey("options") && od["options"] is ArrayList)
+                                {
+                                    foreach (object c in (ArrayList)od["options"])
+                                    {
+                                        def.Choices.Add(Convert.ToString(c));
+                                    }
+                                }
+                                opts.Add(def);
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+            else if (!File.Exists(indexPath))
+            {
+                return null;
+            }
+
+            if (!File.Exists(Path.Combine(folder, entry))) return null;
+
+            WallpaperItem item = new WallpaperItem();
+            item.Id = builtIn ? Path.GetFileName(folder) : folder;
+            item.Name = name;
+            item.Author = author;
+            item.Description = desc;
+            item.FolderPath = folder;
+            item.EntryFile = entry;
+            item.ImageFile = File.Exists(img) ? img : null;
+            item.IsBuiltIn = builtIn;
+            item.Options = opts;
+            return item;
+        }
+
+        private static double ToDouble(object o, double fallback)
+        {
+            double v;
+            if (o != null && double.TryParse(Convert.ToString(o), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out v))
+            {
+                return v;
+            }
+            return fallback;
+        }
+
+        private void LoadConfig()
+        {
+            try
+            {
+                if (!File.Exists(_configPath)) return;
+                string raw = File.ReadAllText(_configPath, Encoding.UTF8);
+                Dictionary<string, object> root = _json.Deserialize<Dictionary<string, object>>(raw);
+                if (root == null) return;
+
+                if (root.ContainsKey("selectedId") && root["selectedId"] != null)
+                    SelectedId = Convert.ToString(root["selectedId"]);
+                if (root.ContainsKey("autoPause"))
+                    AutoPause = Convert.ToBoolean(root["autoPause"]);
+                if (root.ContainsKey("skippedVersion") && root["skippedVersion"] != null)
+                    SkippedVersion = Convert.ToString(root["skippedVersion"]);
+                if (root.ContainsKey("customFolders") && root["customFolders"] is ArrayList)
+                {
+                    foreach (object f in (ArrayList)root["customFolders"])
+                    {
+                        string s = Convert.ToString(f);
+                        if (!string.IsNullOrEmpty(s)) CustomFolders.Add(s);
+                    }
+                }
+                if (root.ContainsKey("favorites") && root["favorites"] is ArrayList)
+                {
+                    foreach (object f in (ArrayList)root["favorites"])
+                    {
+                        string s = Convert.ToString(f);
+                        if (!string.IsNullOrEmpty(s)) Favorites.Add(s);
+                    }
+                }
+                if (root.ContainsKey("optionValues") && root["optionValues"] is Dictionary<string, object>)
+                {
+                    Dictionary<string, object> map = (Dictionary<string, object>)root["optionValues"];
+                    foreach (KeyValuePair<string, object> kv in map)
+                    {
+                        Dictionary<string, object> inner = kv.Value as Dictionary<string, object>;
+                        if (inner != null)
+                        {
+                            OptionValues[kv.Key] = new Dictionary<string, object>(inner, StringComparer.OrdinalIgnoreCase);
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        public void SaveConfig()
+        {
+            try
+            {
+                Directory.CreateDirectory(_dataDir);
+                Dictionary<string, object> root = new Dictionary<string, object>();
+                root["selectedId"] = SelectedId;
+                root["autoPause"] = AutoPause;
+                root["skippedVersion"] = SkippedVersion ?? "";
+                root["customFolders"] = CustomFolders;
+                root["favorites"] = Favorites;
+                root["optionValues"] = OptionValues;
+                File.WriteAllText(_configPath, _json.Serialize(root), Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        public bool IsStartupEnabled()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
+                {
+                    if (key == null) return false;
+                    object val = key.GetValue("Arkuzo");
+                    return val != null && !string.IsNullOrEmpty(Convert.ToString(val));
+                }
+            }
+            catch { return false; }
+        }
+
+        public void SetStartupEnabled(bool enable)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                {
+                    if (key == null) return;
+                    if (enable)
+                    {
+                        string exe = Path.Combine(_appDir, "Arkuzo.exe");
+                        key.SetValue("Arkuzo", "\"" + exe + "\" --minimized");
+                    }
+                    else
+                    {
+                        key.DeleteValue("Arkuzo", false);
+                    }
+                }
+            }
+            catch { }
+        }
+    }
+}

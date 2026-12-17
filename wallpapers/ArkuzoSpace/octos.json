@@ -1,0 +1,87 @@
+{
+  "name": "Arkuzo Space",
+  "author": "Arkuzo",
+  "version": "1.2.0",
+  "description": "Gravitationally lensed black hole with 6-octave turbulent plasma, directional nebula cliffs, and native PC telemetry.",
+  "entry": "index.html",
+  "image": "image.png",
+  "options": {
+    "theme": {
+      "type": "select",
+      "label": "Space Theme",
+      "options": ["Singularity", "Gargantua", "Cryo Rift", "Abyssal Violet"],
+      "value": "Singularity"
+    },
+    "glassOpacity": {
+      "type": "range",
+      "label": "Widget Glass Opacity",
+      "min": 20,
+      "max": 100,
+      "step": 2,
+      "value": 76
+    },
+    "showClock": {
+      "type": "checkbox",
+      "label": "Show Clock",
+      "value": true
+    },
+    "showPc": {
+      "type": "checkbox",
+      "label": "Show PC Widget",
+      "value": true
+    },
+    "showProcesses": {
+      "type": "checkbox",
+      "label": "Show Top Processes",
+      "value": true
+    },
+    "bloom": {
+      "type": "range",
+      "label": "Bloom Intensity",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 72
+    },
+    "turbulence": {
+      "type": "range",
+      "label": "Disk Turbulence",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 75
+    },
+    "stars": {
+      "type": "range",
+      "label": "Star Density",
+      "min": 20,
+      "max": 100,
+      "step": 5,
+      "value": 75
+    },
+    "nebula": {
+      "type": "range",
+      "label": "Nebula Intensity",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 70
+    },
+    "speed": {
+      "type": "range",
+      "label": "Motion Speed",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 50
+    },
+    "fps": {
+      "type": "range",
+      "label": "Max FPS",
+      "min": 30,
+      "max": 144,
+      "step": 6,
+      "value": 144
+    }
+  }
+}

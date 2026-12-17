@@ -1,0 +1,759 @@
+/* Arkuzo Space: Cinema-Grade Analytical Gravitational-Lensing Black Hole
+   6-Octave Double-Warped Turbulent Plasma + Directional Backlit Nebula Cliffs
+   + Gravitationally Lensed Multi-Magnitude Stars + Multi-Pass GPU Bloom */
+(function () {
+  'use strict';
+
+  var glCanvas = document.getElementById('space-gl');
+  var starCanvas = document.getElementById('space-stars');
+  var fallbackEl = document.getElementById('space-fallback');
+  if (!glCanvas || !starCanvas) return;
+
+  var starCtx = starCanvas.getContext('2d');
+  var TAU = Math.PI * 2;
+
+  var THEMES = {
+    'Singularity': {
+      tintCore: [1.0, 1.0, 1.0],
+      tintMid: [0.89, 0.92, 0.96],
+      tintNeb: [0.84, 0.88, 0.94],
+      fallback: 'radial-gradient(circle at 40% 51%, #000 0%, #000 18%, rgba(255,255,255,0.55) 19.5%, rgba(160,175,200,0.12) 32%, #000 58%)'
+    },
+    'Gargantua': {
+      tintCore: [1.0, 0.96, 0.88],
+      tintMid: [1.0, 0.75, 0.44],
+      tintNeb: [0.76, 0.62, 0.50],
+      fallback: 'radial-gradient(circle at 40% 51%, #000 0%, #000 18%, rgba(255,210,150,0.55) 19.5%, rgba(180,110,60,0.12) 32%, #000 58%)'
+    },
+    'Cryo Rift': {
+      tintCore: [0.95, 0.99, 1.0],
+      tintMid: [0.58, 0.86, 1.0],
+      tintNeb: [0.46, 0.72, 0.92],
+      fallback: 'radial-gradient(circle at 40% 51%, #000 0%, #000 18%, rgba(150,220,255,0.55) 19.5%, rgba(60,120,180,0.12) 32%, #000 58%)'
+    },
+    'Abyssal Violet': {
+      tintCore: [0.98, 0.96, 1.0],
+      tintMid: [0.80, 0.68, 1.0],
+      tintNeb: [0.64, 0.52, 0.88],
+      fallback: 'radial-gradient(circle at 40% 51%, #000 0%, #000 18%, rgba(205,175,255,0.55) 19.5%, rgba(110,75,180,0.12) 32%, #000 58%)'
+    }
+  };
+
+  var cfg = {
+    theme: 'Singularity',
+    stars: 75,
+    nebula: 70,
+    bloom: 72,
+    turbulence: 75,
+    speed: 50,
+    fps: 144
+  };
+  var isPaused = false;
+
+  var activityTarget = 0;
+  var activitySmooth = 0;
+  var actRgbTarget = [1.0, 1.0, 1.0];
+  var actRgbSmooth = [1.0, 1.0, 1.0];
+
+  var mouseX = 0;
+  var mouseY = 0;
+  var camX = 0;
+  var camY = 0;
+
+  window.addEventListener('pointermove', function (e) {
+    if (window.innerWidth > 0 && window.innerHeight > 0) {
+      mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+      mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+    }
+  }, { passive: true });
+
+  // ---------- WebGL1 Multi-Pass Pipeline ----------
+  var gl = null;
+  var glReady = false;
+  var quadBuf = null;
+  var progs = {};
+  var fbos = {};
+
+  var QUAD_VS = [
+    'attribute vec2 aPos;',
+    'varying vec2 vUv;',
+    'void main() {',
+    '  vUv = aPos * 0.5 + 0.5;',
+    '  gl_Position = vec4(aPos, 0.0, 1.0);',
+    '}'
+  ].join('\n');
+
+  var SCENE_FS = [
+    'precision highp float;',
+    'varying vec2 vUv;',
+    'uniform vec2 uRes;',
+    'uniform float uTime;',
+    'uniform float uNebula;',
+    'uniform float uTurb;',
+    'uniform float uStars;',
+    'uniform float uAct;',
+    'uniform vec2 uParallax;',
+    'uniform vec3 uTintCore;',
+    'uniform vec3 uTintMid;',
+    'uniform vec3 uTintNeb;',
+    'uniform vec3 uActCol;',
+    '',
+    'float hash21(vec2 p) {',
+    '  p = fract(p * vec2(123.34, 456.21));',
+    '  p += dot(p, p + 45.32);',
+    '  return fract(p.x * p.y);',
+    '}',
+    '',
+    'float noise2(vec2 p) {',
+    '  vec2 i = floor(p);',
+    '  vec2 f = fract(p);',
+    '  f = f * f * (3.0 - 2.0 * f);',
+    '  return mix(',
+    '    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),',
+    '    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),',
+    '    f.y',
+    '  );',
+    '}',
+    '',
+    'float fbm4(vec2 p) {',
+    '  float v = 0.0;',
+    '  float a = 0.5;',
+    '  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);',
+    '  for (int i = 0; i < 4; i++) {',
+    '    v += a * noise2(p);',
+    '    p = rot * p * 2.04 + vec2(17.3, 31.7);',
+    '    a *= 0.5;',
+    '  }',
+    '  return v;',
+    '}',
+    '',
+    'float ridged4(vec2 p) {',
+    '  float v = 0.0;',
+    '  float a = 0.5;',
+    '  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);',
+    '  for (int i = 0; i < 4; i++) {',
+    '    float n = 1.0 - abs(noise2(p) * 2.0 - 1.0);',
+    '    v += a * n * n;',
+    '    p = rot * p * 2.10 + vec2(23.1, 11.9);',
+    '    a *= 0.5;',
+    '  }',
+    '  return v;',
+    '}',
+    '',
+    'float nebulaCloud(vec2 p) {',
+    '  vec2 w1 = vec2(fbm4(p), fbm4(p + vec2(5.2, 1.3)));',
+    '  return fbm4(p * 1.35 + w1 * (1.1 + 0.7 * uTurb));',
+    '}',
+    '',
+    'float starGrid(vec2 sp, float scale, float density, float size) {',
+    '  vec2 cell = floor(sp * scale);',
+    '  vec2 f = fract(sp * scale) - 0.5;',
+    '  float h = hash21(cell);',
+    '  if (h < 1.0 - density) return 0.0;',
+    '  vec2 off = vec2(hash21(cell + 1.3), hash21(cell + 2.7)) - 0.5;',
+    '  float d = length(f - off * 0.62);',
+    '  float b = smoothstep(size, 0.0, d);',
+    '  float tw = 0.82 + 0.18 * sin(uTime * (1.4 + h * 3.6) + h * 55.0);',
+    '  return b * b * (0.75 + 1.7 * fract(h * 91.7)) * tw;',
+    '}',
+    '',
+    'void main() {',
+    '  float aspect = uRes.x / max(uRes.y, 1.0);',
+    '  vec2 raw = vUv - vec2(0.40, 0.51) + uParallax * 0.010;',
+    '  raw.x *= aspect;',
+    '',
+    '  float roll = 0.21;',
+    '  float cr = cos(roll), sr = sin(roll);',
+    '  vec2 p = vec2(cr * raw.x + sr * raw.y, -sr * raw.x + cr * raw.y);',
+    '',
+    '  const float RS = 0.205;',
+    '  float r2 = dot(p, p);',
+    '  float r = sqrt(r2);',
+    '  float px = 1.4 / max(uRes.y, 1.0);',
+    '  float outside = smoothstep(RS - px * 1.2, RS + px * 1.2, r);',
+    '',
+    '  // =========================================================================',
+    '  // LAYER 1: Pitch-black space + directional backlit nebula cliffs + lensed stars',
+    '  // =========================================================================',
+    '  vec3 col = vec3(0.0);',
+    '',
+    '  if (uNebula > 0.01 && outside > 0.001) {',
+    '    vec2 nUv = raw;',
+    '    float hudCalm = 1.0 - 0.62 * smoothstep(0.24, 0.82, nUv.x);',
+    '    vec2 lightDir = normalize(-nUv + vec2(1e-4));',
+    '',
+    '    // Upper-right & lower-left deep-space dust cliffs with directional rim lighting',
+    '    float urMask = smoothstep(0.06, 0.56, nUv.x * 0.68 + nUv.y * 0.94 - 0.25) * smoothstep(1.30, 0.42, length(nUv));',
+    '    float llMask = smoothstep(0.06, 0.54, -nUv.x * 0.68 - nUv.y * 0.96 - 0.22) * smoothstep(1.30, 0.40, length(nUv));',
+    '    float cliffMask = max(urMask, llMask);',
+    '',
+    '    if (cliffMask > 0.005) {',
+    '      vec2 np = nUv * 3.9 + vec2(uTime * 0.0025, -uTime * 0.0018);',
+    '      float d0 = nebulaCloud(np);',
+    '      float d1 = nebulaCloud(np + lightDir * 0.055);',
+    '      float rim = clamp((d0 - d1) * 5.2, 0.0, 1.0) * smoothstep(0.32, 0.72, d0);',
+    '      float ridge = pow(clamp(ridged4(np * 1.45) - 0.12, 0.0, 1.0), 2.8) * smoothstep(0.35, 0.78, d0);',
+    '      float darkBody = smoothstep(0.38, 0.76, d0);',
+    '      float neb = (rim * 1.35 + ridge * 0.85) * cliffMask * uNebula * hudCalm * (1.0 - darkBody * 0.35);',
+    '      col += uTintNeb * neb;',
+    '    }',
+    '  }',
+    '',
+    '  if (uStars > 0.01 && outside > 0.001) {',
+    '    // Gravitationally lensed sky coordinates bending around the event horizon',
+    '    vec2 starP = raw * (1.0 - (RS * RS * 0.92) / (r2 + 0.02));',
+    '    float sFine = starGrid(starP, 195.0, 0.022 * uStars, 0.14);',
+    '    float sBright = starGrid(starP + 0.37, 88.0, 0.010 * uStars, 0.16);',
+    '    col += mix(uTintNeb, vec3(1.0), 0.78) * (sFine * 0.75 + sBright * 1.45);',
+    '  }',
+    '',
+    '  // =========================================================================',
+    '  // LAYER 2: Upper Gravitationally-Lensed Arch (6-Octave Double-Warped Flow)',
+    '  // =========================================================================',
+    '  if (outside > 0.001) {',
+    '    float rs2 = RS * RS;',
+    '    float uFlow = p.x * (1.0 + rs2 / max(r2, 1e-4));',
+    '    float vFlow = p.y * (1.0 - rs2 / max(r2, 1e-4));',
+    '',
+    '    float archMask = smoothstep(-0.07, 0.02, vFlow);',
+    '    float vPos = max(0.0, vFlow + 0.014);',
+    '    float archWidth = 0.165 + 0.09 * smoothstep(0.16, 0.68, abs(uFlow));',
+    '    float archEnv = exp(-pow(vPos / archWidth, 1.55)) * exp(-pow(abs(uFlow) / 1.18, 2.2));',
+    '',
+    '    if (archMask * archEnv > 0.002) {',
+    '      float tFlow = uTime * 0.55;',
+    '      vec2 wIn = vec2(uFlow * 2.1 - tFlow * 0.55, vPos * 10.0 + uTime * 0.16);',
+    '      vec2 w1 = vec2(fbm4(wIn), fbm4(wIn + vec2(4.3, 8.7)));',
+    '      vec2 warp = w1 * (0.40 + 0.85 * uTurb);',
+    '',
+    '      float th1 = ridged4(vec2(vPos * 34.0 + warp.y * 1.35, uFlow * 1.35 - tFlow));',
+    '      float th2 = ridged4(vec2(vPos * 74.0 + warp.y * 2.15, uFlow * 2.25 - tFlow * 1.35));',
+    '      float eddy = fbm4(vec2(uFlow * 3.4 - tFlow * 0.85 + warp.x * 0.9, vPos * 14.5 + warp.y));',
+    '',
+    '      float threads = pow(clamp(th1 * 0.50 + th2 * 0.38 + eddy * 0.24, 0.0, 1.35), 1.95);',
+    '      // Razor-crisp photon-sphere edge hugging r = RS directly',
+    '      float rimHug = exp(-pow(vPos / 0.018, 2.0)) * smoothstep(0.68, 0.12, abs(uFlow) * 0.65);',
+    '      float archDust = smoothstep(0.42, 0.80, fbm4(vec2(vPos * 19.0 + warp.y, uFlow * 2.1 - tFlow * 0.5)));',
+    '',
+    '      float archLum = (threads * 1.22 * (1.0 - archDust * 0.60) + rimHug * (1.45 + 0.65 * threads)) * archMask * archEnv;',
+    '      col += mix(uTintMid, uTintCore, clamp(rimHug + threads * 0.65, 0.0, 1.0)) * archLum * (1.0 + 0.15 * uAct);',
+    '    }',
+    '  }',
+    '',
+    '  // =========================================================================',
+    '  // LAYER 3: Pure Pitch-Black Event Horizon Sphere (NO inner circle)',
+    '  // =========================================================================',
+    '  col *= outside;',
+    '',
+    '  // =========================================================================',
+    '  // LAYER 4: Seamless Sweeping Foreground Spiral Disk (Guarded 144Hz Fast Path)',
+    '  // =========================================================================',
+    '  float inc = 0.33;',
+    '  vec2 dp = vec2(p.x, (p.y + 0.14 * RS) / inc);',
+    '  float rd = length(dp);',
+    '  float dThreads = 0.5;',
+    '',
+    '  float frontMask = smoothstep(0.30 * RS, -0.18 * RS, dp.y);',
+    '  float outerFade = exp(-pow(max(0.0, rd - RS * 1.15) / (RS * 2.20), 1.48));',
+    '',
+    '  if (frontMask * outerFade > 0.002 && rd > RS * 0.78) {',
+    '    float phi = atan(dp.y, dp.x);',
+    '    float omega = 0.78 * pow(RS / max(rd, RS), 1.25);',
+    '    float sp = phi - uTime * omega + 5.2 * log(max(rd / RS, 0.2));',
+    '    vec2 sc = vec2(cos(sp), sin(sp));',
+    '    vec2 sc2 = vec2(cos(sp * 2.0 - 0.8), sin(sp * 2.0 - 0.8));',
+    '',
+    '    vec2 wIn = sc * (1.25 + rd * 2.6) + vec2(rd * 4.5, -uTime * 0.16);',
+    '    vec2 dWarp = vec2(fbm4(wIn), fbm4(wIn + vec2(4.7, 9.2))) * (0.48 + 0.98 * uTurb);',
+    '',
+    '    float f1 = ridged4(vec2(rd * 26.0 + dWarp.x * 1.25, sc.x * 1.8 + sc.y * 1.8 + dWarp.y * 0.75));',
+    '    float f2 = ridged4(vec2(rd * 62.0 + dWarp.y * 1.9, sc2.x * 2.2 - sc2.y * 2.2 + dWarp.x * 0.95));',
+    '    float f3 = fbm4(sc * (2.5 + rd * 3.4) + dWarp * 1.4);',
+    '    dThreads = pow(clamp(f1 * 0.48 + f2 * 0.38 + f3 * 0.24, 0.0, 1.35), 2.05);',
+    '',
+    '    float innerCut = smoothstep(RS * 0.96, RS * 1.48, rd + (f3 - 0.5) * 0.18 * RS);',
+    '    float diskEnv = frontMask * innerCut * outerFade;',
+    '',
+    '    if (diskEnv > 0.002) {',
+    '      float dustN = fbm4(vec2(rd * 16.0 - dWarp.x * 1.15, sc.x * 1.8 + dWarp.y * 1.25));',
+    '      float dustLane = smoothstep(0.36, 0.76, dustN);',
+    '      float occ = clamp((dustLane * 0.90 + dThreads * 0.68) * diskEnv * 1.38, 0.0, 0.98);',
+    '',
+    '      float innerRim = exp(-pow((rd - RS * 1.16) / (RS * 0.28), 2.0));',
+    '      float tangentBeam = 1.0 + 0.85 * exp(-pow((abs(p.x) - RS * 1.04) / (RS * 0.30), 2.0)) * smoothstep(0.15 * RS, -0.35 * RS, p.y);',
+    '      float lum = (dThreads * (0.95 + 1.45 * innerRim) * tangentBeam + innerRim * 0.38 * (0.4 + 0.6 * dThreads)) * diskEnv * (1.0 - dustLane * 0.65);',
+    '      vec3 diskCol = mix(uTintMid, uTintCore, clamp(innerRim * 0.85 + dThreads * 0.70, 0.0, 1.0)) * lum * 1.32;',
+    '',
+    '      col = col * (1.0 - occ) + diskCol;',
+    '    }',
+    '  }',
+    '',
+    '  // =========================================================================',
+    '  // LAYER 5: Tight Sculpted Upper Corona & Subtle Anamorphic Equator Glint',
+    '  // =========================================================================',
+    '  if (outside > 0.001) {',
+    '    // Upper rim corona only (no double glowing ring beneath foreground disk)',
+    '    float rimGlow = exp(-pow((r - RS) / (0.028 * RS), 2.0)) * smoothstep(-0.18 * RS, 0.25 * RS, p.y);',
+    '    // Filament-modulated shoulder intensity along the tight inner tangent',
+    '    float shoulderL = exp(-dot((p - vec2(-1.04 * RS, -0.05 * RS)) * vec2(1.1, 0.8), (p - vec2(-1.04 * RS, -0.05 * RS)) * vec2(1.1, 0.8)) / (0.045 * RS * RS));',
+    '    float shoulderR = exp(-dot((p - vec2(1.03 * RS, -0.20 * RS)) * vec2(1.1, 0.8), (p - vec2(1.03 * RS, -0.20 * RS)) * vec2(1.1, 0.8)) / (0.060 * RS * RS));',
+    '    float texMod = 0.42 + 0.58 * dThreads;',
+    '    // Whisper-subtle horizontal anamorphic glint along tilted disk equator',
+    '    float anamorphic = exp(-abs(p.y) * 28.0) * exp(-abs(p.x) * 2.8) * 0.16;',
+    '    float flares = (rimGlow * 0.72 + (shoulderL * 0.75 + shoulderR * 1.05) * texMod + anamorphic) * outside * (1.0 + 0.20 * uAct);',
+    '    col += mix(uTintCore, uActCol, 0.10 * uAct) * flares;',
+    '  }',
+    '',
+    '  vec3 hdr = col / (1.0 + col * 0.24);',
+    '  gl_FragColor = vec4(clamp(hdr, 0.0, 1.0), 1.0);',
+    '}'
+  ].join('\n');
+
+  var BRIGHT_FS = [
+    'precision highp float;',
+    'varying vec2 vUv;',
+    'uniform sampler2D uTex;',
+    'void main() {',
+    '  vec3 c = texture2D(uTex, vUv).rgb;',
+    '  float lum = dot(c, vec3(0.299, 0.587, 0.114));',
+    '  float knee = smoothstep(0.45, 0.98, lum);',
+    '  gl_FragColor = vec4(c * knee, 1.0);',
+    '}'
+  ].join('\n');
+
+  var BLUR_FS = [
+    'precision highp float;',
+    'varying vec2 vUv;',
+    'uniform sampler2D uTex;',
+    'uniform vec2 uDir;',
+    'void main() {',
+    '  vec3 sum = texture2D(uTex, vUv).rgb * 0.227027;',
+    '  sum += texture2D(uTex, vUv + uDir * 1.384615).rgb * 0.316216;',
+    '  sum += texture2D(uTex, vUv - uDir * 1.384615).rgb * 0.316216;',
+    '  sum += texture2D(uTex, vUv + uDir * 3.230769).rgb * 0.070270;',
+    '  sum += texture2D(uTex, vUv - uDir * 3.230769).rgb * 0.070270;',
+    '  gl_FragColor = vec4(sum, 1.0);',
+    '}'
+  ].join('\n');
+
+  var COMP_FS = [
+    'precision highp float;',
+    'varying vec2 vUv;',
+    'uniform sampler2D uScene;',
+    'uniform sampler2D uBloom1;',
+    'uniform sampler2D uBloom2;',
+    'uniform float uBloom;',
+    'uniform float uTime;',
+    '',
+    'float hash21(vec2 p) {',
+    '  p = fract(p * vec2(123.34, 456.21));',
+    '  p += dot(p, p + 45.32);',
+    '  return fract(p.x * p.y);',
+    '}',
+    '',
+    'vec3 aces(vec3 x) {',
+    '  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);',
+    '}',
+    '',
+    'void main() {',
+    '  vec3 base = texture2D(uScene, vUv).rgb;',
+    '  base = base / max(vec3(0.08), 1.0 - base * 0.24);',
+    '  vec3 b1 = texture2D(uBloom1, vUv).rgb;',
+    '  vec3 b2 = texture2D(uBloom2, vUv).rgb;',
+    '  vec3 col = base + (b1 * 0.68 + b2 * 0.85) * (uBloom * 1.05);',
+    '',
+    '  col = aces(col * 1.12);',
+    '  col = pow(col, vec3(1.08));',
+    '',
+    '  vec2 d = vUv - 0.5;',
+    '  float vig = smoothstep(0.92, 0.22, length(d));',
+    '  col *= mix(0.78, 1.0, vig);',
+    '',
+    '  float dither = (hash21(gl_FragCoord.xy + fract(uTime) * 19.0) - 0.5) / 255.0;',
+    '  gl_FragColor = vec4(clamp(col + dither, 0.0, 1.0), 1.0);',
+    '}'
+  ].join('\n');
+
+  function compileShader(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      gl.deleteShader(s);
+      return null;
+    }
+    return s;
+  }
+
+  function linkProgram(vsSrc, fsSrc, uniformNames) {
+    var vs = compileShader(gl.VERTEX_SHADER, vsSrc);
+    var fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+    if (!vs || !fs) return null;
+    var p = gl.createProgram();
+    gl.attachShader(p, vs);
+    gl.attachShader(p, fs);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null;
+    var loc = gl.getAttribLocation(p, 'aPos');
+    var uni = {};
+    uniformNames.forEach(function (n) { uni[n] = gl.getUniformLocation(p, n); });
+    return { prog: p, aPos: loc, u: uni };
+  }
+
+  function createFBO(w, h) {
+    var tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+
+    var fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    var ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) return null;
+    return { fb: fb, tex: tex, w: w, h: h };
+  }
+
+  function resizeFBO(fbo, w, h) {
+    if (!fbo || (fbo.w === w && fbo.h === h)) return;
+    fbo.w = w;
+    fbo.h = h;
+    gl.bindTexture(gl.TEXTURE_2D, fbo.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  }
+
+  function initWebGL() {
+    try {
+      gl = glCanvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' }) ||
+           glCanvas.getContext('experimental-webgl', { alpha: false, antialias: false, depth: false, stencil: false });
+      if (!gl) return false;
+
+      quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+      progs.scene = linkProgram(QUAD_VS, SCENE_FS, ['uRes', 'uTime', 'uNebula', 'uTurb', 'uStars', 'uAct', 'uParallax', 'uTintCore', 'uTintMid', 'uTintNeb', 'uActCol']);
+      progs.bright = linkProgram(QUAD_VS, BRIGHT_FS, ['uTex']);
+      progs.blur = linkProgram(QUAD_VS, BLUR_FS, ['uTex', 'uDir']);
+      progs.comp = linkProgram(QUAD_VS, COMP_FS, ['uScene', 'uBloom1', 'uBloom2', 'uBloom', 'uTime']);
+      if (!progs.scene || !progs.bright || !progs.blur || !progs.comp) return false;
+
+      fbos.scene = createFBO(640, 360);
+      fbos.halfA = createFBO(320, 180);
+      fbos.halfB = createFBO(320, 180);
+      fbos.qtrA = createFBO(160, 90);
+      fbos.qtrB = createFBO(160, 90);
+      if (!fbos.scene || !fbos.halfA || !fbos.halfB || !fbos.qtrA || !fbos.qtrB) return false;
+
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  glReady = initWebGL();
+  if (glReady) {
+    glCanvas.style.display = 'block';
+    if (fallbackEl) fallbackEl.style.display = 'none';
+  } else {
+    glCanvas.style.display = 'none';
+    if (fallbackEl) fallbackEl.style.display = 'block';
+  }
+
+  // ---------- 2D Crisp Pinpoint Micro-Stars & Occasional Shooting Stars ----------
+  var stars = [];
+  var meteors = [];
+  var nextMeteorAt = 9 + Math.random() * 12;
+
+  function buildStars() {
+    var count = Math.round(140 + (cfg.stars / 100) * 280);
+    stars = [];
+    for (var i = 0; i < count; i++) {
+      var bright = i < 22;
+      stars.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: bright ? 1.15 + Math.random() * 0.65 : 0.45 + Math.random() * 0.55,
+        bright: bright,
+        alpha: bright ? 0.90 : 0.30 + Math.random() * 0.50,
+        phase: Math.random() * TAU,
+        twinkle: 0.8 + Math.random() * 1.8
+      });
+    }
+  }
+  buildStars();
+
+  var width = 0;
+  var height = 0;
+
+  function resize() {
+    width = window.innerWidth || 1920;
+    height = window.innerHeight || 1080;
+
+    var starDpr = Math.min(2, window.devicePixelRatio || 1);
+    starCanvas.width = Math.round(width * starDpr);
+    starCanvas.height = Math.round(height * starDpr);
+    starCtx.setTransform(starDpr, 0, 0, starDpr, 0, 0);
+
+    if (glReady) {
+      var glDpr = 1.0;
+      var gw = Math.max(320, Math.round(width * glDpr));
+      var gh = Math.max(180, Math.round(height * glDpr));
+      glCanvas.width = gw;
+      glCanvas.height = gh;
+      resizeFBO(fbos.scene, gw, gh);
+      resizeFBO(fbos.halfA, Math.max(160, gw >> 1), Math.max(90, gh >> 1));
+      resizeFBO(fbos.halfB, Math.max(160, gw >> 1), Math.max(90, gh >> 1));
+      resizeFBO(fbos.qtrA, Math.max(80, gw >> 2), Math.max(45, gh >> 2));
+      resizeFBO(fbos.qtrB, Math.max(80, gw >> 2), Math.max(45, gh >> 2));
+    }
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  function spawnMeteor() {
+    var fromRight = Math.random() > 0.4;
+    var sx = (fromRight ? 0.55 + Math.random() * 0.4 : 0.05 + Math.random() * 0.35) * width;
+    var sy = (0.04 + Math.random() * 0.32) * height;
+    var angle = (fromRight ? Math.PI * 0.78 : Math.PI * 0.22) + (Math.random() - 0.5) * 0.16;
+    var speed = 820 + Math.random() * 380;
+    meteors.push({
+      x: sx, y: sy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 0,
+      maxLife: 0.55 + Math.random() * 0.35,
+      len: 85 + Math.random() * 65
+    });
+  }
+
+  function drawStars(simTime, dt) {
+    starCtx.clearRect(0, 0, width, height);
+    var bhX = width * 0.40;
+    var bhY = height * 0.49;
+    var maskR = height * 0.215;
+
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      var sx = s.x * width + camX * 4;
+      var sy = s.y * height + camY * 4;
+      var distBH = Math.hypot(sx - bhX, sy - bhY);
+      if (distBH < maskR) continue;
+      var edgeFade = Math.min(1, (distBH - maskR) / (maskR * 0.45));
+
+      var tw = 0.72 + 0.28 * Math.sin(simTime * s.twinkle + s.phase);
+      var a = s.alpha * tw * edgeFade;
+      if (a < 0.02) continue;
+
+      if (s.bright) {
+        var gr = s.r * 4.2;
+        var g = starCtx.createRadialGradient(sx, sy, 0, sx, sy, gr);
+        g.addColorStop(0, 'rgba(255,255,255,' + a + ')');
+        g.addColorStop(0.32, 'rgba(220,232,255,' + (a * 0.28) + ')');
+        g.addColorStop(1, 'rgba(220,232,255,0)');
+        starCtx.fillStyle = g;
+        starCtx.beginPath();
+        starCtx.arc(sx, sy, gr, 0, TAU);
+        starCtx.fill();
+      }
+
+      starCtx.fillStyle = 'rgba(245,248,255,' + a + ')';
+      starCtx.beginPath();
+      starCtx.arc(sx, sy, s.r, 0, TAU);
+      starCtx.fill();
+    }
+
+    if (simTime >= nextMeteorAt && cfg.speed > 0) {
+      spawnMeteor();
+      nextMeteorAt = simTime + 8 + Math.random() * 10;
+    }
+
+    for (var j = meteors.length - 1; j >= 0; j--) {
+      var m = meteors[j];
+      m.life += dt;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      var p = m.life / m.maxLife;
+      if (p >= 1) { meteors.splice(j, 1); continue; }
+      var fade = Math.sin(p * Math.PI);
+      var mag = Math.hypot(m.vx, m.vy) || 1;
+      var tx = m.x - (m.vx / mag) * m.len * (0.5 + 0.5 * fade);
+      var ty = m.y - (m.vy / mag) * m.len * (0.5 + 0.5 * fade);
+      var grad = starCtx.createLinearGradient(m.x, m.y, tx, ty);
+      grad.addColorStop(0, 'rgba(255,255,255,' + (0.85 * fade) + ')');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      starCtx.strokeStyle = grad;
+      starCtx.lineWidth = 1.3;
+      starCtx.beginPath();
+      starCtx.moveTo(m.x, m.y);
+      starCtx.lineTo(tx, ty);
+      starCtx.stroke();
+    }
+  }
+
+  function bindQuad(progObj) {
+    gl.useProgram(progObj.prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.enableVertexAttribArray(progObj.aPos);
+    gl.vertexAttribPointer(progObj.aPos, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  function drawGL(simTime) {
+    if (!glReady) return;
+    var pal = THEMES[cfg.theme] || THEMES['Singularity'];
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.scene.fb);
+    gl.viewport(0, 0, fbos.scene.w, fbos.scene.h);
+    bindQuad(progs.scene);
+    gl.uniform2f(progs.scene.u.uRes, fbos.scene.w, fbos.scene.h);
+    gl.uniform1f(progs.scene.u.uTime, simTime);
+    gl.uniform1f(progs.scene.u.uNebula, Math.max(0, Math.min(1, cfg.nebula / 100)));
+    gl.uniform1f(progs.scene.u.uTurb, Math.max(0, Math.min(1, cfg.turbulence / 100)));
+    gl.uniform1f(progs.scene.u.uStars, Math.max(0, Math.min(1, cfg.stars / 100)));
+    gl.uniform1f(progs.scene.u.uAct, activitySmooth);
+    gl.uniform2f(progs.scene.u.uParallax, camX, -camY);
+    gl.uniform3fv(progs.scene.u.uTintCore, pal.tintCore);
+    gl.uniform3fv(progs.scene.u.uTintMid, pal.tintMid);
+    gl.uniform3fv(progs.scene.u.uTintNeb, pal.tintNeb);
+    gl.uniform3fv(progs.scene.u.uActCol, actRgbSmooth);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.halfA.fb);
+    gl.viewport(0, 0, fbos.halfA.w, fbos.halfA.h);
+    bindQuad(progs.bright);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, fbos.scene.tex);
+    gl.uniform1i(progs.bright.u.uTex, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    bindQuad(progs.blur);
+    gl.uniform1i(progs.blur.u.uTex, 0);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.halfB.fb);
+    gl.bindTexture(gl.TEXTURE_2D, fbos.halfA.tex);
+    gl.uniform2f(progs.blur.u.uDir, 1.35 / fbos.halfA.w, 0.0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.halfA.fb);
+    gl.bindTexture(gl.TEXTURE_2D, fbos.halfB.tex);
+    gl.uniform2f(progs.blur.u.uDir, 0.0, 1.35 / fbos.halfA.h);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    gl.viewport(0, 0, fbos.qtrA.w, fbos.qtrA.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.qtrB.fb);
+    gl.bindTexture(gl.TEXTURE_2D, fbos.halfA.tex);
+    gl.uniform2f(progs.blur.u.uDir, 1.85 / fbos.qtrA.w, 0.0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.qtrA.fb);
+    gl.bindTexture(gl.TEXTURE_2D, fbos.qtrB.tex);
+    gl.uniform2f(progs.blur.u.uDir, 0.0, 1.85 / fbos.qtrA.h);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+    bindQuad(progs.comp);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, fbos.scene.tex);
+    gl.uniform1i(progs.comp.u.uScene, 0);
+
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, fbos.halfA.tex);
+    gl.uniform1i(progs.comp.u.uBloom1, 1);
+
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, fbos.qtrA.tex);
+    gl.uniform1i(progs.comp.u.uBloom2, 2);
+
+    gl.uniform1f(progs.comp.u.uBloom, Math.max(0, Math.min(1, cfg.bloom / 100)));
+    gl.uniform1f(progs.comp.u.uTime, simTime);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  var simTime = 0;
+  var lastFrame = 0;
+  var rafId = 0;
+
+  function frame(now) {
+    rafId = 0;
+    if (isPaused || document.hidden) return;
+    var targetFps = Math.max(15, Math.min(240, cfg.fps || 144));
+    var uncapped = targetFps >= 140;
+    var minStep = 1000 / targetFps;
+    if (uncapped || !lastFrame || now - lastFrame >= minStep - 1.5) {
+      var dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0.016;
+      lastFrame = now;
+      simTime += dt * (cfg.speed / 35);
+
+      var ease = 1 - Math.exp(-dt * 3.5);
+      camX += (mouseX - camX) * ease;
+      camY += (mouseY - camY) * ease;
+      activitySmooth += (activityTarget - activitySmooth) * ease;
+      for (var k = 0; k < 3; k++) {
+        actRgbSmooth[k] += (actRgbTarget[k] - actRgbSmooth[k]) * ease;
+      }
+
+      drawGL(simTime);
+      drawStars(simTime, dt);
+    }
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function startLoop() {
+    if (!rafId && !isPaused && !document.hidden) {
+      lastFrame = 0;
+      rafId = requestAnimationFrame(frame);
+    }
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !isPaused) startLoop();
+  });
+
+  startLoop();
+
+  window.SpaceBG = {
+    setPaused: function (paused) {
+      isPaused = !!paused;
+      if (isPaused) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        startLoop();
+      }
+    },
+    setOptions: function (opts) {
+      if (!opts) return;
+      var rebuild = false;
+      if (opts.theme && THEMES[opts.theme]) {
+        cfg.theme = opts.theme;
+        if (fallbackEl) fallbackEl.style.background = THEMES[cfg.theme].fallback;
+      }
+      if (opts.stars !== undefined) {
+        var nextStars = Math.max(10, Math.min(100, Number(opts.stars) || 75));
+        if (nextStars !== cfg.stars) { cfg.stars = nextStars; rebuild = true; }
+      }
+      if (opts.nebula !== undefined) cfg.nebula = Math.max(0, Math.min(100, Number(opts.nebula)));
+      if (opts.bloom !== undefined) cfg.bloom = Math.max(0, Math.min(100, Number(opts.bloom)));
+      if (opts.turbulence !== undefined) cfg.turbulence = Math.max(0, Math.min(100, Number(opts.turbulence)));
+      if (opts.speed !== undefined) cfg.speed = Math.max(0, Math.min(100, Number(opts.speed)));
+      if (opts.fps !== undefined) cfg.fps = Math.max(15, Math.min(240, Number(opts.fps) || 144));
+      if (rebuild) buildStars();
+      drawGL(simTime);
+      drawStars(simTime, 0);
+      if (!isPaused) startLoop();
+    },
+    setActivity: function (activeCount, rgbTuple) {
+      activityTarget = Math.max(0, Math.min(1, (activeCount || 0) / 4));
+      if (rgbTuple && rgbTuple.length === 3) {
+        actRgbTarget = [rgbTuple[0] / 255, rgbTuple[1] / 255, rgbTuple[2] / 255];
+      }
+    }
+  };
+})();

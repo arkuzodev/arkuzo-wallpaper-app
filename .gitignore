@@ -1,0 +1,8 @@
+# Runtime DLLs (fetched automatically by Arkuzo.exe or build.ps1)
+*.dll
+dist/
+
+# Logs & temp files
+*.log
+*.bak
+*.tmp

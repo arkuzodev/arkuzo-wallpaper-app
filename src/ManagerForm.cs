@@ -1,0 +1,586 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+
+namespace Arkuzo
+{
+    internal sealed class ManagerForm : Form
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MARGINS
+        {
+            public int cxLeftWidth;
+            public int cxRightWidth;
+            public int cyTopHeight;
+            public int cyBottomHeight;
+        }
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
+
+        [DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
+
+        private const int WM_NCLBUTTONDOWN = 0x00A1;
+        private const int HTCAPTION = 0x0002;
+        private const uint WM_SHOW_ARKUZO = 0x8001;
+
+        private readonly WallpaperStore _store;
+        private readonly WallpaperHost _host;
+        private readonly SystemTelemetry _telemetry;
+        private readonly FullscreenWatcher _watcher;
+        private readonly NotifyIcon _tray;
+        private readonly ContextMenuStrip _trayMenu;
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
+        private readonly bool _startMinimized;
+
+        private CoreWebView2Controller _uiController;
+        private CoreWebView2 _uiWeb;
+        private bool _uiAttaching;
+        private bool _manualPause;
+        private bool _allowClose;
+        private UpdateInfo _pendingUpdate;
+
+        public ManagerForm(WallpaperStore store, bool startMinimized)
+        {
+            _store = store;
+            _startMinimized = startMinimized;
+
+            Text = "Arkuzo";
+            FormBorderStyle = FormBorderStyle.None;
+            Size = new Size(1040, 640);
+            MinimumSize = new Size(880, 560);
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Color.FromArgb(14, 17, 24);
+            DoubleBuffered = true;
+
+            string icoPath = Path.Combine(_store.AppDir, "assets", "arkuzo.ico");
+            if (File.Exists(icoPath))
+            {
+                try { Icon = new Icon(icoPath); } catch { }
+            }
+
+            _host = new WallpaperHost(_store);
+            _telemetry = new SystemTelemetry();
+            _watcher = new FullscreenWatcher();
+            _watcher.Enabled = _store.AutoPause;
+
+            _telemetry.TelemetryReady += delegate(string json) { _host.SendTelemetryJson(json); };
+            _watcher.CoverStateChanged += delegate(bool covered)
+            {
+                if (_store.AutoPause && !_manualPause)
+                {
+                    _host.SetPaused(covered);
+                }
+            };
+            _host.PauseStateChanged += delegate(bool paused)
+            {
+                _telemetry.SetPaused(paused);
+                if (IsHandleCreated) BeginInvoke(new Action(PushStatus));
+            };
+            _host.Initialized += delegate
+            {
+                if (Visible && _uiController == null && IsHandleCreated)
+                {
+                    BeginInvoke(new Action(delegate { AttachUiAsync(); }));
+                }
+            };
+
+            _trayMenu = BuildTrayMenu();
+            _tray = new NotifyIcon();
+            _tray.Text = "Arkuzo";
+            _tray.Icon = Icon ?? SystemIcons.Application;
+            _tray.ContextMenuStrip = _trayMenu;
+            _tray.Visible = true;
+            _tray.MouseClick += delegate(object s, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left) RestoreFromTray();
+            };
+
+            Resize += delegate
+            {
+                if (_uiController != null)
+                {
+                    _uiController.Bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
+                }
+            };
+
+            Load += OnFormLoad;
+            FormClosing += OnFormClosing;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try
+            {
+                int dark = 1;
+                DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+                int cornerRound = 2; // DWMWCP_ROUND
+                DwmSetWindowAttribute(Handle, 33, ref cornerRound, sizeof(int));
+                MARGINS m = new MARGINS();
+                m.cxLeftWidth = 1;
+                m.cxRightWidth = 1;
+                m.cyTopHeight = 1;
+                m.cyBottomHeight = 1;
+                DwmExtendFrameIntoClientArea(Handle, ref m);
+            }
+            catch { }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_SHOW_ARKUZO)
+            {
+                RestoreFromTray();
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        private async void OnFormLoad(object sender, EventArgs e)
+        {
+            if (_startMinimized)
+            {
+                Hide();
+                ShowInTaskbar = false;
+            }
+            try
+            {
+                await _host.InitializeAsync();
+                _watcher.Start();
+                if (!_startMinimized && !_manualPause)
+                {
+                    _host.SetPaused(false);
+                }
+                StartStartupUpdateCheck();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("WebView2 initialization failed:\n" + ex.Message, "Arkuzo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private async void AttachUiAsync()
+        {
+            if (_uiAttaching || _uiController != null || _host.SharedEnvironment == null || !Visible) return;
+            _uiAttaching = true;
+            try
+            {
+                _uiController = await _host.SharedEnvironment.CreateCoreWebView2ControllerAsync(Handle);
+                _uiController.DefaultBackgroundColor = Color.FromArgb(14, 17, 24);
+                _uiController.Bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
+                _uiController.IsVisible = true;
+
+                _uiWeb = _uiController.CoreWebView2;
+                _uiWeb.Settings.AreDevToolsEnabled = false;
+                _uiWeb.Settings.AreDefaultContextMenusEnabled = false;
+                _uiWeb.Settings.IsStatusBarEnabled = false;
+                _uiWeb.Settings.IsZoomControlEnabled = false;
+
+                string uiDir = Path.Combine(_store.AppDir, "ui");
+                _uiWeb.SetVirtualHostNameToFolderMapping("ui.arkuzo.local", uiDir, CoreWebView2HostResourceAccessKind.Allow);
+                if (Directory.Exists(_store.BuiltInRoot))
+                {
+                    _uiWeb.SetVirtualHostNameToFolderMapping("arkuzo.local", _store.BuiltInRoot, CoreWebView2HostResourceAccessKind.Allow);
+                }
+
+                _uiWeb.WebMessageReceived += OnUiMessageReceived;
+                _uiWeb.Navigate("https://ui.arkuzo.local/index.html");
+            }
+            catch { }
+            finally
+            {
+                _uiAttaching = false;
+            }
+        }
+
+        private void DisposeUi()
+        {
+            try
+            {
+                if (_uiWeb != null) _uiWeb.WebMessageReceived -= OnUiMessageReceived;
+                if (_uiController != null) _uiController.Close();
+            }
+            catch { }
+            _uiController = null;
+            _uiWeb = null;
+        }
+
+        private void OnUiMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            try
+            {
+                Dictionary<string, object> msg = _json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
+                if (msg == null || !msg.ContainsKey("type")) return;
+                string type = Convert.ToString(msg["type"]);
+
+                if (type == "ready")
+                {
+                    PushFullState();
+                    if (_pendingUpdate != null && !string.Equals(_pendingUpdate.LatestVersion, _store.SkippedVersion, StringComparison.OrdinalIgnoreCase))
+                    {
+                        PushUpdateAvailable(_pendingUpdate);
+                    }
+                }
+                else if (type == "checkUpdate")
+                {
+                    CheckUpdatesManualAsync();
+                }
+                else if (type == "installUpdate")
+                {
+                    InstallPendingUpdateAsync();
+                }
+                else if (type == "skipUpdate")
+                {
+                    if (_pendingUpdate != null)
+                    {
+                        _store.SkippedVersion = _pendingUpdate.LatestVersion;
+                        _store.SaveConfig();
+                    }
+                }
+                else if (type == "openExternal")
+                {
+                    string url = Convert.ToString(msg["url"] ?? "");
+                    if (url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                    }
+                }
+                else if (type == "windowDrag")
+                {
+                    ReleaseCapture();
+                    SendMessage(Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+                }
+                else if (type == "windowMinimize")
+                {
+                    WindowState = FormWindowState.Minimized;
+                }
+                else if (type == "windowMaximize")
+                {
+                    WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+                }
+                else if (type == "windowClose")
+                {
+                    HideToTray();
+                }
+                else if (type == "selectWallpaper")
+                {
+                    string id = Convert.ToString(msg["id"]);
+                    WallpaperItem target = FindWallpaper(id);
+                    if (target != null)
+                    {
+                        _store.SelectedId = target.Id;
+                        _store.SaveConfig();
+                        _host.NavigateTo(target);
+                        PushFullState();
+                    }
+                }
+                else if (type == "setOption")
+                {
+                    WallpaperItem cur = _store.GetSelected();
+                    if (cur != null)
+                    {
+                        string oid = Convert.ToString(msg["id"]);
+                        object oval = msg.ContainsKey("value") ? msg["value"] : null;
+                        _store.SetOptionValue(cur.Id, oid, oval);
+                        _host.SendSingleOption(oid, oval);
+                    }
+                }
+                else if (type == "togglePause")
+                {
+                    _manualPause = !_manualPause;
+                    _host.SetPaused(_manualPause);
+                    PushStatus();
+                }
+                else if (type == "setAutoPause")
+                {
+                    _store.AutoPause = Convert.ToBoolean(msg["value"]);
+                    _watcher.Enabled = _store.AutoPause;
+                    _store.SaveConfig();
+                    if (!_store.AutoPause && !_manualPause) _host.SetPaused(false);
+                }
+                else if (type == "setStartup")
+                {
+                    _store.SetStartupEnabled(Convert.ToBoolean(msg["value"]));
+                }
+                else if (type == "toggleFavorite")
+                {
+                    _store.ToggleFavorite(Convert.ToString(msg["id"]));
+                    PushFullState();
+                }
+                else if (type == "addFolder")
+                {
+                    using (FolderBrowserDialog fbd = new FolderBrowserDialog())
+                    {
+                        fbd.Description = "Select a wallpaper folder containing index.html";
+                        if (fbd.ShowDialog(this) == DialogResult.OK)
+                        {
+                            _store.AddCustomFolder(fbd.SelectedPath);
+                            PushFullState();
+                        }
+                    }
+                }
+                else if (type == "removeFolder")
+                {
+                    _store.RemoveCustomFolder(Convert.ToString(msg["folder"]));
+                    PushFullState();
+                }
+            }
+            catch { }
+        }
+
+        private WallpaperItem FindWallpaper(string id)
+        {
+            for (int i = 0; i < _store.Wallpapers.Count; i++)
+            {
+                if (string.Equals(_store.Wallpapers[i].Id, id, StringComparison.OrdinalIgnoreCase))
+                    return _store.Wallpapers[i];
+            }
+            return null;
+        }
+
+        private void PushFullState()
+        {
+            if (_uiWeb == null) return;
+            try
+            {
+                WallpaperItem sel = _store.GetSelected();
+                List<Dictionary<string, object>> wps = new List<Dictionary<string, object>>();
+
+                foreach (WallpaperItem item in _store.Wallpapers)
+                {
+                    Dictionary<string, object> w = new Dictionary<string, object>();
+                    w["id"] = item.Id;
+                    w["name"] = item.Name;
+                    w["author"] = item.Author;
+                    w["description"] = item.Description;
+                    w["folderPath"] = item.FolderPath;
+                    w["isBuiltIn"] = item.IsBuiltIn;
+                    w["imageUrl"] = GetImageUrl(item);
+
+                    List<Dictionary<string, object>> opts = new List<Dictionary<string, object>>();
+                    foreach (WallpaperOptionDef o in item.Options)
+                    {
+                        Dictionary<string, object> od = new Dictionary<string, object>();
+                        od["id"] = o.Id;
+                        od["label"] = o.Label;
+                        od["type"] = o.Type;
+                        od["value"] = o.Value;
+                        od["min"] = o.Min;
+                        od["max"] = o.Max;
+                        od["step"] = o.Step;
+                        od["choices"] = o.Choices;
+                        opts.Add(od);
+                    }
+                    w["options"] = opts;
+                    wps.Add(w);
+                }
+
+                Rectangle b = Screen.PrimaryScreen.Bounds;
+                Dictionary<string, object> data = new Dictionary<string, object>();
+                data["wallpapers"] = wps;
+                data["selectedId"] = sel != null ? sel.Id : "";
+                data["favorites"] = _store.Favorites;
+                data["paused"] = _host.IsPaused;
+                data["autoPause"] = _store.AutoPause;
+                data["startup"] = _store.IsStartupEnabled();
+                data["appVersion"] = AutoUpdater.CurrentVersion;
+                data["resolution"] = string.Format("{0}×{1}", b.Width, b.Height);
+                data["options"] = sel != null ? _store.GetEffectiveOptions(sel) : new Dictionary<string, object>();
+
+                Dictionary<string, object> msg = new Dictionary<string, object>();
+                msg["type"] = "state";
+                msg["data"] = data;
+                _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+            }
+            catch { }
+        }
+
+        private string GetImageUrl(WallpaperItem item)
+        {
+            if (string.IsNullOrEmpty(item.ImageFile) || !File.Exists(item.ImageFile)) return "";
+            if (item.IsBuiltIn)
+            {
+                string rel = Path.GetFileName(item.ImageFile);
+                return "https://arkuzo.local/" + Uri.EscapeDataString(item.Id) + "/" + rel;
+            }
+            try
+            {
+                byte[] bytes = File.ReadAllBytes(item.ImageFile);
+                return "data:image/png;base64," + Convert.ToBase64String(bytes);
+            }
+            catch { return ""; }
+        }
+
+        private void PushStatus()
+        {
+            if (_uiWeb == null) return;
+            try
+            {
+                Dictionary<string, object> msg = new Dictionary<string, object>();
+                msg["type"] = "status";
+                msg["paused"] = _host.IsPaused;
+                _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+            }
+            catch { }
+        }
+
+        private void HideToTray()
+        {
+            Hide();
+            ShowInTaskbar = false;
+            DisposeUi();
+        }
+
+        private void RestoreFromTray()
+        {
+            ShowInTaskbar = true;
+            Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+            if (!_manualPause) _host.SetPaused(false);
+            if (_uiController == null) AttachUiAsync();
+        }
+
+        private void OnFormClosing(object sender, FormClosingEventArgs e)
+        {
+            if (!_allowClose && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                HideToTray();
+                return;
+            }
+            DisposeUi();
+            _tray.Visible = false;
+            _tray.Dispose();
+            _watcher.Dispose();
+            _telemetry.Dispose();
+            _host.Dispose();
+        }
+
+        private async void StartStartupUpdateCheck()
+        {
+            await Task.Delay(2400);
+            UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync();
+            if (info == null) return;
+            if (string.Equals(info.LatestVersion, _store.SkippedVersion, StringComparison.OrdinalIgnoreCase)) return;
+
+            _pendingUpdate = info;
+            if (!Visible)
+            {
+                RestoreFromTray();
+            }
+            else
+            {
+                PushUpdateAvailable(info);
+            }
+        }
+
+        private async void CheckUpdatesManualAsync()
+        {
+            UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync();
+            if (info != null)
+            {
+                _pendingUpdate = info;
+                PushUpdateAvailable(info);
+            }
+            else if (_uiWeb != null)
+            {
+                try
+                {
+                    Dictionary<string, object> msg = new Dictionary<string, object>();
+                    msg["type"] = "updateUpToDate";
+                    msg["version"] = AutoUpdater.CurrentVersion;
+                    _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+                }
+                catch { }
+            }
+        }
+
+        private void PushUpdateAvailable(UpdateInfo info)
+        {
+            if (_uiWeb == null || info == null) return;
+            try
+            {
+                Dictionary<string, object> d = new Dictionary<string, object>();
+                d["currentVersion"] = info.CurrentVersion;
+                d["latestVersion"] = info.LatestVersion;
+                d["title"] = info.Title;
+                d["releaseUrl"] = info.ReleaseUrl;
+                d["downloadUrl"] = info.DownloadUrl;
+                d["notes"] = info.Notes;
+
+                Dictionary<string, object> msg = new Dictionary<string, object>();
+                msg["type"] = "updateAvailable";
+                msg["data"] = d;
+                _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+            }
+            catch { }
+        }
+
+        private async void InstallPendingUpdateAsync()
+        {
+            if (_pendingUpdate == null) return;
+            bool ok = await AutoUpdater.DownloadAndInstallAsync(_pendingUpdate, _store.AppDir, delegate(int pct, string status)
+            {
+                if (IsHandleCreated)
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        if (_uiWeb == null) return;
+                        try
+                        {
+                            Dictionary<string, object> msg = new Dictionary<string, object>();
+                            msg["type"] = "updateProgress";
+                            msg["percent"] = pct;
+                            msg["status"] = status;
+                            _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+                        }
+                        catch { }
+                    }));
+                }
+            });
+
+            if (ok)
+            {
+                _allowClose = true;
+                Close();
+            }
+        }
+
+        private ContextMenuStrip BuildTrayMenu()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Items.Add("Open Arkuzo", null, delegate { RestoreFromTray(); });
+            menu.Items.Add("Check for Updates", null, delegate { RestoreFromTray(); CheckUpdatesManualAsync(); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Pause / Resume", null, delegate
+            {
+                _manualPause = !_manualPause;
+                _host.SetPaused(_manualPause);
+                PushStatus();
+            });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Exit", null, delegate
+            {
+                _allowClose = true;
+                Close();
+            });
+            return menu;
+        }
+    }
+}
