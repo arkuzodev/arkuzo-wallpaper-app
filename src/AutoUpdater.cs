@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Net.Cache;
 using System.Text;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -29,8 +30,24 @@ namespace Arkuzo
         public const string RepoName = "arkuzo-wallpaper-app";
 
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
+        private static readonly object CacheLock = new object();
+        private static string _contentsEtag;
+        private static UpdateInfo _cachedContentsInfo;
+        private static string _rawEtag;
+        private static UpdateInfo _cachedRawInfo;
+        private static string _releasesEtag;
+        private static UpdateInfo _cachedReleaseInfo;
+        private static DateTime _lastReleasesMissUtc = DateTime.MinValue;
+        private static string _changelogEtag;
+        private static string _cachedChangelogMd;
+        private static DateTime _lastChangelogMissUtc = DateTime.MinValue;
 
         public static Task<UpdateInfo> CheckForUpdatesAsync()
+        {
+            return CheckForUpdatesAsync(false);
+        }
+
+        public static Task<UpdateInfo> CheckForUpdatesAsync(bool forceRefresh)
         {
             return Task.Run(delegate
             {
@@ -40,27 +57,194 @@ namespace Arkuzo
                 }
                 catch { }
 
-                UpdateInfo info = TryCheckReleasesApi();
-                if (info == null)
+                if (forceRefresh)
                 {
-                    info = TryCheckVersionJson();
+                    lock (CacheLock)
+                    {
+                        _contentsEtag = null;
+                        _rawEtag = null;
+                        _releasesEtag = null;
+                        _lastReleasesMissUtc = DateTime.MinValue;
+                        _changelogEtag = null;
+                        _lastChangelogMissUtc = DateTime.MinValue;
+                    }
+                }
+
+                UpdateInfo versionInfo = TryCheckVersionJson(forceRefresh);
+                UpdateInfo releaseInfo = TryCheckReleasesApi(forceRefresh);
+                UpdateInfo info = null;
+
+                if (versionInfo != null && releaseInfo != null)
+                {
+                    info = IsNewer(releaseInfo.LatestVersion, versionInfo.LatestVersion) ? releaseInfo : versionInfo;
+                }
+                else
+                {
+                    info = versionInfo ?? releaseInfo;
                 }
 
                 if (info != null && IsNewer(info.LatestVersion, CurrentVersion))
                 {
+                    if (info.Notes == null || info.Notes.Count == 0)
+                    {
+                        List<string> changelogNotes = TryFetchChangelogNotes(info.LatestVersion, forceRefresh);
+                        if (changelogNotes != null && changelogNotes.Count > 0)
+                        {
+                            info.Notes = changelogNotes;
+                        }
+                    }
                     return info;
                 }
                 return null;
             });
         }
 
-        private static UpdateInfo TryCheckReleasesApi()
+        private static List<string> TryFetchChangelogNotes(string targetVersion, bool forceRefresh)
         {
             try
             {
+                string etag;
+                string cachedMd;
+                lock (CacheLock)
+                {
+                    if (!forceRefresh && (DateTime.UtcNow - _lastChangelogMissUtc).TotalMinutes < 10.0)
+                    {
+                        return ParseChangelogSection(_cachedChangelogMd, targetVersion);
+                    }
+                    etag = _changelogEtag;
+                    cachedMd = _cachedChangelogMd;
+                }
+
+                string url = string.Format("https://api.github.com/repos/{0}/{1}/contents/CHANGELOG.md?ref=main", RepoOwner, RepoName);
+                bool notModified;
+                int statusCode;
+                string md = HttpGetConditional(url, "application/vnd.github.raw+json", ref etag, out notModified, out statusCode);
+                if (notModified)
+                {
+                    return ParseChangelogSection(cachedMd, targetVersion);
+                }
+
+                if (statusCode == 404 || statusCode == 403 || string.IsNullOrEmpty(md))
+                {
+                    lock (CacheLock)
+                    {
+                        _lastChangelogMissUtc = DateTime.UtcNow;
+                    }
+                    return null;
+                }
+
+                lock (CacheLock)
+                {
+                    _changelogEtag = etag;
+                    _cachedChangelogMd = md;
+                    _lastChangelogMissUtc = DateTime.MinValue;
+                }
+                return ParseChangelogSection(md, targetVersion);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static List<string> ParseChangelogSection(string md, string targetVersion)
+        {
+            List<string> notes = new List<string>();
+            if (string.IsNullOrEmpty(md)) return notes;
+
+            string[] lines = md.Replace("\r\n", "\n").Split('\n');
+            bool inTargetSection = false;
+            bool capturedAnyHeader = false;
+            string verNeedle = (targetVersion ?? "").Trim();
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string rawLine = lines[i].Trim();
+                if (rawLine.StartsWith("## "))
+                {
+                    if (inTargetSection) break;
+                    if (!string.IsNullOrEmpty(verNeedle) && rawLine.IndexOf(verNeedle, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        inTargetSection = true;
+                        capturedAnyHeader = true;
+                        continue;
+                    }
+                    if (string.IsNullOrEmpty(verNeedle) && !capturedAnyHeader)
+                    {
+                        inTargetSection = true;
+                        capturedAnyHeader = true;
+                        continue;
+                    }
+                    continue;
+                }
+
+                if (!inTargetSection) continue;
+                if (rawLine.StartsWith("#")) continue;
+                if (rawLine.StartsWith("- ") || rawLine.StartsWith("* ") || rawLine.StartsWith("• "))
+                {
+                    string item = rawLine.Substring(2).Trim();
+                    if (!string.IsNullOrEmpty(item)) notes.Add(item);
+                }
+            }
+
+            // Fallback: if no exact version header matched, take the first ## section
+            if (notes.Count == 0 && !capturedAnyHeader)
+            {
+                bool inFirst = false;
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string rawLine = lines[i].Trim();
+                    if (rawLine.StartsWith("## "))
+                    {
+                        if (inFirst) break;
+                        inFirst = true;
+                        continue;
+                    }
+                    if (!inFirst) continue;
+                    if (rawLine.StartsWith("- ") || rawLine.StartsWith("* ") || rawLine.StartsWith("• "))
+                    {
+                        string item = rawLine.Substring(2).Trim();
+                        if (!string.IsNullOrEmpty(item)) notes.Add(item);
+                    }
+                }
+            }
+            return notes;
+        }
+
+        private static UpdateInfo TryCheckReleasesApi(bool forceRefresh)
+        {
+            try
+            {
+                string cachedEtag;
+                UpdateInfo cachedInfo;
+                lock (CacheLock)
+                {
+                    if (!forceRefresh && (DateTime.UtcNow - _lastReleasesMissUtc).TotalMinutes < 10.0)
+                    {
+                        return _cachedReleaseInfo;
+                    }
+                    cachedEtag = _releasesEtag;
+                    cachedInfo = _cachedReleaseInfo;
+                }
+
                 string url = string.Format("https://api.github.com/repos/{0}/{1}/releases/latest", RepoOwner, RepoName);
-                string raw = HttpGet(url);
-                if (string.IsNullOrEmpty(raw)) return null;
+                bool notModified;
+                int statusCode;
+                string raw = HttpGetConditional(url, "application/vnd.github+json", ref cachedEtag, out notModified, out statusCode);
+                if (notModified)
+                {
+                    return cachedInfo;
+                }
+
+                if (statusCode == 404 || statusCode == 403 || string.IsNullOrEmpty(raw))
+                {
+                    lock (CacheLock)
+                    {
+                        _lastReleasesMissUtc = DateTime.UtcNow;
+                        _cachedReleaseInfo = null;
+                    }
+                    return null;
+                }
 
                 Dictionary<string, object> root = Json.Deserialize<Dictionary<string, object>>(raw);
                 if (root == null || !root.ContainsKey("tag_name")) return null;
@@ -95,44 +279,12 @@ namespace Arkuzo
                 {
                     info.DownloadUrl = string.Format("https://github.com/{0}/{1}/archive/refs/heads/main.zip", RepoOwner, RepoName);
                 }
-                return info;
-            }
-            catch
-            {
-                return null;
-            }
-        }
 
-        private static UpdateInfo TryCheckVersionJson()
-        {
-            try
-            {
-                string url = string.Format("https://raw.githubusercontent.com/{0}/{1}/main/version.json", RepoOwner, RepoName);
-                string raw = HttpGet(url);
-                if (string.IsNullOrEmpty(raw)) return null;
-
-                Dictionary<string, object> root = Json.Deserialize<Dictionary<string, object>>(raw);
-                if (root == null || !root.ContainsKey("version")) return null;
-
-                string ver = Convert.ToString(root["version"] ?? "").Trim();
-                if (ver.StartsWith("v") || ver.StartsWith("V")) ver = ver.Substring(1);
-                if (string.IsNullOrEmpty(ver)) return null;
-
-                UpdateInfo info = new UpdateInfo();
-                info.CurrentVersion = CurrentVersion;
-                info.LatestVersion = ver;
-                info.Title = "Arkuzo v" + ver;
-                info.PublishedAt = root.ContainsKey("date") ? Convert.ToString(root["date"] ?? "") : "";
-                info.ReleaseUrl = root.ContainsKey("releaseUrl") ? Convert.ToString(root["releaseUrl"]) : ("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/latest");
-                info.DownloadUrl = root.ContainsKey("downloadUrl") ? Convert.ToString(root["downloadUrl"]) : string.Format("https://github.com/{0}/{1}/archive/refs/heads/main.zip", RepoOwner, RepoName);
-
-                if (root.ContainsKey("notes") && root["notes"] is ArrayList)
+                lock (CacheLock)
                 {
-                    foreach (object n in (ArrayList)root["notes"])
-                    {
-                        string s = Convert.ToString(n ?? "").Trim();
-                        if (!string.IsNullOrEmpty(s)) info.Notes.Add(s);
-                    }
+                    _releasesEtag = cachedEtag;
+                    _cachedReleaseInfo = info;
+                    _lastReleasesMissUtc = DateTime.MinValue;
                 }
                 return info;
             }
@@ -142,18 +294,146 @@ namespace Arkuzo
             }
         }
 
-        private static string HttpGet(string url)
+        private static UpdateInfo TryCheckVersionJson(bool forceRefresh)
         {
+            try
+            {
+                string contentsEtag;
+                UpdateInfo cachedContents;
+                string rawEtag;
+                UpdateInfo cachedRaw;
+                lock (CacheLock)
+                {
+                    contentsEtag = _contentsEtag;
+                    cachedContents = _cachedContentsInfo;
+                    rawEtag = _rawEtag;
+                    cachedRaw = _cachedRawInfo;
+                }
+
+                string apiUrl = string.Format("https://api.github.com/repos/{0}/{1}/contents/version.json?ref=main", RepoOwner, RepoName);
+                bool notModified;
+                int statusCode;
+                string raw = HttpGetConditional(apiUrl, "application/vnd.github.raw+json", ref contentsEtag, out notModified, out statusCode);
+                if (notModified)
+                {
+                    return cachedContents;
+                }
+                if (!string.IsNullOrEmpty(raw))
+                {
+                    UpdateInfo parsed = ParseVersionJson(raw);
+                    if (parsed != null)
+                    {
+                        lock (CacheLock)
+                        {
+                            _contentsEtag = contentsEtag;
+                            _cachedContentsInfo = parsed;
+                        }
+                        return parsed;
+                    }
+                }
+
+                string rawUrl = string.Format("https://raw.githubusercontent.com/{0}/{1}/main/version.json", RepoOwner, RepoName);
+                bool rawNotModified;
+                int rawStatus;
+                string rawBody = HttpGetConditional(rawUrl, "application/json", ref rawEtag, out rawNotModified, out rawStatus);
+                if (rawNotModified)
+                {
+                    return cachedRaw;
+                }
+                if (!string.IsNullOrEmpty(rawBody))
+                {
+                    UpdateInfo parsedRaw = ParseVersionJson(rawBody);
+                    if (parsedRaw != null)
+                    {
+                        lock (CacheLock)
+                        {
+                            _rawEtag = rawEtag;
+                            _cachedRawInfo = parsedRaw;
+                        }
+                        return parsedRaw;
+                    }
+                }
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static UpdateInfo ParseVersionJson(string raw)
+        {
+            Dictionary<string, object> root = Json.Deserialize<Dictionary<string, object>>(raw);
+            if (root == null || !root.ContainsKey("version")) return null;
+
+            string ver = Convert.ToString(root["version"] ?? "").Trim();
+            if (ver.StartsWith("v") || ver.StartsWith("V")) ver = ver.Substring(1);
+            if (string.IsNullOrEmpty(ver)) return null;
+
+            UpdateInfo info = new UpdateInfo();
+            info.CurrentVersion = CurrentVersion;
+            info.LatestVersion = ver;
+            info.Title = "Arkuzo v" + ver;
+            info.PublishedAt = root.ContainsKey("date") ? Convert.ToString(root["date"] ?? "") : "";
+            info.ReleaseUrl = root.ContainsKey("releaseUrl") ? Convert.ToString(root["releaseUrl"]) : ("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/latest");
+            info.DownloadUrl = root.ContainsKey("downloadUrl") ? Convert.ToString(root["downloadUrl"]) : string.Format("https://github.com/{0}/{1}/archive/refs/heads/main.zip", RepoOwner, RepoName);
+
+            if (root.ContainsKey("notes") && root["notes"] is ArrayList)
+            {
+                foreach (object n in (ArrayList)root["notes"])
+                {
+                    string s = Convert.ToString(n ?? "").Trim();
+                    if (!string.IsNullOrEmpty(s)) info.Notes.Add(s);
+                }
+            }
+            return info;
+        }
+
+        private static string HttpGetConditional(string url, string accept, ref string etag, out bool notModified, out int statusCode)
+        {
+            notModified = false;
+            statusCode = 0;
+
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.UserAgent = "Arkuzo-Updater/" + CurrentVersion;
-            req.Accept = "application/vnd.github+json";
+            req.Accept = accept;
             req.Timeout = 6000;
             req.ReadWriteTimeout = 6000;
-            using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
-            using (Stream st = resp.GetResponseStream())
-            using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
+            req.CachePolicy = new RequestCachePolicy(RequestCacheLevel.NoCacheNoStore);
+            if (!string.IsNullOrEmpty(etag))
             {
-                return sr.ReadToEnd();
+                req.Headers["If-None-Match"] = etag;
+            }
+
+            try
+            {
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                    statusCode = (int)resp.StatusCode;
+                    string newEtag = resp.Headers["ETag"];
+                    if (!string.IsNullOrEmpty(newEtag))
+                    {
+                        etag = newEtag;
+                    }
+                    using (Stream st = resp.GetResponseStream())
+                    using (StreamReader sr = new StreamReader(st, Encoding.UTF8))
+                    {
+                        return sr.ReadToEnd();
+                    }
+                }
+            }
+            catch (WebException ex)
+            {
+                HttpWebResponse httpResp = ex.Response as HttpWebResponse;
+                if (httpResp != null)
+                {
+                    statusCode = (int)httpResp.StatusCode;
+                    if (httpResp.StatusCode == HttpStatusCode.NotModified)
+                    {
+                        notModified = true;
+                    }
+                }
+                return null;
             }
         }
 

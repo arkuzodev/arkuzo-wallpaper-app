@@ -20,7 +20,7 @@ $vObj = [ordered]@{
   version = $Version
   date = (Get-Date).ToString("yyyy-MM-dd")
   notes = $Notes
-  downloadUrl = "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest/download/Arkuzo-win-x64.zip"
+  downloadUrl = "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip"
   releaseUrl = "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
 }
 [IO.File]::WriteAllText((Join-Path $root "version.json"), ($vObj | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))

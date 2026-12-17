@@ -37,16 +37,25 @@
   var appVersionEl = document.getElementById('app-version');
   var btnCheckUpdate = document.getElementById('btn-check-update');
 
+  var updateBanner = document.getElementById('update-banner');
+  var ubVer = document.getElementById('ub-ver');
+  var ubSummary = document.getElementById('ub-summary');
+  var btnUbNotes = document.getElementById('btn-ub-notes');
+  var btnUbInstall = document.getElementById('btn-ub-install');
+
   var updateModal = document.getElementById('update-modal');
   var updVersions = document.getElementById('upd-versions');
   var updNotes = document.getElementById('upd-notes');
   var updProgWrap = document.getElementById('upd-prog-wrap');
   var updProgBar = document.getElementById('upd-prog-bar');
   var updProgTxt = document.getElementById('upd-prog-txt');
+  var btnUpdClose = document.getElementById('btn-upd-close');
   var btnUpdLater = document.getElementById('btn-upd-later');
   var btnUpdGithub = document.getElementById('btn-upd-github');
   var btnUpdInstall = document.getElementById('btn-upd-install');
   var pendingReleaseUrl = 'https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest';
+  var pendingUpdate = null;
+  var isInstallingUpdate = false;
 
   function send(msg) {
     if (window.chrome && window.chrome.webview) {
@@ -84,23 +93,71 @@
     send({ type: 'checkUpdate' });
   });
 
-  btnUpdLater.addEventListener('click', function () {
-    updateModal.hidden = true;
-    send({ type: 'skipUpdate' });
+  btnUpdLater.addEventListener('click', dismissUpdateModal);
+  btnUpdClose.addEventListener('click', dismissUpdateModal);
+
+  updateModal.addEventListener('click', function (e) {
+    if (e.target === updateModal) {
+      dismissUpdateModal();
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !updateModal.hidden) {
+      dismissUpdateModal();
+    }
+  });
+
+  btnUbNotes.addEventListener('click', function () {
+    if (pendingUpdate) {
+      showUpdateModal(pendingUpdate);
+    }
+  });
+
+  btnUbInstall.addEventListener('click', function () {
+    if (pendingUpdate) {
+      showUpdateModal(pendingUpdate);
+      startInstallUpdate();
+    }
   });
 
   btnUpdGithub.addEventListener('click', function () {
     send({ type: 'openExternal', url: pendingReleaseUrl });
   });
 
-  btnUpdInstall.addEventListener('click', function () {
+  btnUpdInstall.addEventListener('click', startInstallUpdate);
+
+  function showUpdateBanner(data) {
+    if (!data) return;
+    ubVer.textContent = 'v' + (data.latestVersion || '');
+    if (data.notes && data.notes.length) {
+      ubSummary.textContent = data.notes.length > 1
+        ? ('· ' + data.notes[0] + ' (+' + (data.notes.length - 1) + ' more)')
+        : ('· ' + data.notes[0]);
+    } else {
+      ubSummary.textContent = '· New update ready to install';
+    }
+    updateBanner.hidden = false;
+  }
+
+  function dismissUpdateModal() {
+    if (isInstallingUpdate) return;
+    updateModal.hidden = true;
+    send({ type: 'dismissUpdate' });
+  }
+
+  function startInstallUpdate() {
+    if (isInstallingUpdate) return;
+    isInstallingUpdate = true;
     btnUpdInstall.disabled = true;
     btnUpdLater.disabled = true;
+    btnUpdClose.disabled = true;
+    btnUbInstall.disabled = true;
     updProgWrap.hidden = false;
     updProgBar.style.width = '5%';
     updProgTxt.textContent = 'Starting download...';
     send({ type: 'installUpdate' });
-  });
+  }
 
   function showUpdateModal(data) {
     if (!data) return;
@@ -113,9 +170,12 @@
       li.textContent = line;
       updNotes.appendChild(li);
     });
-    updProgWrap.hidden = true;
-    btnUpdInstall.disabled = false;
-    btnUpdLater.disabled = false;
+    if (!isInstallingUpdate) {
+      updProgWrap.hidden = true;
+      btnUpdInstall.disabled = false;
+      btnUpdLater.disabled = false;
+      btnUpdClose.disabled = false;
+    }
     updateModal.hidden = false;
   }
 
@@ -464,8 +524,12 @@
         state.paused = !!m.paused;
         renderStatus();
       } else if (m.type === 'updateAvailable' && m.data) {
+        pendingUpdate = m.data;
         btnCheckUpdate.textContent = 'Check for updates';
-        showUpdateModal(m.data);
+        showUpdateBanner(m.data);
+        if (m.openModal !== false) {
+          showUpdateModal(m.data);
+        }
       } else if (m.type === 'updateUpToDate') {
         btnCheckUpdate.textContent = 'Up to date ✓';
         setTimeout(function () { btnCheckUpdate.textContent = 'Check for updates'; }, 2500);
@@ -478,17 +542,23 @@
   }
 
   try {
+    var previewSample = {
+      currentVersion: '1.0.0',
+      latestVersion: '1.1.0',
+      notes: [
+        '144 Hz gravitationally lensed black hole optimization',
+        'Instant theme & option hot-reloading without returning to desktop',
+        'New obsidian glass Manager UI with animated controls',
+        'Automatic fullscreen pause with WebView2 TrySuspendAsync'
+      ]
+    };
     if (window.location.search.indexOf('previewUpdate=1') !== -1) {
-      showUpdateModal({
-        currentVersion: '1.0.0',
-        latestVersion: '1.1.0',
-        notes: [
-          '144 Hz gravitationally lensed black hole optimization',
-          'Instant theme & option hot-reloading without returning to desktop',
-          'New obsidian glass Manager UI with animated controls',
-          'Automatic fullscreen pause with WebView2 TrySuspendAsync'
-        ]
-      });
+      pendingUpdate = previewSample;
+      showUpdateBanner(previewSample);
+      showUpdateModal(previewSample);
+    } else if (window.location.search.indexOf('previewBanner=1') !== -1) {
+      pendingUpdate = previewSample;
+      showUpdateBanner(previewSample);
     }
   } catch (e) {}
 

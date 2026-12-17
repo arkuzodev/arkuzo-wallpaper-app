@@ -896,3 +896,127 @@ html, body {
 }
 
 .ghost-btn:hover { background: rgba(255, 255, 255, 0.10); color: #fff; }
+
+/* ---------- Top Update Banner & Modal Close ---------- */
+.update-banner {
+  flex: none;
+  height: 38px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.14), rgba(14, 165, 233, 0.06) 55%, rgba(56, 189, 248, 0.12));
+  border-bottom: 1px solid rgba(56, 189, 248, 0.28);
+  animation: bannerIn 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes bannerIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ub-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.ub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 8px var(--cyan);
+  flex: none;
+}
+
+.ub-label {
+  font: 600 12px var(--font);
+  color: #e0f2fe;
+  flex: none;
+}
+
+.ub-ver {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font: 600 11px var(--font);
+  font-variant-numeric: tabular-nums;
+  color: #06131f;
+  background: linear-gradient(135deg, #7dd3fc, #38bdf8);
+  flex: none;
+}
+
+.ub-summary {
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ub-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.ub-ghost {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  background: rgba(15, 23, 42, 0.45);
+  color: #e0f2fe;
+  font: 500 11.5px var(--font);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.ub-ghost:hover {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(125, 211, 252, 0.5);
+}
+
+.ub-primary {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: none;
+  background: linear-gradient(135deg, #56ccf2, #2ea8e6);
+  color: #06131f;
+  font: 600 11.5px var(--font);
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(56, 189, 248, 0.28);
+  transition: filter 0.15s ease;
+}
+
+.ub-primary:hover { filter: brightness(1.08); }
+.ub-primary:disabled { opacity: 0.6; cursor: default; filter: none; }
+
+.modal-close {
+  margin-left: auto;
+  align-self: flex-start;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.modal-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.modal-close svg {
+  width: 11px;
+  height: 11px;
+}

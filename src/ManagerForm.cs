@@ -46,6 +46,7 @@ namespace Arkuzo
         private readonly ContextMenuStrip _trayMenu;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly bool _startMinimized;
+        private readonly System.Windows.Forms.Timer _updateTimer;
 
         private CoreWebView2Controller _uiController;
         private CoreWebView2 _uiWeb;
@@ -53,6 +54,8 @@ namespace Arkuzo
         private bool _manualPause;
         private bool _allowClose;
         private UpdateInfo _pendingUpdate;
+        private string _dismissedPopupVersion;
+        private bool _checkingUpdate;
 
         public ManagerForm(WallpaperStore store, bool startMinimized)
         {
@@ -109,6 +112,7 @@ namespace Arkuzo
             {
                 if (e.Button == MouseButtons.Left) RestoreFromTray();
             };
+            _tray.BalloonTipClicked += delegate { RestoreFromTray(); };
 
             Resize += delegate
             {
@@ -117,6 +121,10 @@ namespace Arkuzo
                     _uiController.Bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
                 }
             };
+
+            _updateTimer = new System.Windows.Forms.Timer();
+            _updateTimer.Interval = 120000;
+            _updateTimer.Tick += delegate { PollUpdatesAsync(false); };
 
             Load += OnFormLoad;
             FormClosing += OnFormClosing;
@@ -231,9 +239,10 @@ namespace Arkuzo
                 if (type == "ready")
                 {
                     PushFullState();
-                    if (_pendingUpdate != null && !string.Equals(_pendingUpdate.LatestVersion, _store.SkippedVersion, StringComparison.OrdinalIgnoreCase))
+                    if (_pendingUpdate != null)
                     {
-                        PushUpdateAvailable(_pendingUpdate);
+                        bool openModal = !string.Equals(_pendingUpdate.LatestVersion, _dismissedPopupVersion, StringComparison.OrdinalIgnoreCase);
+                        PushUpdateAvailable(_pendingUpdate, openModal);
                     }
                 }
                 else if (type == "checkUpdate")
@@ -244,12 +253,11 @@ namespace Arkuzo
                 {
                     InstallPendingUpdateAsync();
                 }
-                else if (type == "skipUpdate")
+                else if (type == "dismissUpdate" || type == "skipUpdate")
                 {
                     if (_pendingUpdate != null)
                     {
-                        _store.SkippedVersion = _pendingUpdate.LatestVersion;
-                        _store.SaveConfig();
+                        _dismissedPopupVersion = _pendingUpdate.LatestVersion;
                     }
                 }
                 else if (type == "openExternal")
@@ -465,6 +473,8 @@ namespace Arkuzo
                 return;
             }
             DisposeUi();
+            _updateTimer.Stop();
+            _updateTimer.Dispose();
             _tray.Visible = false;
             _tray.Dispose();
             _watcher.Dispose();
@@ -475,28 +485,96 @@ namespace Arkuzo
         private async void StartStartupUpdateCheck()
         {
             await Task.Delay(2400);
-            UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync();
-            if (info == null) return;
-            if (string.Equals(info.LatestVersion, _store.SkippedVersion, StringComparison.OrdinalIgnoreCase)) return;
+            await PollUpdatesAsync(true);
+            if (!IsDisposed)
+            {
+                _updateTimer.Start();
+            }
+        }
 
-            _pendingUpdate = info;
-            if (!Visible)
+        private async Task PollUpdatesAsync(bool isStartup)
+        {
+            if (_checkingUpdate) return;
+            _checkingUpdate = true;
+            try
             {
-                RestoreFromTray();
+                UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync(false);
+                if (info == null) return;
+
+                bool isNewDiscovery = _pendingUpdate == null || !string.Equals(_pendingUpdate.LatestVersion, info.LatestVersion, StringComparison.OrdinalIgnoreCase);
+                _pendingUpdate = info;
+
+                string tip = "Arkuzo — Update v" + info.LatestVersion + " available";
+                _tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
+
+                bool shouldShowModal = !string.Equals(info.LatestVersion, _dismissedPopupVersion, StringComparison.OrdinalIgnoreCase);
+                if (Visible && _uiWeb != null)
+                {
+                    PushUpdateAvailable(info, isNewDiscovery && shouldShowModal);
+                }
+                else if (!Visible)
+                {
+                    if (isStartup && shouldShowModal)
+                    {
+                        RestoreFromTray();
+                    }
+                    else if (isNewDiscovery)
+                    {
+                        try
+                        {
+                            string balloonTitle = "Arkuzo v" + info.LatestVersion + " Available";
+                            string balloonBody = BuildChangelogBalloonText(info);
+                            _tray.ShowBalloonTip(5000, balloonTitle, balloonBody, ToolTipIcon.Info);
+                        }
+                        catch { }
+                    }
+                }
             }
-            else
+            catch { }
+            finally
             {
-                PushUpdateAvailable(info);
+                _checkingUpdate = false;
             }
+        }
+
+        private static string BuildChangelogBalloonText(UpdateInfo info)
+        {
+            if (info == null || info.Notes == null || info.Notes.Count == 0)
+            {
+                return "Version " + (info != null ? info.LatestVersion : "") + " is ready. Click to view & install.";
+            }
+
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            int maxItems = Math.Min(3, info.Notes.Count);
+            for (int i = 0; i < maxItems; i++)
+            {
+                string line = "• " + info.Notes[i];
+                if (sb.Length > 0) sb.AppendLine();
+                sb.Append(line);
+            }
+            if (info.Notes.Count > 3)
+            {
+                sb.AppendLine();
+                sb.Append(string.Format("(+{0} more — click to open)", info.Notes.Count - 3));
+            }
+            string text = sb.ToString();
+            if (text.Length > 240)
+            {
+                text = text.Substring(0, 237) + "...";
+            }
+            return text;
         }
 
         private async void CheckUpdatesManualAsync()
         {
-            UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync();
+            UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync(true);
             if (info != null)
             {
                 _pendingUpdate = info;
-                PushUpdateAvailable(info);
+                _dismissedPopupVersion = null;
+                string tip = "Arkuzo — Update v" + info.LatestVersion + " available";
+                _tray.Text = tip.Length > 63 ? tip.Substring(0, 63) : tip;
+                PushUpdateAvailable(info, true);
             }
             else if (_uiWeb != null)
             {
@@ -511,7 +589,7 @@ namespace Arkuzo
             }
         }
 
-        private void PushUpdateAvailable(UpdateInfo info)
+        private void PushUpdateAvailable(UpdateInfo info, bool openModal)
         {
             if (_uiWeb == null || info == null) return;
             try
@@ -526,6 +604,7 @@ namespace Arkuzo
 
                 Dictionary<string, object> msg = new Dictionary<string, object>();
                 msg["type"] = "updateAvailable";
+                msg["openModal"] = openModal;
                 msg["data"] = d;
                 _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
             }

@@ -39,6 +39,19 @@
       </div>
     </header>
 
+    <div id="update-banner" class="update-banner" hidden>
+      <div class="ub-left">
+        <i class="ub-dot"></i>
+        <span class="ub-label">Update Available</span>
+        <span id="ub-ver" class="ub-ver">v1.1.0</span>
+        <span id="ub-summary" class="ub-summary"></span>
+      </div>
+      <div class="ub-actions">
+        <button type="button" id="btn-ub-notes" class="ub-ghost">What's New</button>
+        <button type="button" id="btn-ub-install" class="ub-primary">Update &amp; Restart</button>
+      </div>
+    </div>
+
     <div class="workspace">
       <section class="main-pane">
         <!-- Library Tab -->
@@ -120,6 +133,9 @@
             <h3 id="upd-title">Update Available</h3>
             <span id="upd-versions" class="ver-badge">v1.0.0 → v1.1.0</span>
           </div>
+          <button type="button" id="btn-upd-close" class="modal-close" title="Close" aria-label="Close">
+            <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          </button>
         </div>
         <div class="modal-body">
           <div class="modal-cap">What's New</div>
