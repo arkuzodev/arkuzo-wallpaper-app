@@ -3,9 +3,8 @@
 Lightweight native Windows wallpaper engine powered by a single shared WebView2 environment, pure C# system telemetry, automatic fullscreen pause (`TrySuspendAsync`), and a frameless obsidian glass Manager UI.
 
 ## Features
-- **Arkuzo Space**: 144 Hz gravitationally lensed black hole with turbulent plasma filaments, directional backlit nebula cliffs, multi-pass GPU bloom, clock, and native PC telemetry (CPU, RAM, GPU, network, disks, top processes).
-- **Vanta Clouds**: Offline 3D animated clouds wallpaper.
-- **Custom Wallpapers**: Import any local HTML, WebGL, or Octos-compatible (`octos.json`) wallpaper folder.
+- **Arkuzo Space (Pre-installed)**: Gravitationally lensed black hole with turbulent plasma filaments, directional backlit nebula cliffs, multi-pass GPU bloom, clock, and native PC telemetry (CPU, RAM, GPU, network, disks, top processes).
+- **Online Workshop**: Optional one-click installable themes from GitHub (`Live Weather`, `Rhythm`), plus local HTML/WebGL/Octos folder import.
 - **Lightweight Architecture**: Single shared `CoreWebView2Environment`; the Manager UI disposes its WebView2 controller when hidden to the system tray, and the desktop renderer automatically suspends when fullscreen or maximized apps cover the screen.
 - **Built-in Auto-Updater & Single-EXE Bootstrap**: Runs standalone from just `Arkuzo.exe` (automatically fetches WebView2 DLLs and latest repo assets on first launch), checks GitHub (`arkuzodev/arkuzo-wallpaper-app`) on launch, displays a changelog popup when a new version is available, and downloads, installs, and restarts automatically.
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.1] - 2026-12-18
+- Deprecated and removed obsolete Vanta Clouds (replaced by Live Weather in the Online Workshop)
+- Only Arkuzo Space is now pre-installed out of the box
+
 ## [1.2.0] - 2026-12-18
 - Fixed out-of-focus pausing: wallpaper now stays animated behind normal windows and only pauses for fullscreen apps, games, or maximized windows
 - Added Live Weather theme to the Online Workshop (near-realistic volumetric 3D clouds synced to real-time local weather)

@@ -955,11 +955,11 @@
           installed: true
         },
         {
-          id: 'VantaClouds',
-          name: 'Nebula Drift',
+          id: 'LiveWeather',
+          name: 'Live Weather',
           author: 'Arkuzo',
-          description: 'Smooth volumetric 3D sky clouds with real-time lighting.',
-          imageUrl: '../wallpapers/VantaClouds/image.png',
+          description: 'Near-realistic volumetric 3D clouds synced to real-time local weather.',
+          imageUrl: '../workshop/LiveWeather/image.png',
           installed: false
         }
       ];
