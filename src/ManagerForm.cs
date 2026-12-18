@@ -794,7 +794,10 @@ namespace Arkuzo
                     d["author"] = t.Author;
                     d["description"] = t.Description;
                     d["imageUrl"] = t.ImageUrl;
+                    d["version"] = t.Version ?? "1.0.0";
+                    d["installedVersion"] = t.InstalledVersion ?? "";
                     d["installed"] = t.Installed;
+                    d["hasUpdate"] = t.HasUpdate;
                     list.Add(d);
                 }
 
@@ -813,7 +816,13 @@ namespace Arkuzo
             if (ok)
             {
                 _store.RefreshWallpapers();
+                if (string.Equals(_store.SelectedId, id, StringComparison.OrdinalIgnoreCase) && _store.GetSelected() != null)
+                {
+                    _watcher.PulseLiveEdit(3500);
+                    _host.NavigateTo(_store.GetSelected());
+                }
                 PushFullState();
+                FetchWorkshopAsync(false);
             }
 
             if (_uiWeb != null)

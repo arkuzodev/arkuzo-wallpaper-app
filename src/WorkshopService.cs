@@ -18,7 +18,10 @@ namespace Arkuzo
         public string Author;
         public string Description;
         public string ImageUrl;
+        public string Version;
+        public string InstalledVersion;
         public bool Installed;
+        public bool HasUpdate;
     }
 
     internal sealed class WorkshopFetchResult
@@ -154,6 +157,7 @@ namespace Arkuzo
             info.Name = id;
             info.Author = "Arkuzo";
             info.Description = "Optional online wallpaper theme";
+            info.Version = "1.0.0";
             string imageFile = "image.png";
 
             try
@@ -189,6 +193,11 @@ namespace Arkuzo
                         if (root.ContainsKey("name") && root["name"] != null) info.Name = Convert.ToString(root["name"]);
                         if (root.ContainsKey("author") && root["author"] != null) info.Author = Convert.ToString(root["author"]);
                         if (root.ContainsKey("description") && root["description"] != null) info.Description = Convert.ToString(root["description"]);
+                        if (root.ContainsKey("version") && root["version"] != null)
+                        {
+                            string ver = Convert.ToString(root["version"]).Trim();
+                            if (!string.IsNullOrEmpty(ver)) info.Version = ver;
+                        }
                         if (root.ContainsKey("image") && root["image"] != null)
                         {
                             string im = Convert.ToString(root["image"]).Trim();
@@ -200,12 +209,13 @@ namespace Arkuzo
             catch { }
 
             info.ImageUrl = string.Format(
-                "https://raw.githubusercontent.com/{0}/{1}/main/{2}/{3}/{4}",
+                "https://raw.githubusercontent.com/{0}/{1}/main/{2}/{3}/{4}?v={5}",
                 AutoUpdater.RepoOwner,
                 AutoUpdater.RepoName,
                 WorkshopFolder,
                 Uri.EscapeDataString(id),
-                Uri.EscapeDataString(imageFile)
+                Uri.EscapeDataString(imageFile),
+                Uri.EscapeDataString(info.Version ?? "1.0.0")
             );
             return info;
         }
@@ -350,22 +360,22 @@ namespace Arkuzo
                     if (!IsSafeThemeId(id)) continue;
                     if (!File.Exists(Path.Combine(dir, "index.html")) && !File.Exists(Path.Combine(dir, "octos.json"))) continue;
 
-                    bool exists = false;
+                    WorkshopThemeInfo existing = null;
                     for (int k = 0; k < list.Count; k++)
                     {
                         if (string.Equals(list[k].Id, id, StringComparison.OrdinalIgnoreCase))
                         {
-                            exists = true;
+                            existing = list[k];
                             break;
                         }
                     }
-                    if (exists) continue;
 
                     WorkshopThemeInfo info = new WorkshopThemeInfo();
                     info.Id = id;
                     info.Name = id;
                     info.Author = "Arkuzo";
                     info.Description = "Optional online wallpaper theme";
+                    info.Version = "1.0.0";
                     string imageFile = "image.png";
 
                     string metaPath = Path.Combine(dir, "octos.json");
@@ -380,6 +390,11 @@ namespace Arkuzo
                                 if (root.ContainsKey("name") && root["name"] != null) info.Name = Convert.ToString(root["name"]);
                                 if (root.ContainsKey("author") && root["author"] != null) info.Author = Convert.ToString(root["author"]);
                                 if (root.ContainsKey("description") && root["description"] != null) info.Description = Convert.ToString(root["description"]);
+                                if (root.ContainsKey("version") && root["version"] != null)
+                                {
+                                    string ver = Convert.ToString(root["version"]).Trim();
+                                    if (!string.IsNullOrEmpty(ver)) info.Version = ver;
+                                }
                                 if (root.ContainsKey("image") && root["image"] != null)
                                 {
                                     string im = Convert.ToString(root["image"]).Trim();
@@ -388,6 +403,11 @@ namespace Arkuzo
                             }
                         }
                         catch { }
+                    }
+
+                    if (existing != null && CompareVersions(info.Version, existing.Version) <= 0)
+                    {
+                        continue;
                     }
 
                     string imgPath = Path.Combine(dir, imageFile);
@@ -400,7 +420,19 @@ namespace Arkuzo
                         }
                         catch { }
                     }
-                    list.Add(info);
+
+                    if (existing != null)
+                    {
+                        existing.Name = info.Name;
+                        existing.Author = info.Author;
+                        existing.Description = info.Description;
+                        existing.Version = info.Version;
+                        if (!string.IsNullOrEmpty(info.ImageUrl)) existing.ImageUrl = info.ImageUrl;
+                    }
+                    else
+                    {
+                        list.Add(info);
+                    }
                 }
             }
             catch { }
@@ -418,10 +450,51 @@ namespace Arkuzo
                 dst.Author = src.Author;
                 dst.Description = src.Description;
                 dst.ImageUrl = src.ImageUrl;
+                dst.Version = src.Version ?? "1.0.0";
                 dst.Installed = IsThemeInstalled(workshopRoot, src.Id);
+                if (dst.Installed)
+                {
+                    dst.InstalledVersion = ReadInstalledVersion(workshopRoot, src.Id);
+                    dst.HasUpdate = CompareVersions(dst.Version, dst.InstalledVersion) > 0;
+                }
                 copy.Add(dst);
             }
             return copy;
+        }
+
+        private static string ReadInstalledVersion(string workshopRoot, string id)
+        {
+            try
+            {
+                string metaPath = Path.Combine(workshopRoot, id, "octos.json");
+                if (File.Exists(metaPath))
+                {
+                    string raw = File.ReadAllText(metaPath, Encoding.UTF8);
+                    Dictionary<string, object> root = Json.Deserialize<Dictionary<string, object>>(raw);
+                    if (root != null && root.ContainsKey("version") && root["version"] != null)
+                    {
+                        string v = Convert.ToString(root["version"]).Trim();
+                        if (!string.IsNullOrEmpty(v)) return v;
+                    }
+                }
+            }
+            catch { }
+            return "1.0.0";
+        }
+
+        private static int CompareVersions(string a, string b)
+        {
+            string[] pa = (a ?? "0").TrimStart('v', 'V').Split('.');
+            string[] pb = (b ?? "0").TrimStart('v', 'V').Split('.');
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int va = 0, vb = 0;
+                if (i < pa.Length) int.TryParse(pa[i], out va);
+                if (i < pb.Length) int.TryParse(pb[i], out vb);
+                if (va != vb) return va > vb ? 1 : -1;
+            }
+            return 0;
         }
 
         private static bool IsThemeInstalled(string workshopRoot, string id)

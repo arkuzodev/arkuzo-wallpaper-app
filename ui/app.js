@@ -81,6 +81,7 @@
 
     workshopItems.forEach(function (item) {
       var isInstalled = !!item.installed;
+      var hasUpdate = isInstalled && !!item.hasUpdate;
       var isActive = isInstalled && state.selectedId === item.id;
       var isBusy = !!installingIds[item.id];
 
@@ -98,10 +99,10 @@
         thumbWrap.appendChild(img);
       }
 
-      if (isActive || isInstalled) {
+      if (hasUpdate || isActive || isInstalled) {
         var badge = document.createElement('span');
         badge.className = 'ws-badge';
-        badge.textContent = isActive ? 'Active' : 'Installed';
+        badge.textContent = hasUpdate ? ('Update v' + (item.version || '')) : (isActive ? 'Active' : 'Installed');
         thumbWrap.appendChild(badge);
       }
 
@@ -114,7 +115,7 @@
       title.textContent = item.name || item.id;
       var auth = document.createElement('span');
       auth.className = 'ws-author';
-      auth.textContent = item.author || 'Arkuzo';
+      auth.textContent = (item.author || 'Arkuzo') + (item.version ? ' · v' + item.version : '');
       head.appendChild(title);
       head.appendChild(auth);
 
@@ -138,6 +139,20 @@
         });
         actions.appendChild(instBtn);
       } else {
+        if (hasUpdate) {
+          var updBtn = document.createElement('button');
+          updBtn.type = 'button';
+          updBtn.className = 'ws-btn-install';
+          updBtn.disabled = isBusy;
+          updBtn.textContent = isBusy ? 'Updating...' : 'Update';
+          updBtn.addEventListener('click', function () {
+            installingIds[item.id] = true;
+            renderWorkshop();
+            send({ type: 'installWorkshopTheme', id: item.id });
+          });
+          actions.appendChild(updBtn);
+        }
+
         var applyBtn = document.createElement('button');
         applyBtn.type = 'button';
         applyBtn.className = 'ws-btn-apply';
@@ -1031,6 +1046,7 @@
 
     workshopItems.forEach(function (item) {
       var isInstalled = !!item.installed;
+      var hasUpdate = isInstalled && !!item.hasUpdate;
       var isActive = isInstalled && state.selectedId === item.id;
       var isBusy = !!installingIds[item.id];
 
@@ -1048,10 +1064,10 @@
         thumbWrap.appendChild(img);
       }
 
-      if (isActive || isInstalled) {
+      if (hasUpdate || isActive || isInstalled) {
         var badge = document.createElement('span');
         badge.className = 'ws-badge';
-        badge.textContent = isActive ? 'Active' : 'Installed';
+        badge.textContent = hasUpdate ? ('Update v' + (item.version || '')) : (isActive ? 'Active' : 'Installed');
         thumbWrap.appendChild(badge);
       }
 
@@ -1064,7 +1080,7 @@
       title.textContent = item.name || item.id;
       var auth = document.createElement('span');
       auth.className = 'ws-author';
-      auth.textContent = item.author || 'Arkuzo';
+      auth.textContent = (item.author || 'Arkuzo') + (item.version ? ' · v' + item.version : '');
       head.appendChild(title);
       head.appendChild(auth);
 
@@ -1088,6 +1104,20 @@
         });
         actions.appendChild(instBtn);
       } else {
+        if (hasUpdate) {
+          var updBtn = document.createElement('button');
+          updBtn.type = 'button';
+          updBtn.className = 'ws-btn-install';
+          updBtn.disabled = isBusy;
+          updBtn.textContent = isBusy ? 'Updating...' : 'Update';
+          updBtn.addEventListener('click', function () {
+            installingIds[item.id] = true;
+            renderWorkshop();
+            send({ type: 'installWorkshopTheme', id: item.id });
+          });
+          actions.appendChild(updBtn);
+        }
+
         var applyBtn = document.createElement('button');
         applyBtn.type = 'button';
         applyBtn.className = 'ws-btn-apply';

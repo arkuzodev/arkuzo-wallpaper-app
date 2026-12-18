@@ -4,7 +4,7 @@
   <p><strong>Lightweight native Windows wallpaper engine — single 193 KB EXE, shared WebView2, live desktop widgets, and ~0.02% GPU in games.</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-1.3.0-38bdf8?style=for-the-badge" alt="Version 1.3.0" />
+    <img src="https://img.shields.io/badge/version-1.4.1-38bdf8?style=for-the-badge" alt="Version 1.4.1" />
     <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0f172a?style=for-the-badge&logo=windows" alt="Windows 10/11" />
     <img src="https://img.shields.io/badge/.NET%204.8-WebView2-0f172a?style=for-the-badge" alt=".NET 4.8 + WebView2" />
     <img src="https://img.shields.io/badge/fullscreen%20GPU-~0.02%25-34d399?style=for-the-badge" alt="0.02% GPU when fullscreen" />
@@ -58,7 +58,7 @@ Browse and install optional themes directly from `workshop/` on GitHub, or impor
 </p>
 
 ### Workshop Themes: Live Weather & Rhythm
-**Live Weather** renders volumetric 3D raymarched clouds synced to real-time Open-Meteo conditions (30-min cache) with native Windows GPS or city search. **Rhythm** captures system audio via zero-dependency Windows WASAPI loopback FFT (`src/AudioCapture.cs`) and drives a glowing heartbeat wave on pure obsidian black.
+**Live Weather** renders volumetric 3D raymarched clouds synced to real-time Open-Meteo conditions (30-min cache) with native Windows GPS or city search. **Rhythm** captures system audio via zero-dependency Windows WASAPI loopback FFT (`src/AudioCapture.cs`) and drives a volumetric 3D audio-reactive plasma portal with harmonic smoke waves, full RGB / Rainbow Cycle controls, and fluent cosmic stardust solar wind.
 
 <table>
   <tr>
@@ -73,8 +73,8 @@ Browse and install optional themes directly from `workshop/` on GitHub, or impor
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/rhythm-wave.png" alt="Rhythm — Audio-Reactive Heartbeat" />
-      <p align="center"><sub><b>Rhythm</b> — Cyber Cyan Heartbeat Silk + Spectrum Horizon</sub></p>
+      <img src="docs/rhythm-wave.png" alt="Rhythm v2.0 — 3D Audio-Reactive Plasma Portal + Solar Wind Stardust" />
+      <p align="center"><sub><b>Rhythm v2.0</b> — 3D Audio-Reactive Plasma Portal + Solar Wind Stardust</sub></p>
     </td>
     <td width="50%">
       <img src="docs/brag-poster.jpg" alt="Arkuzo v1.3.0 Overview" />
@@ -121,7 +121,7 @@ Click **Adjust Widget Positions** in the Inspector to reveal your live desktop w
 Optional themes live under [`workshop/`](workshop/) in this repository:
 
 - [`workshop/LiveWeather`](workshop/LiveWeather/) — Volumetric 3D clouds, sunbeams, rain, snow, and thunderstorms synced to local weather.
-- [`workshop/Rhythm`](workshop/Rhythm/) — Audio-reactive heartbeat waveform (`Heartbeat Silk`, `EKG Monitor`, `Pure Oscilloscope`) with 5 color palettes.
+- [`workshop/Rhythm`](workshop/Rhythm/) — 3D audio-reactive plasma portal with full RGB color pickers, Rainbow Cycle, and configurable Solar Wind stardust.
 
 To add a new theme to the Workshop, drop a folder containing `index.html`, `octos.json`, and `image.png` into `workshop/` and push to `main`.
 
