@@ -75,6 +75,7 @@ namespace Arkuzo
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly Form _marshalForm;
         private readonly System.Windows.Forms.Timer _repaintTimer;
+        private int _repaintBurstLeft;
         private readonly Dictionary<string, MonitorSurface> _surfaces = new Dictionary<string, MonitorSurface>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, bool> _autoCovered = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
@@ -119,7 +120,7 @@ namespace Arkuzo
             IntPtr h = _marshalForm.Handle; // force handle creation for UI-thread BeginInvoke
 
             _repaintTimer = new System.Windows.Forms.Timer();
-            _repaintTimer.Interval = 150;
+            _repaintTimer.Interval = 220;
             _repaintTimer.Tick += OnRepaintTimerTick;
             LatestWidgetBounds = new Dictionary<string, Rectangle>(StringComparer.OrdinalIgnoreCase);
         }
@@ -455,6 +456,9 @@ namespace Arkuzo
           delete nativeRafMap[fakeId];
           renderedFrames++;
           cb(ts);
+          if (renderedFrames <= 3 && window.chrome && window.chrome.webview) {
+            try { window.chrome.webview.postMessage({ type: 'firstFrame' }); } catch (e) {}
+          }
         });
         nativeRafMap[fakeId] = realId;
         return fakeId;
@@ -639,6 +643,7 @@ namespace Arkuzo
             PostToSurface(s, new Dictionary<string, object> { { "type", "pause" }, { "paused", s.Paused } });
             PostToSurface(s, new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
             ForceDesktopRepaint();
+            _repaintBurstLeft = 4;
             _repaintTimer.Stop();
             _repaintTimer.Start();
         }
@@ -714,7 +719,9 @@ namespace Arkuzo
             {
                 Dictionary<string, object> msg = _json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
                 if (msg == null || !msg.ContainsKey("type")) return;
-                if (Convert.ToString(msg["type"]) != "widgetBounds") return;
+                string msgType = Convert.ToString(msg["type"]);
+                if (msgType == "firstFrame") { ForceDesktopRepaint(); return; }
+                if (msgType != "widgetBounds") return;
 
                 Dictionary<string, object> rawBounds = msg.ContainsKey("bounds") ? msg["bounds"] as Dictionary<string, object> : null;
                 if (rawBounds == null) return;
@@ -843,8 +850,8 @@ namespace Arkuzo
 
         private void OnRepaintTimerTick(object sender, EventArgs e)
         {
-            _repaintTimer.Stop();
             ForceDesktopRepaint();
+            if (--_repaintBurstLeft <= 0) _repaintTimer.Stop();
         }
 
         private void ForceDesktopRepaint()

@@ -111,39 +111,39 @@
       icon: 'partly-cloudy'
     },
     'Heavy Rain': {
-      skyTop: [0.11, 0.16, 0.23],
-      skyHorizon: [0.22, 0.29, 0.37],
-      cloudColor: [0.34, 0.40, 0.48],
-      cloudShadow: [0.06, 0.09, 0.14],
-      sunColor: [0.52, 0.62, 0.74],
-      sunlightColor: [0.42, 0.50, 0.60],
-      sunGlare: [0.40, 0.48, 0.58],
+      skyTop: [0.08, 0.12, 0.19],
+      skyHorizon: [0.18, 0.25, 0.34],
+      cloudColor: [0.28, 0.35, 0.44],
+      cloudShadow: [0.04, 0.07, 0.12],
+      sunColor: [0.46, 0.58, 0.72],
+      sunlightColor: [0.36, 0.46, 0.58],
+      sunGlare: [0.35, 0.45, 0.58],
       sunDir: [-0.40, 0.42, -0.81],
-      coverage: 0.88,
-      wind: 1.35,
+      coverage: 0.90,
+      wind: 1.45,
       night: 0.0,
-      fog: 0.28,
+      fog: 0.30,
       beams: 0.0,
-      rain: 1.0,
+      rain: 1.05,
       snow: 0.0,
       storm: 0.0,
       icon: 'rain'
     },
     'Thunderstorm': {
-      skyTop: [0.05, 0.07, 0.12],
-      skyHorizon: [0.12, 0.16, 0.24],
-      cloudColor: [0.22, 0.25, 0.33],
-      cloudShadow: [0.03, 0.04, 0.07],
-      sunColor: [0.42, 0.52, 0.70],
-      sunlightColor: [0.34, 0.42, 0.58],
-      sunGlare: [0.55, 0.70, 0.95],
+      skyTop: [0.03, 0.05, 0.10],
+      skyHorizon: [0.09, 0.13, 0.22],
+      cloudColor: [0.18, 0.21, 0.30],
+      cloudShadow: [0.015, 0.025, 0.055],
+      sunColor: [0.36, 0.48, 0.68],
+      sunlightColor: [0.28, 0.38, 0.56],
+      sunGlare: [0.55, 0.72, 1.00],
       sunDir: [-0.35, 0.45, -0.82],
-      coverage: 0.96,
-      wind: 1.75,
-      night: 0.25,
-      fog: 0.32,
+      coverage: 0.97,
+      wind: 1.85,
+      night: 0.28,
+      fog: 0.34,
       beams: 0.0,
-      rain: 1.15,
+      rain: 1.20,
       snow: 0.0,
       storm: 1.0,
       icon: 'storm'
@@ -255,6 +255,9 @@
     'uniform float uNight;',
     'uniform float uFog;',
     'uniform float uLightning;',
+    'uniform float uSheetFlash;',
+    'uniform float uRain;',
+    'uniform vec2 uBoltPos;',
     'uniform vec3 uSkyTop;',
     'uniform vec3 uSkyHorizon;',
     'uniform vec3 uCloudColor;',
@@ -324,8 +327,10 @@
     '  return clamp(bias - p.y + 1.75 * f, 0.0, 1.0);',
     '}',
     '',
-    'vec4 integrate(vec4 sum, float dif, float den, vec3 bgcol, float t) {',
-    '  vec3 lin = uCloudColor * (1.35 + uLightning * 1.4) + uSunlight * dif;',
+    'vec4 integrate(vec4 sum, float dif, float den, vec3 bgcol, float t, float boltProx) {',
+    '  vec3 boltLight = vec3(0.70, 0.85, 1.0) * (uLightning * (0.45 + 2.4 * boltProx))',
+    '                 + vec3(0.62, 0.78, 1.0) * (uSheetFlash * (0.25 + 1.8 * boltProx));',
+    '  vec3 lin = uCloudColor * 1.35 + boltLight + uSunlight * dif;',
     '  vec4 col = vec4(mix(vec3(1.0, 0.96, 0.88), uCloudShadow, den), den);',
     '  col.xyz *= lin;',
     '  col.xyz = mix(col.xyz, bgcol, 1.0 - exp(-0.003 * t * t));',
@@ -334,9 +339,9 @@
     '  return sum + col * (1.0 - sum.a);',
     '}',
     '',
-    '#define MARCH(STEPS, MAPLOD) for (int i = 0; i < STEPS; i++) { vec3 pos = ro + t * rd; if (pos.y < -3.0 || pos.y > 2.0 || sum.a > 0.99) break; float den = MAPLOD(pos); if (den > 0.01) { float dif = clamp((den - MAPLOD(pos + 0.3 * sundir)) / 0.6, 0.0, 1.0); sum = integrate(sum, dif, den, bgcol, t); } t += max(0.075, 0.02 * t); }',
+    '#define MARCH(STEPS, MAPLOD) for (int i = 0; i < STEPS; i++) { vec3 pos = ro + t * rd; if (pos.y < -3.0 || pos.y > 2.0 || sum.a > 0.99) break; float den = MAPLOD(pos); if (den > 0.01) { float dif = clamp((den - MAPLOD(pos + 0.3 * sundir)) / 0.6, 0.0, 1.0); sum = integrate(sum, dif, den, bgcol, t, boltProx); } t += max(0.075, 0.02 * t); }',
     '',
-    'vec4 raymarch(vec3 ro, vec3 rd, vec3 bgcol, vec3 sundir) {',
+    'vec4 raymarch(vec3 ro, vec3 rd, vec3 bgcol, vec3 sundir, float boltProx) {',
     '  vec4 sum = vec4(0.0);',
     '  float t = 0.0;',
     '  MARCH(16, map5);',
@@ -383,11 +388,12 @@
     '    col += vec3(0.95, 0.97, 1.0) * moonDisc * uNight * 0.9;',
     '  }',
     '',
-    '  vec4 res = raymarch(ro, rd, col, sundir);',
+    '  float boltGlow = exp(-length(vUv - uBoltPos) * 2.8);',
+    '  vec4 res = raymarch(ro, rd, col, sundir, boltGlow);',
     '  col = col * (1.0 - res.w) + res.xyz;',
     '  col += 0.24 * uSunGlare * pow(sun, 4.0) * (1.0 - uNight * 0.6);',
-    '  col = mix(col, uSkyHorizon * 1.05, uFog * 0.45 * horizon);',
-    '  col += uLightning * vec3(0.75, 0.85, 1.0) * 0.35;',
+    '  col = mix(col, uSkyHorizon * 1.05, (uFog * 0.45 + uRain * 0.24) * horizon);',
+    '  col += vec3(0.68, 0.84, 1.0) * (uLightning * (0.12 + 0.36 * boltGlow) + uSheetFlash * (0.06 + 0.26 * boltGlow));',
     '',
     '  // Subtle filmic tone curve',
     '  col = col / (1.0 + col * 0.16);',
@@ -423,7 +429,7 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
-      var names = ['uRes', 'uMouse', 'uTime', 'uWind', 'uCoverage', 'uNight', 'uFog', 'uLightning',
+      var names = ['uRes', 'uMouse', 'uTime', 'uWind', 'uCoverage', 'uNight', 'uFog', 'uLightning', 'uSheetFlash', 'uRain', 'uBoltPos',
         'uSkyTop', 'uSkyHorizon', 'uCloudColor', 'uCloudShadow', 'uSunColor', 'uSunlight', 'uSunGlare', 'uSunDir'];
       for (var i = 0; i < names.length; i++) {
         uLoc[names[i]] = gl.getUniformLocation(glProg, names[i]);
@@ -449,13 +455,20 @@
   // ---------- Foreground Particle Pools (Rain, Snow, Mist, Lightning) ----------
   var width = 1920, height = 1080;
   var raindrops = [];
+  var rainCurtains = [];
+  var lensDrops = [];
+  var splashMist = [];
   var snowflakes = [];
   var mistBands = [];
   var bolts = [];
   var lightningFlash = 0;
-  var nextBoltAt = 2.5;
+  var sheetFlash = 0;
+  var boltUvX = 0.5;
+  var boltUvY = 0.8;
+  var nextBoltAt = 2.2;
+  var nextSheetAt = 1.4;
 
-  // Pre-baked snowflake glow sprite
+  // Pre-baked snowflake glow sprites (sharp + soft bokeh)
   var snowSprite = document.createElement('canvas');
   snowSprite.width = 24;
   snowSprite.height = 24;
@@ -469,31 +482,109 @@
     sctx.fillRect(0, 0, 24, 24);
   })();
 
+  var snowBokehSprite = document.createElement('canvas');
+  snowBokehSprite.width = 32;
+  snowBokehSprite.height = 32;
+  (function () {
+    var bctx = snowBokehSprite.getContext('2d');
+    var g = bctx.createRadialGradient(16, 16, 2, 16, 16, 16);
+    g.addColorStop(0, 'rgba(255,255,255,0.75)');
+    g.addColorStop(0.55, 'rgba(220,238,255,0.35)');
+    g.addColorStop(1, 'rgba(220,238,255,0)');
+    bctx.fillStyle = g;
+    bctx.fillRect(0, 0, 32, 32);
+  })();
+
+  // Pre-baked tapered rain sprites (far, mid, near)
+  function makeRainSprite(w, h, alphaHead) {
+    var c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    var rctx = c.getContext('2d');
+    var g = rctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(210,232,255,0)');
+    g.addColorStop(0.65, 'rgba(210,232,255,' + (alphaHead * 0.48).toFixed(3) + ')');
+    g.addColorStop(0.92, 'rgba(235,247,255,' + alphaHead.toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(235,247,255,0)');
+    rctx.fillStyle = g;
+    rctx.fillRect(0, 0, w, h);
+    return c;
+  }
+  var rainSprites = [
+    makeRainSprite(2, 26, 0.45),
+    makeRainSprite(3, 44, 0.72),
+    makeRainSprite(4, 68, 0.88)
+  ];
+
   function initParticles() {
     raindrops = [];
-    for (var i = 0; i < 190; i++) {
-      var depth = 0.35 + Math.random() * 0.65;
+    for (var i = 0; i < 360; i++) {
+      var tier = i < 160 ? 0 : (i < 295 ? 1 : 2);
+      var depth = tier === 0 ? (0.2 + Math.random() * 0.25) : (tier === 1 ? (0.45 + Math.random() * 0.30) : (0.75 + Math.random() * 0.25));
       raindrops.push({
-        x: Math.random() * width,
+        tier: tier,
+        x: Math.random() * (width + 300) - 100,
         y: Math.random() * height,
-        len: 14 + depth * 26,
-        vy: 780 + depth * 640,
-        alpha: 0.14 + depth * 0.30,
-        lw: 0.7 + depth * 0.8
+        w: tier === 0 ? 1.2 : (tier === 1 ? 1.8 : 2.6),
+        len: 20 + depth * 46,
+        vy: 680 + depth * 820,
+        alpha: tier === 0 ? (0.14 + Math.random() * 0.14) : (tier === 1 ? (0.26 + Math.random() * 0.20) : (0.34 + Math.random() * 0.24))
+      });
+    }
+
+    rainCurtains = [];
+    for (var rc = 0; rc < 5; rc++) {
+      rainCurtains.push({
+        x: (rc / 5) * width + Math.random() * 140,
+        w: width * (0.22 + Math.random() * 0.16),
+        vx: -110 - Math.random() * 90,
+        alpha: 0.04 + Math.random() * 0.045,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    lensDrops = [];
+    for (var ld = 0; ld < 32; ld++) {
+      var edgeSide = Math.random();
+      var lx = edgeSide < 0.42 ? (Math.random() * width * 0.22) : (edgeSide < 0.84 ? (width * (0.78 + Math.random() * 0.22)) : (Math.random() * width));
+      var ly = edgeSide >= 0.84 ? (Math.random() * height * 0.24) : (Math.random() * height);
+      var trickling = Math.random() > 0.78;
+      lensDrops.push({
+        x: lx,
+        y: ly,
+        r: 2.2 + Math.random() * 4.8,
+        vy: trickling ? (16 + Math.random() * 28) : (0.8 + Math.random() * 2.2),
+        trickling: trickling,
+        trailLen: trickling ? (22 + Math.random() * 42) : 0,
+        alpha: 0.18 + Math.random() * 0.22,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    splashMist = [];
+    for (var sm = 0; sm < 28; sm++) {
+      splashMist.push({
+        x: Math.random() * width,
+        y: height - 4 - Math.random() * 18,
+        r: 3 + Math.random() * 9,
+        life: Math.random(),
+        speed: 1.6 + Math.random() * 2.0
       });
     }
 
     snowflakes = [];
-    for (var j = 0; j < 130; j++) {
-      var sd = 0.3 + Math.random() * 0.7;
+    for (var j = 0; j < 220; j++) {
+      var sTier = j < 110 ? 0 : (j < 185 ? 1 : 2);
+      var sd = sTier === 0 ? (0.15 + Math.random() * 0.25) : (sTier === 1 ? (0.4 + Math.random() * 0.35) : (0.75 + Math.random() * 0.25));
       snowflakes.push({
+        tier: sTier,
         x: Math.random() * width,
         y: Math.random() * height,
-        r: 2.0 + sd * 4.5,
-        vy: 38 + sd * 62,
+        r: sTier === 0 ? (1.4 + sd * 2.2) : (sTier === 1 ? (2.6 + sd * 3.6) : (5.5 + sd * 5.0)),
+        vy: 30 + sd * 68,
         phase: Math.random() * Math.PI * 2,
-        sway: 14 + Math.random() * 22,
-        alpha: 0.32 + sd * 0.55
+        sway: 14 + Math.random() * 26,
+        alpha: sTier === 2 ? (0.24 + sd * 0.30) : (0.34 + sd * 0.50)
       });
     }
 
@@ -527,39 +618,134 @@
   resize();
   window.addEventListener('resize', resize);
 
-  function spawnLightningBolt() {
-    var x = width * (0.18 + Math.random() * 0.64);
-    var y = 0;
-    var segs = [{ x: x, y: y }];
-    var steps = 10 + Math.floor(Math.random() * 6);
-    var targetY = height * (0.48 + Math.random() * 0.25);
-    for (var i = 1; i <= steps; i++) {
-      x += (Math.random() - 0.5) * 65;
-      y = (i / steps) * targetY;
-      segs.push({ x: x, y: y });
+  function buildFractalPath(x0, y0, x1, y1, displace, depth) {
+    var pts = [{ x: x0, y: y0 }, { x: x1, y: y1 }];
+    var d = displace;
+    for (var iter = 0; iter < depth; iter++) {
+      var next = [pts[0]];
+      for (var i = 0; i < pts.length - 1; i++) {
+        var a = pts[i];
+        var b = pts[i + 1];
+        var mx = (a.x + b.x) * 0.5;
+        var my = (a.y + b.y) * 0.5;
+        var dx = b.x - a.x;
+        var dy = b.y - a.y;
+        var len = Math.hypot(dx, dy) || 1;
+        var nx = -dy / len;
+        var ny = dx / len;
+        var off = (Math.random() - 0.5) * d;
+        next.push({ x: mx + nx * off, y: my + ny * off });
+        next.push(b);
+      }
+      pts = next;
+      d *= 0.54;
     }
-    bolts.push({ segs: segs, alpha: 0.95 });
+    return pts;
+  }
+
+  function spawnLightningBolt(initialAge) {
+    var spider = Math.random() < 0.35;
+    var x0 = width * (0.16 + Math.random() * 0.68);
+    var y0 = spider ? height * (0.04 + Math.random() * 0.16) : 0;
+    var x1 = spider
+      ? Math.max(40, Math.min(width - 40, x0 + (Math.random() < 0.5 ? -1 : 1) * width * (0.22 + Math.random() * 0.28)))
+      : x0 + (Math.random() - 0.5) * 180;
+    var y1 = spider ? (y0 + height * (0.06 + Math.random() * 0.16)) : height * (0.48 + Math.random() * 0.34);
+
+    var mainPts = buildFractalPath(x0, y0, x1, y1, spider ? 95 : 120, 4);
+    var branches = [];
+    var forkCount = spider ? (3 + Math.floor(Math.random() * 3)) : (3 + Math.floor(Math.random() * 4));
+
+    for (var f = 0; f < forkCount; f++) {
+      var idx = Math.max(2, Math.min(mainPts.length - 3, Math.floor((0.18 + (f / forkCount) * 0.64) * mainPts.length)));
+      var origin = mainPts[idx];
+      var baseAng = Math.atan2(y1 - y0, x1 - x0);
+      var side = (f % 2 === 0 ? 1 : -1) * (0.38 + Math.random() * 0.46);
+      var fLen = Math.hypot(x1 - x0, y1 - y0) * (0.24 + Math.random() * 0.28);
+      var fx1 = origin.x + Math.cos(baseAng + side) * fLen;
+      var fy1 = origin.y + Math.sin(baseAng + side) * fLen;
+      var fPts = buildFractalPath(origin.x, origin.y, fx1, fy1, 46, 3);
+      branches.push({ pts: fPts, scale: 0.62 });
+
+      if (fLen > 120) {
+        var sOrigin = fPts[Math.floor(fPts.length * (0.35 + Math.random() * 0.35))];
+        var sSide = side + (Math.random() - 0.5) * 0.85;
+        var sLen = fLen * (0.42 + Math.random() * 0.25);
+        var sPts = buildFractalPath(sOrigin.x, sOrigin.y, sOrigin.x + Math.cos(baseAng + sSide) * sLen, sOrigin.y + Math.sin(baseAng + sSide) * sLen, 22, 2);
+        branches.push({ pts: sPts, scale: 0.36 });
+      }
+    }
+
+    bolts.push({
+      main: mainPts,
+      branches: branches,
+      ox: x0,
+      oy: y0,
+      age: initialAge || 0,
+      duration: 0.36 + Math.random() * 0.16,
+      flickerSeed: Math.random() * 10.0
+    });
+    boltUvX = Math.max(0.05, Math.min(0.95, x0 / Math.max(width, 1)));
+    boltUvY = Math.max(0.55, Math.min(0.95, 1.0 - y0 / Math.max(height, 1)));
     lightningFlash = 1.0;
+  }
+
+  function strokePolyline(pts) {
+    if (!pts || pts.length < 2) return;
+    fxCtx.beginPath();
+    fxCtx.moveTo(pts[0].x, pts[0].y);
+    for (var i = 1; i < pts.length; i++) fxCtx.lineTo(pts[i].x, pts[i].y);
+    fxCtx.stroke();
+  }
+
+  function drawBoltPass(pts, widthPx, color) {
+    fxCtx.strokeStyle = color;
+    fxCtx.lineWidth = widthPx;
+    strokePolyline(pts);
   }
 
   function drawFX(t, dt) {
     fxCtx.clearRect(0, 0, width, height);
     var inten = cfg.intensity / 100;
 
-    // 1. Soft Crepuscular Sun Glow & Atmospheric Rays
+    // 1. Volumetric Crepuscular Sun Glow & God-Ray Shafts
     if (activePreset.beams > 0.04) {
       fxCtx.save();
       fxCtx.globalCompositeOperation = 'lighter';
       var sunX = width * (0.5 + activePreset.sunDir[0] * 0.40);
       var sunY = height * (0.34 - activePreset.sunDir[1] * 0.48);
-      var haloR = Math.max(width, height) * 0.55;
+      var haloR = Math.max(width, height) * 0.58;
       var halo = fxCtx.createRadialGradient(sunX, sunY, 0, sunX, sunY, haloR);
-      var ha = activePreset.beams * 0.14 * inten;
+      var ha = activePreset.beams * 0.16 * inten;
       halo.addColorStop(0, 'rgba(255,244,214,' + ha.toFixed(3) + ')');
-      halo.addColorStop(0.35, 'rgba(255,228,185,' + (ha * 0.35).toFixed(3) + ')');
+      halo.addColorStop(0.35, 'rgba(255,228,185,' + (ha * 0.36).toFixed(3) + ')');
       halo.addColorStop(1, 'rgba(255,228,185,0)');
       fxCtx.fillStyle = halo;
       fxCtx.fillRect(0, 0, width, height);
+
+      for (var rIdx = 0; rIdx < 6; rIdx++) {
+        var ang = 0.52 + rIdx * 0.24 + Math.sin(t * 0.18 + rIdx) * 0.04;
+        var rayLen = Math.max(width, height) * 0.95;
+        var rx = sunX + Math.cos(ang) * rayLen;
+        var ry = sunY + Math.sin(ang) * rayLen;
+        var rayW = 85 + rIdx * 20;
+        var nx = -Math.sin(ang) * rayW;
+        var ny = Math.cos(ang) * rayW;
+        var rg = fxCtx.createLinearGradient(sunX, sunY, rx, ry);
+        var ra = activePreset.beams * (0.048 + 0.015 * Math.sin(t * 0.4 + rIdx * 1.7)) * inten;
+        rg.addColorStop(0, 'rgba(255,238,200,0)');
+        rg.addColorStop(0.18, 'rgba(255,238,200,' + ra.toFixed(3) + ')');
+        rg.addColorStop(0.60, 'rgba(255,226,178,' + (ra * 0.35).toFixed(3) + ')');
+        rg.addColorStop(1, 'rgba(255,226,178,0)');
+        fxCtx.fillStyle = rg;
+        fxCtx.beginPath();
+        fxCtx.moveTo(sunX - nx * 0.18, sunY - ny * 0.18);
+        fxCtx.lineTo(rx - nx, ry - ny);
+        fxCtx.lineTo(rx + nx, ry + ny);
+        fxCtx.lineTo(sunX + nx * 0.18, sunY + ny * 0.18);
+        fxCtx.closePath();
+        fxCtx.fill();
+      }
       fxCtx.restore();
     }
 
@@ -579,56 +765,188 @@
       }
     }
 
-    // 3. Rain & Lightning
+    // 3. Cinematic 4-Layer Rain + Lightning + Glass Droplets
+    var gust = 1.0 + 0.34 * Math.sin(t * 0.52) + 0.18 * Math.sin(t * 1.38) + 0.10 * Math.cos(t * 2.3);
     if (activePreset.rain > 0.05) {
-      var windVx = -140 * activePreset.wind;
-      var count = Math.min(raindrops.length, Math.round(raindrops.length * Math.min(1.2, activePreset.rain * inten)));
-      fxCtx.lineCap = 'round';
+      var rainAmt = activePreset.rain * inten;
+      var windVx = -165 * activePreset.wind * gust;
+
+      // Layer 1: Distant sweeping rain curtains (smooth rotated gradient, zero hard edges)
+      fxCtx.save();
+      var tiltAng = Math.atan2(-windVx * 0.38, height);
+      for (var rc = 0; rc < rainCurtains.length; rc++) {
+        var c = rainCurtains[rc];
+        c.x += (c.vx * gust) * dt;
+        if (c.x < -c.w * 1.2) c.x = width + c.w * 0.8;
+        fxCtx.save();
+        fxCtx.translate(c.x, height * 0.5);
+        fxCtx.rotate(tiltAng);
+        var halfW = c.w * 0.65;
+        var cg = fxCtx.createLinearGradient(-halfW, 0, halfW, 0);
+        var ca = c.alpha * Math.min(1.2, rainAmt) * (1.0 + lightningFlash * 0.85);
+        cg.addColorStop(0, 'rgba(185,205,228,0)');
+        cg.addColorStop(0.5, 'rgba(185,205,228,' + ca.toFixed(3) + ')');
+        cg.addColorStop(1, 'rgba(185,205,228,0)');
+        fxCtx.fillStyle = cg;
+        fxCtx.fillRect(-halfW, -height * 0.75, halfW * 2, height * 1.5);
+        fxCtx.restore();
+      }
+      fxCtx.restore();
+
+      // Layer 2 & 3: Multi-depth tapered raindrops catching lightning flash
+      var count = Math.min(raindrops.length, Math.round(raindrops.length * Math.min(1.25, rainAmt)));
+      var flashBoost = 1.0 + lightningFlash * 1.45;
       for (var i = 0; i < count; i++) {
         var d = raindrops[i];
-        d.x += windVx * dt;
+        var layerWind = windVx * (d.tier === 0 ? 0.65 : (d.tier === 1 ? 1.0 : 1.32));
+        d.x += layerWind * dt;
         d.y += d.vy * dt;
-        if (d.y > height + 30) { d.y = -30; d.x = Math.random() * (width + 200); }
-        if (d.x < -40) d.x = width + 40;
-        fxCtx.strokeStyle = 'rgba(205,226,250,' + d.alpha.toFixed(3) + ')';
-        fxCtx.lineWidth = d.lw;
+        if (d.y > height + 60) {
+          d.y = -50 - Math.random() * 40;
+          d.x = Math.random() * (width + 320) - 80;
+        }
+        if (d.x < -80) d.x = width + 80;
+        if (d.x > width + 140) d.x = -60;
+
+        var ang = Math.atan2(-layerWind, d.vy);
+        fxCtx.save();
+        fxCtx.translate(d.x, d.y);
+        fxCtx.rotate(ang);
+        fxCtx.globalAlpha = Math.min(0.92, d.alpha * flashBoost);
+        fxCtx.drawImage(rainSprites[d.tier], -d.w * 0.5, -d.len, d.w, d.len);
+        fxCtx.restore();
+      }
+      fxCtx.globalAlpha = 1;
+
+      // Bottom-edge micro-splash mist
+      var splashCount = Math.min(splashMist.length, Math.round(splashMist.length * Math.min(1.2, rainAmt)));
+      for (var sm = 0; sm < splashCount; sm++) {
+        var sp = splashMist[sm];
+        sp.life += dt * sp.speed;
+        if (sp.life >= 1.0) {
+          sp.life = 0;
+          sp.x = Math.random() * width;
+          sp.y = height - 3 - Math.random() * 14;
+        }
+        var sa = Math.sin(sp.life * Math.PI) * 0.16 * Math.min(1.2, rainAmt) * (1.0 + lightningFlash * 0.9);
+        var sr = sp.r * (0.4 + 0.8 * sp.life);
+        fxCtx.fillStyle = 'rgba(215,234,252,' + sa.toFixed(3) + ')';
         fxCtx.beginPath();
-        fxCtx.moveTo(d.x, d.y);
-        fxCtx.lineTo(d.x + windVx * 0.018, d.y + d.len);
+        fxCtx.ellipse(sp.x, sp.y, sr, sr * 0.32, 0, 0, Math.PI * 2);
+        fxCtx.fill();
+      }
+
+      // Layer 4: Subtle foreground glass / lens raindrops near edges
+      var lensCount = Math.min(lensDrops.length, Math.round(lensDrops.length * Math.min(1.0, rainAmt * 0.85)));
+      for (var ld = 0; ld < lensCount; ld++) {
+        var gd = lensDrops[ld];
+        gd.y += gd.vy * dt;
+        if (gd.trickling) {
+          gd.x += Math.sin(t * 2.2 + gd.phase) * 4.5 * dt;
+        }
+        if (gd.y > height + 30) {
+          gd.y = -20 - Math.random() * 40;
+          var es = Math.random();
+          gd.x = es < 0.42 ? (Math.random() * width * 0.22) : (es < 0.84 ? (width * (0.78 + Math.random() * 0.22)) : (Math.random() * width));
+        }
+
+        if (gd.trickling && rainAmt > 0.55) {
+          var tg = fxCtx.createLinearGradient(gd.x, gd.y - gd.trailLen, gd.x, gd.y);
+          tg.addColorStop(0, 'rgba(210,232,255,0)');
+          tg.addColorStop(1, 'rgba(215,236,255,' + (gd.alpha * 0.35).toFixed(3) + ')');
+          fxCtx.strokeStyle = tg;
+          fxCtx.lineWidth = gd.r * 0.55;
+          fxCtx.beginPath();
+          fxCtx.moveTo(gd.x, gd.y - gd.trailLen);
+          fxCtx.lineTo(gd.x, gd.y);
+          fxCtx.stroke();
+        }
+
+        fxCtx.fillStyle = 'rgba(24,38,58,' + (gd.alpha * 0.42).toFixed(3) + ')';
+        fxCtx.beginPath();
+        fxCtx.arc(gd.x, gd.y, gd.r, 0, Math.PI * 2);
+        fxCtx.fill();
+
+        fxCtx.strokeStyle = 'rgba(235,246,255,' + (gd.alpha * (0.95 + lightningFlash * 0.6)).toFixed(3) + ')';
+        fxCtx.lineWidth = Math.max(0.8, gd.r * 0.24);
+        fxCtx.beginPath();
+        fxCtx.arc(gd.x, gd.y, gd.r * 0.78, Math.PI * 1.15, Math.PI * 1.78);
         fxCtx.stroke();
       }
     }
 
     if (activePreset.storm > 0.2) {
       if (t >= nextBoltAt) {
-        spawnLightningBolt();
-        nextBoltAt = t + 3.5 + Math.random() * 6.5;
+        spawnLightningBolt(0);
+        nextBoltAt = t + (2.6 + Math.random() * 4.8) / Math.max(0.5, inten);
       }
-      for (var b = bolts.length - 1; b >= 0; b--) {
-        var bt = bolts[b];
-        bt.alpha -= dt * 3.8;
-        if (bt.alpha <= 0.02) { bolts.splice(b, 1); continue; }
-        fxCtx.strokeStyle = 'rgba(215,235,255,' + bt.alpha.toFixed(3) + ')';
-        fxCtx.lineWidth = 2.0;
-        fxCtx.beginPath();
-        fxCtx.moveTo(bt.segs[0].x, bt.segs[0].y);
-        for (var s = 1; s < bt.segs.length; s++) fxCtx.lineTo(bt.segs[s].x, bt.segs[s].y);
-        fxCtx.stroke();
+      if (t >= nextSheetAt) {
+        sheetFlash = 0.55 + Math.random() * 0.45;
+        boltUvX = 0.15 + Math.random() * 0.70;
+        boltUvY = 0.65 + Math.random() * 0.27;
+        nextSheetAt = t + (1.4 + Math.random() * 3.0) / Math.max(0.5, inten);
+      }
+
+      if (bolts.length > 0) {
+        fxCtx.save();
+        fxCtx.globalCompositeOperation = 'lighter';
+        fxCtx.lineCap = 'round';
+        fxCtx.lineJoin = 'round';
+        for (var b = bolts.length - 1; b >= 0; b--) {
+          var bt = bolts[b];
+          bt.age += dt;
+          if (bt.age >= bt.duration) {
+            bolts.splice(b, 1);
+            continue;
+          }
+          var p = bt.age / bt.duration;
+          // Multi-return-stroke realistic flicker envelope
+          var pulse1 = Math.exp(-p * 9.0);
+          var pulse2 = 0.88 * Math.exp(-Math.pow((p - 0.26) * 14.0, 2.0));
+          var pulse3 = 0.52 * Math.exp(-Math.pow((p - 0.52) * 12.0, 2.0));
+          var env = Math.max(pulse1, pulse2, pulse3) * (1.0 - Math.pow(p, 3.0));
+          lightningFlash = Math.max(lightningFlash, env * 0.95);
+
+          // Cloud-entry bloom halo
+          var bloomR = 140 + 90 * env;
+          var bg = fxCtx.createRadialGradient(bt.ox, bt.oy, 0, bt.ox, bt.oy, bloomR);
+          bg.addColorStop(0, 'rgba(210,232,255,' + (0.48 * env).toFixed(3) + ')');
+          bg.addColorStop(0.45, 'rgba(130,175,255,' + (0.20 * env).toFixed(3) + ')');
+          bg.addColorStop(1, 'rgba(130,175,255,0)');
+          fxCtx.fillStyle = bg;
+          fxCtx.fillRect(bt.ox - bloomR, bt.oy - bloomR, bloomR * 2, bloomR * 2);
+
+          // 3-pass additive plasma glow on main trunk
+          drawBoltPass(bt.main, 20.0, 'rgba(110,160,255,' + (0.22 * env).toFixed(3) + ')');
+          drawBoltPass(bt.main, 7.2, 'rgba(170,220,255,' + (0.55 * env).toFixed(3) + ')');
+          drawBoltPass(bt.main, 2.1, 'rgba(255,255,255,' + Math.min(1, env * 1.1).toFixed(3) + ')');
+
+          // Forked branches
+          for (var br = 0; br < bt.branches.length; br++) {
+            var fb = bt.branches[br];
+            var bs = fb.scale;
+            drawBoltPass(fb.pts, 12.0 * bs, 'rgba(110,160,255,' + (0.18 * env * bs).toFixed(3) + ')');
+            drawBoltPass(fb.pts, 4.5 * bs, 'rgba(170,220,255,' + (0.48 * env).toFixed(3) + ')');
+            drawBoltPass(fb.pts, 1.5 * bs, 'rgba(255,255,255,' + (0.92 * env).toFixed(3) + ')');
+          }
+        }
+        fxCtx.restore();
       }
     }
 
-    // 4. Snowfall
+    // 4. Multi-Depth Snowfall
     if (activePreset.snow > 0.05) {
       var sCount = Math.min(snowflakes.length, Math.round(snowflakes.length * Math.min(1.2, activePreset.snow * inten)));
       for (var j = 0; j < sCount; j++) {
         var f = snowflakes[j];
         f.y += f.vy * dt;
-        f.x += (Math.sin(t * 1.1 + f.phase) * f.sway + 18 * activePreset.wind) * dt;
-        if (f.y > height + 16) { f.y = -16; f.x = Math.random() * width; }
-        if (f.x > width + 16) f.x = -16;
-        if (f.x < -16) f.x = width + 16;
+        f.x += (Math.sin(t * 1.15 + f.phase) * f.sway + 22 * activePreset.wind * gust) * dt;
+        if (f.y > height + 20) { f.y = -20; f.x = Math.random() * width; }
+        if (f.x > width + 20) f.x = -20;
+        if (f.x < -20) f.x = width + 20;
         fxCtx.globalAlpha = f.alpha;
-        fxCtx.drawImage(snowSprite, f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
+        var spr = f.tier === 2 ? snowBokehSprite : snowSprite;
+        fxCtx.drawImage(spr, f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
       }
       fxCtx.globalAlpha = 1;
     }
@@ -677,6 +995,9 @@
     gl.uniform1f(uLoc.uNight, activePreset.night);
     gl.uniform1f(uLoc.uFog, activePreset.fog);
     gl.uniform1f(uLoc.uLightning, lightningFlash);
+    gl.uniform1f(uLoc.uSheetFlash, sheetFlash);
+    gl.uniform1f(uLoc.uRain, activePreset.rain);
+    gl.uniform2f(uLoc.uBoltPos, boltUvX, boltUvY);
     gl.uniform3fv(uLoc.uSkyTop, activePreset.skyTop);
     gl.uniform3fv(uLoc.uSkyHorizon, activePreset.skyHorizon);
     gl.uniform3fv(uLoc.uCloudColor, activePreset.cloudColor);
@@ -855,16 +1176,18 @@
     });
   }
 
-  // ---------- Preview Mode (?preview=day|sunset|rain|snow|night) ----------
+  // ---------- Preview Mode (?preview=day|sunset|rain|storm|snow|night) ----------
   var previewMatch = window.location.search.match(/[?&]preview=([a-z]+)/i);
+  var noHudMatch = window.location.search.indexOf('nohud=1') !== -1;
   if (previewMatch) {
-    if (clockEl) clockEl.hidden = false;
-    if (hudEl) hudEl.hidden = false;
+    if (clockEl) clockEl.hidden = noHudMatch;
+    if (hudEl) hudEl.hidden = noHudMatch;
     var pm = previewMatch[1].toLowerCase();
     var map = {
       day: { mode: 'Clear Day', temp: 22, feels: 21, wind: 11, hum: 46, cond: 'Clear Sky', loc: 'Berlin, Germany' },
       sunset: { mode: 'Golden Sunset', temp: 19, feels: 18, wind: 14, hum: 58, cond: 'Golden Hour', loc: 'Zurich, Switzerland' },
       rain: { mode: 'Heavy Rain', temp: 12, feels: 10, wind: 24, hum: 89, cond: 'Heavy Rain', loc: 'London, UK' },
+      storm: { mode: 'Thunderstorm', temp: 14, feels: 12, wind: 42, hum: 94, cond: 'Thunderstorm', loc: 'Hamburg, Germany' },
       snow: { mode: 'Snowfall', temp: -3, feels: -7, wind: 12, hum: 84, cond: 'Snowfall', loc: 'Oslo, Norway' },
       night: { mode: 'Starry Night', temp: 9, feels: 8, wind: 8, hum: 62, cond: 'Clear Night', loc: 'Vienna, Austria' }
     };
@@ -875,6 +1198,11 @@
     activePreset = clonePreset(targetPreset);
     updateHudAndPreset();
     if (hudCondEl) hudCondEl.textContent = pv.cond;
+    if (pm === 'storm') {
+      spawnLightningBolt(0.0);
+      bolts[0].duration = 3.2;
+      nextBoltAt = 4.2;
+    }
   } else {
     refreshWeather(false);
     setInterval(function () { refreshWeather(true); }, CACHE_TTL_MS);
@@ -899,7 +1227,8 @@
       var ease = 1 - Math.exp(-dt * 3.0);
       camX += (mouseX - camX) * ease;
       camY += (mouseY - camY) * ease;
-      lightningFlash = Math.max(0, lightningFlash - dt * 3.2);
+      lightningFlash = Math.max(0, lightningFlash - dt * 4.0);
+      sheetFlash = Math.max(0, sheetFlash - dt * 3.0);
 
       stepPreset(dt);
       drawGL(simTime);

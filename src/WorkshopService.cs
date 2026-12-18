@@ -497,6 +497,29 @@ namespace Arkuzo
             return 0;
         }
 
+        public static async Task<List<string>> AutoUpdateInstalledThemesAsync(string workshopRoot)
+        {
+            List<string> updated = new List<string>();
+            if (string.IsNullOrEmpty(workshopRoot)) return updated;
+            try
+            {
+                WorkshopFetchResult fetch = await FetchThemesAsync(workshopRoot, false);
+                if (fetch == null || !string.IsNullOrEmpty(fetch.Error) || fetch.Themes == null) return updated;
+
+                for (int i = 0; i < fetch.Themes.Count; i++)
+                {
+                    WorkshopThemeInfo t = fetch.Themes[i];
+                    if (t != null && t.Installed && t.HasUpdate)
+                    {
+                        bool ok = await InstallThemeAsync(t.Id, workshopRoot);
+                        if (ok) updated.Add(t.Id);
+                    }
+                }
+            }
+            catch { }
+            return updated;
+        }
+
         private static bool IsThemeInstalled(string workshopRoot, string id)
         {
             if (string.IsNullOrEmpty(workshopRoot) || !IsSafeThemeId(id)) return false;

@@ -754,6 +754,8 @@
     });
   }
 
+  drawGL(0);
+  drawStars(0, 0);
   startLoop();
 
   window.SpaceBG = {
@@ -766,7 +768,9 @@
         }
       } else {
         lastInteractionAt = performance.now();
-        startLoop();
+        drawGL(0);
+  drawStars(0, 0);
+  startLoop();
       }
     },
     setIdle: function (idle) {

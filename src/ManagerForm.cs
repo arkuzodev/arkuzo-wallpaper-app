@@ -695,10 +695,38 @@ namespace Arkuzo
         {
             await Task.Delay(2400);
             await PollUpdatesAsync(true);
+            await AutoUpdateWorkshopThemesAsync();
             if (!IsDisposed)
             {
                 _updateTimer.Start();
             }
+        }
+
+        private async Task AutoUpdateWorkshopThemesAsync()
+        {
+            if (IsDisposed) return;
+            try
+            {
+                List<string> updated = await WorkshopService.AutoUpdateInstalledThemesAsync(_store.WorkshopRoot);
+                if (updated == null || updated.Count == 0 || IsDisposed) return;
+
+                _store.RefreshWallpapers();
+                for (int i = 0; i < updated.Count; i++)
+                {
+                    if (string.Equals(_store.SelectedId, updated[i], StringComparison.OrdinalIgnoreCase) && _store.GetSelected() != null)
+                    {
+                        _watcher.PulseLiveEdit(3500);
+                        _host.NavigateTo(_store.GetSelected());
+                        break;
+                    }
+                }
+                if (_uiWeb != null)
+                {
+                    PushFullState();
+                    FetchWorkshopAsync(false);
+                }
+            }
+            catch { }
         }
 
         private async Task PollUpdatesAsync(bool isStartup)
@@ -707,6 +735,10 @@ namespace Arkuzo
             _checkingUpdate = true;
             try
             {
+                if (!isStartup)
+                {
+                    await AutoUpdateWorkshopThemesAsync();
+                }
                 UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync(false);
                 if (info == null) return;
 

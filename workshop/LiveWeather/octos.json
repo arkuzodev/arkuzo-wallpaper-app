@@ -1,8 +1,8 @@
 {
   "name": "Live Weather",
   "author": "Arkuzo",
-  "version": "1.0.0",
-  "description": "Near-realistic volumetric 3D clouds, sunbeams, rain, snow, and storms driven by your live local weather (30-min cache).",
+  "version": "2.0.0",
+  "description": "Volumetric 3D clouds, branching fractal lightning with in-cloud illumination, multi-layer gusting rain & glass droplets, depth snow, and volumetric sunbeams driven by live local weather.",
   "entry": "index.html",
   "image": "image.png",
   "options": {

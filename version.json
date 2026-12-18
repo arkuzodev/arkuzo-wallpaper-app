@@ -1,16 +1,10 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "date": "2026-12-18",
   "notes": [
-    "Full multi-monitor support: per-display wallpaper surfaces, per-monitor fullscreen auto-pause, ScreenToClient WorkerW positioning, and automatic DisplaySettingsChanged handling",
-    "Dedicated Settings page (gear icon near window controls) with individual monitor On/Off switches and General settings",
-    "Fixed crash when clicking the close (X) button to minimize Arkuzo to the system tray",
-    "Online Workshop theme update detection, one-click Update button, and cache-busted thumbnails (cleanly replaces old Rhythm with Rhythm v2.0)",
-    "10 Desktop Widget Styles with custom artwork & matched fonts (Obsidian Glass, Dark Gothic, Kawaii Pastel, Soft Cloud, Cyberpunk HUD, CRT Terminal, Frutiger Aero, Y2K Chrome, Neo-Brutalist, Retro 95)",
-    "Vector-sharp widget resizing at any scale with magnetic resize snap guides",
-    "Optional AI Agents Monitor widget (disabled by default) with accurate subprocess grouping",
-    "Rhythm v2.0: 3D audio-reactive plasma sphere, full RGB color pickers, Rainbow Cycle & fluent full-screen cosmic stardust with configurable Solar Wind direction and speed",
-    "Fixed instant theme and option switching on the live desktop"
+    "Live Weather v2.0: volumetric in-cloud lightning flashes, recursive fractal lightning bolts with forks & return-stroke flicker, 4-layer gusting rain curtains, glass droplets & bottom splash mist, 3-tier bokeh snow, and volumetric sunbeams",
+    "Automatic Workshop theme updates: installed Workshop themes automatically update to the latest GitHub version on launch and during background checks",
+    "Instant Arkuzo Space switching: fixed extra click needed when switching back to Arkuzo Space from the manager window"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
