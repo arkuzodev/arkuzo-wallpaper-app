@@ -1379,3 +1379,186 @@ html, body {
   height: 14px;
   color: var(--cyan-hi);
 }
+
+/* ---------- Settings Gear & Settings Page ---------- */
+.tb-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.10);
+  margin: 0 2px;
+}
+
+.win-btn.top-tool-btn svg,
+.win-btn.settings-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.win-btn.top-tool-btn:hover {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.36);
+  color: var(--cyan-hi);
+}
+
+.win-btn.settings-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: var(--cyan-hi);
+}
+
+.settings-stack {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 18px;
+}
+
+.settings-card {
+  border-radius: 14px;
+  background: rgba(17, 22, 32, 0.72);
+  border: 1px solid var(--border);
+  padding: 16px 18px;
+  display: grid;
+  gap: 12px;
+}
+
+.settings-card-head h2 {
+  margin: 0;
+  font: 600 13.5px var(--font);
+  color: var(--text);
+}
+
+.settings-card-head p {
+  margin: 4px 0 0;
+  font: 400 11.8px/1.45 var(--font);
+  color: var(--muted);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.settings-card > .settings-row:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.settings-sub {
+  font: 400 11.5px/1.4 var(--font);
+  color: var(--muted);
+}
+
+.monitor-list {
+  display: grid;
+  gap: 10px;
+}
+
+.monitor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: rgba(10, 14, 21, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.monitor-row.disabled {
+  opacity: 0.72;
+}
+
+.mon-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mon-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: rgba(56, 189, 248, 0.10);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  color: var(--cyan-hi);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.monitor-row.disabled .mon-icon {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.10);
+  color: var(--muted);
+}
+
+.mon-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.mon-meta {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mon-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.mon-title-row b {
+  font: 600 12.5px var(--font);
+  color: var(--text);
+}
+
+.mon-badge {
+  font: 600 10px/1 var(--font);
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.15);
+  color: var(--cyan-hi);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.mon-state {
+  font: 600 10px/1 var(--font);
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+
+.mon-state.active {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.25);
+}
+
+.mon-state.paused {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+  border: 1px solid rgba(251, 191, 36, 0.25);
+}
+
+.mon-state.off {
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--muted);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.mon-sub {
+  font: 400 11.2px var(--font);
+  color: var(--muted);
+}

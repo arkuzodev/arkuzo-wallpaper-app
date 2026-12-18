@@ -1,7 +1,10 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.2",
   "date": "2026-12-18",
   "notes": [
+    "Full multi-monitor support: per-display wallpaper surfaces, per-monitor fullscreen auto-pause, ScreenToClient WorkerW positioning, and automatic DisplaySettingsChanged handling",
+    "Dedicated Settings page (gear icon near window controls) with individual monitor On/Off switches and General settings",
+    "Fixed crash when clicking the close (X) button to minimize Arkuzo to the system tray",
     "Online Workshop theme update detection, one-click Update button, and cache-busted thumbnails (cleanly replaces old Rhythm with Rhythm v2.0)",
     "10 Desktop Widget Styles with custom artwork & matched fonts (Obsidian Glass, Dark Gothic, Kawaii Pastel, Soft Cloud, Cyberpunk HUD, CRT Terminal, Frutiger Aero, Y2K Chrome, Neo-Brutalist, Retro 95)",
     "Vector-sharp widget resizing at any scale with magnetic resize snap guides",

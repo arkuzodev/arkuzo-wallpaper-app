@@ -8,12 +8,20 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
 
 namespace Arkuzo
 {
     internal sealed class WallpaperHost : IDisposable
     {
         private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT
+        {
+            public int X;
+            public int Y;
+        }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
@@ -31,70 +39,105 @@ namespace Arkuzo
         private static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
 
         [DllImport("user32.dll")]
+        private static extern IntPtr GetParent(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
         private static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
 
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
+        [DllImport("user32.dll")]
+        private static extern bool ScreenToClient(IntPtr hWnd, ref POINT lpPoint);
 
         [DllImport("user32.dll")]
         private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
 
-        private const uint SPI_SETDESKWALLPAPER = 0x0014;
-        private const uint SPIF_SENDCHANGE = 0x0002;
         private const uint RDW_INVALIDATE = 0x0001;
         private const uint RDW_UPDATENOW = 0x0100;
         private const uint RDW_ALLCHILDREN = 0x0080;
         private const uint RDW_FRAME = 0x0400;
 
+        private sealed class MonitorSurface
+        {
+            public string DeviceName;
+            public bool IsPrimary;
+            public Rectangle Bounds;
+            public Form HostForm;
+            public CoreWebView2Controller Controller;
+            public CoreWebView2 WebView;
+            public bool Paused;
+            public bool Ready;
+            public bool Disposed;
+        }
+
         private readonly WallpaperStore _store;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
-        private readonly Form _hostForm;
-        private readonly System.Windows.Forms.Timer _suspendTimer;
+        private readonly Form _marshalForm;
         private readonly System.Windows.Forms.Timer _repaintTimer;
+        private readonly Dictionary<string, MonitorSurface> _surfaces = new Dictionary<string, MonitorSurface>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, bool> _autoCovered = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
         private CoreWebView2Environment _env;
-        private CoreWebView2Controller _controller;
-        private CoreWebView2 _webView;
         private IntPtr _workerW;
-        private bool _paused;
-        private bool _suspended;
-        private bool _hideOnSuspend;
+        private bool _manualPaused;
         private bool _idle;
+        private bool _syncingMonitors;
+        private bool _disposed;
         private WallpaperItem _currentItem;
         private string _lastTelemetryJson;
+        private string _overlayJsCache;
 
-        public bool IsPaused { get { return _paused; } }
+        public bool IsPaused
+        {
+            get
+            {
+                if (_surfaces.Count == 0) return _manualPaused;
+                foreach (MonitorSurface s in _surfaces.Values)
+                {
+                    if (!s.Paused) return false;
+                }
+                return true;
+            }
+        }
+
         public WallpaperItem CurrentItem { get { return _currentItem; } }
         public CoreWebView2Environment SharedEnvironment { get { return _env; } }
         public Dictionary<string, Rectangle> LatestWidgetBounds { get; private set; }
         public event Action<bool> PauseStateChanged;
         public event Action Initialized;
+        public event Action DisplayChanged;
         public event Action<Dictionary<string, Rectangle>> WidgetBoundsUpdated;
 
         public WallpaperHost(WallpaperStore store)
         {
             _store = store;
+            _marshalForm = new Form();
+            _marshalForm.ShowInTaskbar = false;
+            _marshalForm.FormBorderStyle = FormBorderStyle.None;
+            _marshalForm.Size = new Size(1, 1);
+            IntPtr h = _marshalForm.Handle; // force handle creation for UI-thread BeginInvoke
 
-            _hostForm = new Form();
-            _hostForm.FormBorderStyle = FormBorderStyle.None;
-            _hostForm.ShowInTaskbar = false;
-            _hostForm.BackColor = Color.Black;
-            _hostForm.StartPosition = FormStartPosition.Manual;
-            Rectangle bounds = Screen.PrimaryScreen.Bounds;
-            _hostForm.Bounds = bounds;
-
-            _suspendTimer = new System.Windows.Forms.Timer();
-            _suspendTimer.Interval = 350;
-            _suspendTimer.Tick += OnSuspendTimerTick;
             _repaintTimer = new System.Windows.Forms.Timer();
             _repaintTimer.Interval = 150;
             _repaintTimer.Tick += OnRepaintTimerTick;
             LatestWidgetBounds = new Dictionary<string, Rectangle>(StringComparer.OrdinalIgnoreCase);
         }
 
+        internal static Point ComputeClientOrigin(Rectangle monitorBounds, Rectangle parentScreenRect)
+        {
+            return new Point(monitorBounds.Left - parentScreenRect.Left, monitorBounds.Top - parentScreenRect.Top);
+        }
+
         public async Task InitializeAsync()
         {
-            AttachToDesktop();
+            string overlayPath = Path.Combine(_store.AppDir, "ui", "overlay.js");
+            if (File.Exists(overlayPath))
+            {
+                try { _overlayJsCache = File.ReadAllText(overlayPath, Encoding.UTF8); } catch { }
+            }
+
+            _workerW = FindWorkerW();
 
             string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arkuzo", "WebView2");
             Directory.CreateDirectory(userData);
@@ -107,50 +150,14 @@ namespace Arkuzo
                 "--disable-features=msWebOOUI,msPdfOOUI,Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion";
 
             _env = await CoreWebView2Environment.CreateAsync(null, userData, opts);
-            _controller = await _env.CreateCoreWebView2ControllerAsync(_hostForm.Handle);
-            _controller.DefaultBackgroundColor = Color.Black;
-            _controller.Bounds = new Rectangle(0, 0, _hostForm.ClientSize.Width, _hostForm.ClientSize.Height);
-            _controller.IsVisible = true;
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
-            _webView = _controller.CoreWebView2;
-            _webView.Settings.AreDevToolsEnabled = false;
-            _webView.Settings.AreDefaultContextMenusEnabled = false;
-            _webView.Settings.IsStatusBarEnabled = false;
-            _webView.Settings.IsZoomControlEnabled = false;
-
-            if (Directory.Exists(_store.BuiltInRoot))
-            {
-                _webView.SetVirtualHostNameToFolderMapping("arkuzo.local", _store.BuiltInRoot, CoreWebView2HostResourceAccessKind.Allow);
-            }
-            string uiDir = Path.Combine(_store.AppDir, "ui");
-            if (Directory.Exists(uiDir))
-            {
-                _webView.SetVirtualHostNameToFolderMapping("arkuzo-ui.local", uiDir, CoreWebView2HostResourceAccessKind.Allow);
-            }
-
-            await _webView.AddScriptToExecuteOnDocumentCreatedAsync(BuildBridgeScript());
-            string overlayPath = Path.Combine(_store.AppDir, "ui", "overlay.js");
-            if (File.Exists(overlayPath))
-            {
-                try
-                {
-                    string overlayJs = File.ReadAllText(overlayPath, Encoding.UTF8);
-                    await _webView.AddScriptToExecuteOnDocumentCreatedAsync(overlayJs);
-                }
-                catch { }
-            }
-            _webView.WebMessageReceived += OnWallpaperWebMessage;
-            _webView.NavigationCompleted += OnNavigationCompleted;
-
-            WallpaperItem initial = _store.GetSelected();
-            if (initial != null)
-            {
-                NavigateTo(initial);
-            }
+            _currentItem = _store.GetSelected();
+            await SyncMonitorsAsync();
             if (Initialized != null) Initialized();
         }
 
-        private void AttachToDesktop()
+        private IntPtr FindWorkerW()
         {
             IntPtr progman = FindWindow("Progman", null);
             IntPtr result;
@@ -174,20 +181,246 @@ namespace Arkuzo
                 workerw = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
             }
 
-            _hostForm.Show();
-            Rectangle bounds = Screen.PrimaryScreen.Bounds;
-            if (workerw != IntPtr.Zero)
+            return workerw != IntPtr.Zero ? workerw : progman;
+        }
+
+        private void PositionSurface(MonitorSurface s)
+        {
+            if (s == null || s.Disposed || s.HostForm == null || s.HostForm.IsDisposed) return;
+
+            Rectangle b = s.Bounds;
+            POINT pt = new POINT { X = b.Left, Y = b.Top };
+            if (_workerW != IntPtr.Zero && IsWindow(_workerW))
             {
-                _workerW = workerw;
-                SetParent(_hostForm.Handle, workerw);
-                MoveWindow(_hostForm.Handle, 0, 0, bounds.Width, bounds.Height, true);
+                if (GetParent(s.HostForm.Handle) != _workerW)
+                {
+                    SetParent(s.HostForm.Handle, _workerW);
+                }
+                ScreenToClient(_workerW, ref pt);
             }
-            else if (progman != IntPtr.Zero)
+
+            MoveWindow(s.HostForm.Handle, pt.X, pt.Y, b.Width, b.Height, true);
+            if (s.Controller != null)
             {
-                _workerW = progman;
-                SetParent(_hostForm.Handle, progman);
-                MoveWindow(_hostForm.Handle, 0, 0, bounds.Width, bounds.Height, true);
+                try
+                {
+                    s.Controller.Bounds = new Rectangle(0, 0, b.Width, b.Height);
+                    s.Controller.NotifyParentWindowPositionChanged();
+                }
+                catch { }
             }
+        }
+
+        public async Task SyncMonitorsAsync()
+        {
+            if (_disposed || _env == null || _syncingMonitors) return;
+            _syncingMonitors = true;
+            try
+            {
+                if (_workerW == IntPtr.Zero || !IsWindow(_workerW))
+                {
+                    _workerW = FindWorkerW();
+                }
+
+                Screen[] screens = Screen.AllScreens;
+                HashSet<string> desired = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                List<Screen> toCreate = new List<Screen>();
+
+                for (int i = 0; i < screens.Length; i++)
+                {
+                    Screen scr = screens[i];
+                    if (!_store.IsMonitorEnabled(scr.DeviceName)) continue;
+                    desired.Add(scr.DeviceName);
+
+                    MonitorSurface existing;
+                    if (_surfaces.TryGetValue(scr.DeviceName, out existing))
+                    {
+                        existing.IsPrimary = scr.Primary;
+                        existing.Bounds = scr.Bounds;
+                        PositionSurface(existing);
+                    }
+                    else
+                    {
+                        toCreate.Add(scr);
+                    }
+                }
+
+                List<string> toRemove = new List<string>();
+                foreach (string key in _surfaces.Keys)
+                {
+                    if (!desired.Contains(key)) toRemove.Add(key);
+                }
+
+                if (toRemove.Count > 0)
+                {
+                    for (int i = 0; i < toRemove.Count; i++)
+                    {
+                        MonitorSurface oldSurf = _surfaces[toRemove[i]];
+                        _surfaces.Remove(toRemove[i]);
+                        DisposeSurface(oldSurf);
+                    }
+                    if (_workerW != IntPtr.Zero && IsWindow(_workerW))
+                    {
+                        RedrawWindow(_workerW, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+                    }
+                }
+
+                for (int i = 0; i < toCreate.Count; i++)
+                {
+                    await CreateSurfaceAsync(toCreate[i]);
+                }
+
+                ApplyPauseStates();
+                ForceDesktopRepaint();
+                if (DisplayChanged != null) DisplayChanged();
+            }
+            finally
+            {
+                _syncingMonitors = false;
+            }
+        }
+
+        private async Task CreateSurfaceAsync(Screen scr)
+        {
+            if (_disposed || _env == null) return;
+
+            Form f = new Form();
+            f.FormBorderStyle = FormBorderStyle.None;
+            f.ShowInTaskbar = false;
+            f.BackColor = Color.Black;
+            f.StartPosition = FormStartPosition.Manual;
+            f.Bounds = scr.Bounds;
+            f.Show();
+
+            MonitorSurface surf = new MonitorSurface();
+            surf.DeviceName = scr.DeviceName;
+            surf.IsPrimary = scr.Primary;
+            surf.Bounds = scr.Bounds;
+            surf.HostForm = f;
+            PositionSurface(surf);
+
+            CoreWebView2Controller ctrl = await _env.CreateCoreWebView2ControllerAsync(f.Handle);
+            if (_disposed || !_store.IsMonitorEnabled(scr.DeviceName))
+            {
+                try { ctrl.Close(); } catch { }
+                try { f.Close(); f.Dispose(); } catch { }
+                return;
+            }
+
+            ctrl.DefaultBackgroundColor = Color.Black;
+            ctrl.Bounds = new Rectangle(0, 0, scr.Bounds.Width, scr.Bounds.Height);
+            ctrl.IsVisible = true;
+
+            CoreWebView2 web = ctrl.CoreWebView2;
+            web.Settings.AreDevToolsEnabled = false;
+            web.Settings.AreDefaultContextMenusEnabled = false;
+            web.Settings.IsStatusBarEnabled = false;
+            web.Settings.IsZoomControlEnabled = false;
+
+            if (Directory.Exists(_store.BuiltInRoot))
+            {
+                web.SetVirtualHostNameToFolderMapping("arkuzo.local", _store.BuiltInRoot, CoreWebView2HostResourceAccessKind.Allow);
+            }
+            string uiDir = Path.Combine(_store.AppDir, "ui");
+            if (Directory.Exists(uiDir))
+            {
+                web.SetVirtualHostNameToFolderMapping("arkuzo-ui.local", uiDir, CoreWebView2HostResourceAccessKind.Allow);
+            }
+
+            await web.AddScriptToExecuteOnDocumentCreatedAsync(BuildBridgeScript());
+            if (surf.IsPrimary && !string.IsNullOrEmpty(_overlayJsCache))
+            {
+                await web.AddScriptToExecuteOnDocumentCreatedAsync(_overlayJsCache);
+            }
+
+            web.WebMessageReceived += OnWallpaperWebMessage;
+            web.NavigationCompleted += delegate(object s, CoreWebView2NavigationCompletedEventArgs e)
+            {
+                OnSurfaceNavigationCompleted(surf, e);
+            };
+
+            surf.Controller = ctrl;
+            surf.WebView = web;
+            _surfaces[scr.DeviceName] = surf;
+
+            WallpaperItem item = _currentItem ?? _store.GetSelected();
+            if (item != null)
+            {
+                NavigateSurface(surf, item, "?v=" + unchecked((uint)Environment.TickCount).ToString());
+            }
+        }
+
+        private void DisposeSurface(MonitorSurface s)
+        {
+            if (s == null || s.Disposed) return;
+            s.Disposed = true;
+            try
+            {
+                if (s.WebView != null) s.WebView.WebMessageReceived -= OnWallpaperWebMessage;
+                if (s.Controller != null) s.Controller.Close();
+            }
+            catch { }
+            try
+            {
+                if (s.HostForm != null && !s.HostForm.IsDisposed)
+                {
+                    s.HostForm.Close();
+                    s.HostForm.Dispose();
+                }
+            }
+            catch { }
+        }
+
+        public async Task SetMonitorEnabledAsync(string deviceName, bool enabled)
+        {
+            _store.SetMonitorEnabled(deviceName, enabled);
+            await SyncMonitorsAsync();
+        }
+
+        public List<Dictionary<string, object>> GetMonitorStatusList()
+        {
+            List<Screen> ordered = new List<Screen>(Screen.AllScreens);
+            ordered.Sort(delegate(Screen a, Screen b)
+            {
+                if (a.Primary != b.Primary) return a.Primary ? -1 : 1;
+                int cmpX = a.Bounds.Left.CompareTo(b.Bounds.Left);
+                return cmpX != 0 ? cmpX : a.Bounds.Top.CompareTo(b.Bounds.Top);
+            });
+
+            List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                Screen scr = ordered[i];
+                bool enabled = _store.IsMonitorEnabled(scr.DeviceName);
+                MonitorSurface surf;
+                bool paused = !enabled || (_surfaces.TryGetValue(scr.DeviceName, out surf) && surf.Paused);
+
+                Dictionary<string, object> d = new Dictionary<string, object>();
+                d["device"] = scr.DeviceName;
+                d["label"] = "Display " + (i + 1);
+                d["isPrimary"] = scr.Primary;
+                d["width"] = scr.Bounds.Width;
+                d["height"] = scr.Bounds.Height;
+                d["x"] = scr.Bounds.X;
+                d["y"] = scr.Bounds.Y;
+                d["enabled"] = enabled;
+                d["paused"] = paused;
+                list.Add(d);
+            }
+            return list;
+        }
+
+        private void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            if (_disposed || _marshalForm.IsDisposed) return;
+            try
+            {
+                _marshalForm.BeginInvoke(new Action(async delegate
+                {
+                    await SyncMonitorsAsync();
+                }));
+            }
+            catch { }
         }
 
         private static string BuildBridgeScript()
@@ -327,28 +560,24 @@ namespace Arkuzo
 
         private void WakeForLiveEdit()
         {
-            _suspendTimer.Stop();
-            _hideOnSuspend = false;
-            if (_suspended && _webView != null)
+            _autoCovered.Clear();
+            bool anyChanged = false;
+            foreach (MonitorSurface s in _surfaces.Values)
             {
-                try { _webView.Resume(); } catch { }
-                _suspended = false;
-            }
-            if (_controller != null && !_controller.IsVisible)
-            {
-                _controller.IsVisible = true;
-            }
-            if (_paused)
-            {
-                _paused = false;
-                if (PauseStateChanged != null) PauseStateChanged(false);
-                PostMessage(new Dictionary<string, object> { { "type", "pause" }, { "paused", false } });
+                if (s.Controller != null && !s.Controller.IsVisible) s.Controller.IsVisible = true;
+                if (s.Paused)
+                {
+                    s.Paused = false;
+                    anyChanged = true;
+                    PostToSurface(s, new Dictionary<string, object> { { "type", "pause" }, { "paused", false } });
+                }
             }
             if (_idle)
             {
                 _idle = false;
-                PostMessage(new Dictionary<string, object> { { "type", "idle" }, { "idle", false } });
+                PostAll(new Dictionary<string, object> { { "type", "idle" }, { "idle", false } });
             }
+            if (anyChanged && PauseStateChanged != null) PauseStateChanged(IsPaused);
             ForceDesktopRepaint();
         }
 
@@ -368,44 +597,55 @@ namespace Arkuzo
         {
             if (item == null) return;
             _currentItem = item;
-            if (_webView == null) return;
-
             WakeForLiveEdit();
             string bust = "?v=" + unchecked((uint)Environment.TickCount).ToString();
+            foreach (MonitorSurface s in _surfaces.Values)
+            {
+                NavigateSurface(s, item, bust);
+            }
+        }
 
+        private void NavigateSurface(MonitorSurface s, WallpaperItem item, string bust)
+        {
+            if (s == null || s.Disposed || s.WebView == null || item == null) return;
+            s.Ready = false;
             if (item.IsBuiltIn)
             {
                 string url = "https://arkuzo.local/" + Uri.EscapeDataString(item.Id) + "/" + item.EntryFile + bust;
-                _webView.Navigate(url);
+                s.WebView.Navigate(url);
             }
             else
             {
                 string hostName = GetFolderHostName(item.FolderPath);
-                _webView.SetVirtualHostNameToFolderMapping(hostName, item.FolderPath, CoreWebView2HostResourceAccessKind.Allow);
+                s.WebView.SetVirtualHostNameToFolderMapping(hostName, item.FolderPath, CoreWebView2HostResourceAccessKind.Allow);
                 string url = "https://" + hostName + "/" + item.EntryFile + bust;
-                _webView.Navigate(url);
+                s.WebView.Navigate(url);
             }
         }
 
-        private void OnNavigationCompleted(object sender, CoreWebView2NavigationCompletedEventArgs e)
+        private void OnSurfaceNavigationCompleted(MonitorSurface s, CoreWebView2NavigationCompletedEventArgs e)
         {
-            if (!e.IsSuccess || _currentItem == null) return;
-            SendAllOptions(_currentItem);
-            SendOverlayConfig(_store.Overlay);
-            if (!string.IsNullOrEmpty(_lastTelemetryJson))
+            if (!e.IsSuccess || _currentItem == null || s.Disposed) return;
+            s.Ready = true;
+            SendAllOptionsToSurface(s, _currentItem);
+            if (s.IsPrimary && _store.Overlay != null)
             {
-                SendTelemetryJson(_lastTelemetryJson);
+                PostToSurface(s, new Dictionary<string, object> { { "type", "overlay" }, { "data", _store.Overlay } });
             }
-            PostMessage(new Dictionary<string, object> { { "type", "pause" }, { "paused", _paused } });
-            PostMessage(new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
+            if (!string.IsNullOrEmpty(_lastTelemetryJson) && !s.Paused)
+            {
+                try { s.WebView.PostWebMessageAsJson("{\"type\":\"pc\",\"data\":" + _lastTelemetryJson + "}"); } catch { }
+            }
+            PostToSurface(s, new Dictionary<string, object> { { "type", "pause" }, { "paused", s.Paused } });
+            PostToSurface(s, new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
             ForceDesktopRepaint();
             _repaintTimer.Stop();
             _repaintTimer.Start();
         }
 
-        public void SendAllOptions(WallpaperItem item)
+        private void SendAllOptionsToSurface(MonitorSurface s, WallpaperItem item)
         {
-            if (item == null || _webView == null) return;
+            if (s == null || s.Disposed || s.WebView == null || item == null) return;
             Dictionary<string, object> effective = _store.GetEffectiveOptions(item);
             Dictionary<string, object> wrapped = new Dictionary<string, object>();
             foreach (KeyValuePair<string, object> kv in effective)
@@ -414,43 +654,58 @@ namespace Arkuzo
                 entry["value"] = kv.Value;
                 wrapped[kv.Key] = entry;
             }
-            Dictionary<string, object> msg = new Dictionary<string, object>();
-            msg["type"] = "options";
-            msg["data"] = wrapped;
-            PostMessage(msg);
+            PostToSurface(s, new Dictionary<string, object> { { "type", "options" }, { "data", wrapped } });
         }
 
         public void SendSingleOption(string id, object value)
         {
-            if (_webView == null) return;
             WakeForLiveEdit();
-            Dictionary<string, object> msg = new Dictionary<string, object>();
-            msg["type"] = "option";
-            msg["id"] = id;
-            msg["value"] = value;
-            PostMessage(msg);
+            PostAll(new Dictionary<string, object> { { "type", "option" }, { "id", id }, { "value", value } });
         }
 
         public void SendTelemetryJson(string rawPcJson)
         {
             _lastTelemetryJson = rawPcJson;
-            if (_webView == null || _paused || _suspended) return;
+            if (_disposed || _marshalForm.IsDisposed) return;
             try
             {
-                if (_hostForm.InvokeRequired)
+                if (_marshalForm.InvokeRequired)
                 {
-                    _hostForm.BeginInvoke(new Action<string>(SendTelemetryJson), rawPcJson);
+                    _marshalForm.BeginInvoke(new Action<string>(SendTelemetryJson), rawPcJson);
                     return;
                 }
-                _webView.PostWebMessageAsJson("{\"type\":\"pc\",\"data\":" + rawPcJson + "}");
+                string payload = "{\"type\":\"pc\",\"data\":" + rawPcJson + "}";
+                foreach (MonitorSurface s in _surfaces.Values)
+                {
+                    if (!s.Disposed && s.WebView != null && !s.Paused)
+                    {
+                        try { s.WebView.PostWebMessageAsJson(payload); } catch { }
+                    }
+                }
             }
             catch { }
         }
 
         public void RequestWidgetBounds()
         {
-            if (_webView == null) return;
-            PostMessage(new Dictionary<string, object> { { "type", "requestBounds" } });
+            MonitorSurface primary = GetPrimarySurface();
+            if (primary != null)
+            {
+                PostToSurface(primary, new Dictionary<string, object> { { "type", "requestBounds" } });
+            }
+        }
+
+        private MonitorSurface GetPrimarySurface()
+        {
+            foreach (MonitorSurface s in _surfaces.Values)
+            {
+                if (s.IsPrimary && !s.Disposed) return s;
+            }
+            foreach (MonitorSurface s in _surfaces.Values)
+            {
+                if (!s.Disposed) return s;
+            }
+            return null;
         }
 
         private void OnWallpaperWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -492,25 +747,33 @@ namespace Arkuzo
 
         public void SendOverlayConfig(Dictionary<string, object> overlay)
         {
-            if (_webView == null || overlay == null) return;
+            if (overlay == null) return;
             WakeForLiveEdit();
-            Dictionary<string, object> msg = new Dictionary<string, object>();
-            msg["type"] = "overlay";
-            msg["data"] = overlay;
-            PostMessage(msg);
+            MonitorSurface primary = GetPrimarySurface();
+            if (primary != null)
+            {
+                PostToSurface(primary, new Dictionary<string, object> { { "type", "overlay" }, { "data", overlay } });
+            }
         }
 
         public void SendAudioJson(string rawAudioJson)
         {
-            if (_webView == null || _paused || _suspended) return;
+            if (_disposed || _marshalForm.IsDisposed) return;
             try
             {
-                if (_hostForm.InvokeRequired)
+                if (_marshalForm.InvokeRequired)
                 {
-                    _hostForm.BeginInvoke(new Action<string>(SendAudioJson), rawAudioJson);
+                    _marshalForm.BeginInvoke(new Action<string>(SendAudioJson), rawAudioJson);
                     return;
                 }
-                _webView.PostWebMessageAsJson("{\"type\":\"audio\",\"data\":" + rawAudioJson + "}");
+                string payload = "{\"type\":\"audio\",\"data\":" + rawAudioJson + "}";
+                foreach (MonitorSurface s in _surfaces.Values)
+                {
+                    if (!s.Disposed && s.WebView != null && !s.Paused)
+                    {
+                        try { s.WebView.PostWebMessageAsJson(payload); } catch { }
+                    }
+                }
             }
             catch { }
         }
@@ -519,54 +782,63 @@ namespace Arkuzo
         {
             if (_idle == idle) return;
             _idle = idle;
-            if (_webView != null && !_paused && !_suspended)
+            foreach (MonitorSurface s in _surfaces.Values)
             {
-                PostMessage(new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
+                if (!s.Disposed && !s.Paused)
+                {
+                    PostToSurface(s, new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
+                }
             }
         }
 
         public void SetPaused(bool paused)
         {
-            SetPaused(paused, false);
+            _manualPaused = paused;
+            ApplyPauseStates();
         }
 
-        public void SetPaused(bool paused, bool hideForSuspend)
+        public void SetMonitorCoverStates(Dictionary<string, bool> coveredByDevice)
         {
-            if (_paused == paused) return;
-
-            _paused = paused;
-            _hideOnSuspend = false;
-            if (PauseStateChanged != null) PauseStateChanged(_paused);
-
-            if (_webView == null) return;
-
-            _suspendTimer.Stop();
-            if (_suspended)
+            _autoCovered.Clear();
+            if (coveredByDevice != null)
             {
-                try { _webView.Resume(); } catch { }
-                _suspended = false;
+                foreach (KeyValuePair<string, bool> kv in coveredByDevice)
+                {
+                    _autoCovered[kv.Key] = kv.Value;
+                }
             }
-            if (_controller != null && !_controller.IsVisible)
-            {
-                _controller.IsVisible = true;
-            }
-
-            if (!paused)
-            {
-                PostMessage(new Dictionary<string, object> { { "type", "pause" }, { "paused", false } });
-                PostMessage(new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
-                if (!string.IsNullOrEmpty(_lastTelemetryJson)) SendTelemetryJson(_lastTelemetryJson);
-            }
-            else
-            {
-                // Freeze rAF via bridge while keeping _controller.IsVisible = true so static wallpaper remains visible
-                PostMessage(new Dictionary<string, object> { { "type", "pause" }, { "paused", true } });
-            }
+            ApplyPauseStates();
         }
 
-        private void OnSuspendTimerTick(object sender, EventArgs e)
+        private void ApplyPauseStates()
         {
-            _suspendTimer.Stop();
+            bool changed = false;
+            foreach (MonitorSurface s in _surfaces.Values)
+            {
+                if (s.Disposed) continue;
+                bool cov;
+                _autoCovered.TryGetValue(s.DeviceName, out cov);
+                bool nextPaused = _manualPaused || (_store.AutoPause && cov);
+                if (s.Paused != nextPaused)
+                {
+                    s.Paused = nextPaused;
+                    changed = true;
+                    if (s.Controller != null && !s.Controller.IsVisible) s.Controller.IsVisible = true;
+                    PostToSurface(s, new Dictionary<string, object> { { "type", "pause" }, { "paused", nextPaused } });
+                    if (!nextPaused)
+                    {
+                        PostToSurface(s, new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
+                        if (!string.IsNullOrEmpty(_lastTelemetryJson) && s.WebView != null)
+                        {
+                            try { s.WebView.PostWebMessageAsJson("{\"type\":\"pc\",\"data\":" + _lastTelemetryJson + "}"); } catch { }
+                        }
+                    }
+                }
+            }
+            if (changed && PauseStateChanged != null)
+            {
+                PauseStateChanged(IsPaused);
+            }
         }
 
         private void OnRepaintTimerTick(object sender, EventArgs e)
@@ -579,18 +851,22 @@ namespace Arkuzo
         {
             try
             {
-                if (_controller != null)
+                foreach (MonitorSurface s in _surfaces.Values)
                 {
-                    if (!_controller.IsVisible) _controller.IsVisible = true;
-                    _controller.NotifyParentWindowPositionChanged();
+                    if (s.Disposed) continue;
+                    if (s.Controller != null)
+                    {
+                        if (!s.Controller.IsVisible) s.Controller.IsVisible = true;
+                        s.Controller.NotifyParentWindowPositionChanged();
+                    }
+                    if (s.HostForm != null && !s.HostForm.IsDisposed)
+                    {
+                        s.HostForm.Invalidate(true);
+                        s.HostForm.Update();
+                        RedrawWindow(s.HostForm.Handle, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_FRAME);
+                    }
                 }
-                if (_hostForm != null && !_hostForm.IsDisposed)
-                {
-                    _hostForm.Invalidate(true);
-                    _hostForm.Update();
-                    RedrawWindow(_hostForm.Handle, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_FRAME);
-                }
-                if (_workerW != IntPtr.Zero)
+                if (_workerW != IntPtr.Zero && IsWindow(_workerW))
                 {
                     RedrawWindow(_workerW, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
                 }
@@ -598,42 +874,69 @@ namespace Arkuzo
             catch { }
         }
 
-        private void PostMessage(object payload)
+        private void PostAll(object payload)
         {
-            if (_webView == null) return;
+            string json = _json.Serialize(payload);
+            PostRawAll(json);
+        }
+
+        private void PostRawAll(string json)
+        {
+            if (_disposed || _marshalForm.IsDisposed) return;
             try
             {
-                if (_hostForm.InvokeRequired)
+                if (_marshalForm.InvokeRequired)
                 {
-                    _hostForm.BeginInvoke(new Action<object>(PostMessage), payload);
+                    _marshalForm.BeginInvoke(new Action<string>(PostRawAll), json);
                     return;
                 }
-                _webView.PostWebMessageAsJson(_json.Serialize(payload));
+                foreach (MonitorSurface s in _surfaces.Values)
+                {
+                    if (!s.Disposed && s.WebView != null)
+                    {
+                        try { s.WebView.PostWebMessageAsJson(json); } catch { }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void PostToSurface(MonitorSurface s, object payload)
+        {
+            if (s == null || s.Disposed || s.WebView == null || _disposed || _marshalForm.IsDisposed) return;
+            try
+            {
+                string json = _json.Serialize(payload);
+                if (_marshalForm.InvokeRequired)
+                {
+                    _marshalForm.BeginInvoke(new Action(delegate
+                    {
+                        if (!s.Disposed && s.WebView != null)
+                        {
+                            try { s.WebView.PostWebMessageAsJson(json); } catch { }
+                        }
+                    }));
+                    return;
+                }
+                s.WebView.PostWebMessageAsJson(json);
             }
             catch { }
         }
 
         public void Dispose()
         {
-            _suspendTimer.Stop();
-            _suspendTimer.Dispose();
+            _disposed = true;
+            try { SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged; } catch { }
             _repaintTimer.Stop();
             _repaintTimer.Dispose();
-            try
+            foreach (MonitorSurface s in _surfaces.Values)
             {
-                if (_controller != null) _controller.Close();
+                DisposeSurface(s);
             }
-            catch { }
+            _surfaces.Clear();
             try
             {
-                _hostForm.Close();
-                _hostForm.Dispose();
-            }
-            catch { }
-            try
-            {
-                // Refresh desktop wallpaper cleanly when Arkuzo exits
-                SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, null, SPIF_SENDCHANGE);
+                if (!_marshalForm.IsDisposed) _marshalForm.Dispose();
             }
             catch { }
         }

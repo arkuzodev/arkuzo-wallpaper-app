@@ -9,10 +9,12 @@
     autoPause: true,
     startup: false,
     resolution: '1920×1080',
+    monitors: [],
     options: {}
   };
 
   var activeTab = 'library';
+  var lastMainTab = 'library';
   var activeFilter = 'all';
 
   var titlebar = document.getElementById('titlebar');
@@ -24,6 +26,11 @@
   var filterSlider = document.getElementById('filter-slider');
   var viewLibrary = document.getElementById('view-library');
   var viewWorkshop = document.getElementById('view-workshop');
+  var viewSettings = document.getElementById('view-settings');
+  var btnTopAdjust = document.getElementById('btn-top-adjust');
+  var btnSettings = document.getElementById('btn-settings');
+  var btnMonRefresh = document.getElementById('btn-mon-refresh');
+  var monitorList = document.getElementById('monitor-list');
   var cardGrid = document.getElementById('card-grid');
   var wpCount = document.getElementById('wp-count');
   var customList = document.getElementById('custom-list');
@@ -316,17 +323,44 @@
     slider.style.transform = 'translateX(' + (active.offsetLeft - 3) + 'px)';
   }
 
+  function switchTab(tab) {
+    activeTab = tab;
+    if (tab === 'library' || tab === 'workshop') {
+      lastMainTab = tab;
+    }
+    var onSettings = tab === 'settings';
+    btnSettings.classList.toggle('active', onSettings);
+    navTabs.querySelectorAll('.seg-btn').forEach(function (x) {
+      x.classList.toggle('active', !onSettings && x.dataset.tab === tab);
+    });
+    if (navSlider) navSlider.style.opacity = onSettings ? '0' : '1';
+    if (!onSettings) positionSlider(navTabs, navSlider);
+    viewLibrary.hidden = tab !== 'library';
+    viewWorkshop.hidden = tab !== 'workshop';
+    viewSettings.hidden = tab !== 'settings';
+    if (tab === 'workshop' && !workshopLoaded) {
+      requestWorkshop(false);
+    }
+  }
+
   navTabs.addEventListener('click', function (e) {
     var b = e.target.closest('.seg-btn');
     if (!b) return;
-    activeTab = b.dataset.tab;
-    navTabs.querySelectorAll('.seg-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
-    positionSlider(navTabs, navSlider);
-    viewLibrary.hidden = activeTab !== 'library';
-    viewWorkshop.hidden = activeTab !== 'workshop';
-    if (activeTab === 'workshop' && !workshopLoaded) {
-      requestWorkshop(false);
-    }
+    switchTab(b.dataset.tab);
+  });
+
+  btnSettings.addEventListener('click', function () {
+    switchTab(activeTab === 'settings' ? (lastMainTab || 'library') : 'settings');
+  });
+
+  if (btnTopAdjust) {
+    btnTopAdjust.addEventListener('click', function () {
+      send({ type: 'startAdjustWidgets' });
+    });
+  }
+
+  btnMonRefresh.addEventListener('click', function () {
+    send({ type: 'refreshMonitors' });
   });
 
   btnWsRefresh.addEventListener('click', function () {
@@ -375,6 +409,78 @@
     if (state.appVersion) appVersionEl.textContent = 'v' + state.appVersion + (state.devMode ? ' · Dev' : '');
     syncToggle(togAutoPause, state.autoPause);
     syncToggle(togStartup, state.startup);
+  }
+
+  function renderMonitors() {
+    if (!monitorList) return;
+    var list = state.monitors || [];
+    monitorList.innerHTML = '';
+    if (!list.length) {
+      var empty = document.createElement('div');
+      empty.className = 'ws-status';
+      empty.textContent = 'No displays reported.';
+      monitorList.appendChild(empty);
+      return;
+    }
+
+    list.forEach(function (m) {
+      var row = document.createElement('div');
+      row.className = 'monitor-row' + (m.enabled ? '' : ' disabled');
+
+      var left = document.createElement('div');
+      left.className = 'mon-left';
+
+      var icon = document.createElement('div');
+      icon.className = 'mon-icon';
+      icon.innerHTML = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2" y="3" width="14" height="9.5" rx="1.6"/><path d="M6.5 15h5M9 12.5V15" stroke-linecap="round"/></svg>';
+
+      var meta = document.createElement('div');
+      meta.className = 'mon-meta';
+
+      var titleRow = document.createElement('div');
+      titleRow.className = 'mon-title-row';
+      var b = document.createElement('b');
+      b.textContent = m.label || m.device || 'Display';
+      titleRow.appendChild(b);
+
+      if (m.isPrimary) {
+        var pri = document.createElement('span');
+        pri.className = 'mon-badge';
+        pri.textContent = 'Primary';
+        titleRow.appendChild(pri);
+      }
+
+      var st = document.createElement('span');
+      st.className = 'mon-state ' + (!m.enabled ? 'off' : (m.paused ? 'paused' : 'active'));
+      st.textContent = !m.enabled ? 'Off' : (m.paused ? 'Paused' : 'Active');
+      titleRow.appendChild(st);
+
+      var sub = document.createElement('span');
+      sub.className = 'mon-sub';
+      sub.textContent = (m.width + '×' + m.height) + ' · Position (' + m.x + ', ' + m.y + ')';
+
+      meta.appendChild(titleRow);
+      meta.appendChild(sub);
+      left.appendChild(icon);
+      left.appendChild(meta);
+
+      var tog = document.createElement('button');
+      tog.type = 'button';
+      tog.className = 'toggle';
+      tog.setAttribute('role', 'switch');
+      tog.innerHTML = '<span class="toggle-knob"></span>';
+      syncToggle(tog, !!m.enabled);
+      tog.addEventListener('click', function () {
+        var next = !m.enabled;
+        m.enabled = next;
+        syncToggle(tog, next);
+        send({ type: 'setMonitorEnabled', device: m.device, enabled: next });
+      });
+
+      row.appendChild(left);
+      row.appendChild(tog);
+      monitorList.appendChild(row);
+    });
   }
 
   function isFav(id) {
@@ -1154,6 +1260,7 @@
       if (m.type === 'state' && m.data) {
         state = m.data;
         renderStatus();
+        renderMonitors();
         renderGallery();
         renderInspector();
         renderWidgetsInspector();

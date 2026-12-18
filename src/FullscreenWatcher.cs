@@ -68,25 +68,34 @@ namespace Arkuzo
         [DllImport("user32.dll")]
         private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
 
+        [DllImport("user32.dll")]
+        private static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint pcrKey, out byte pbAlpha, out uint pdwFlags);
+
         [DllImport("dwmapi.dll")]
         private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
 
         [DllImport("shell32.dll")]
         private static extern int SHQueryUserNotificationState(out int pquns);
 
+        private const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
         private const int DWMWA_CLOAKED = 14;
         private const int GWL_EXSTYLE = -20;
+        private const int WS_EX_TRANSPARENT = 0x00000020;
         private const int WS_EX_TOOLWINDOW = 0x00000080;
+        private const int WS_EX_LAYERED = 0x00080000;
+        private const uint LWA_ALPHA = 0x00000002;
         private const int SW_MINIMIZE = 6;
         private const int SW_RESTORE = 9;
-        private const int QUNS_BUSY = 2;
         private const int QUNS_RUNNING_D3D_FULL_SCREEN = 3;
         private const uint GW_OWNER = 4;
         private const uint IdleThresholdMs = 20000;
 
         private readonly Timer _timer;
         private readonly int _ownPid;
-        private bool _covered;
+        private Dictionary<string, bool> _coveredByMonitor = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         private bool _idle;
         private bool _sessionLocked;
         private int _liveEditUntilTick;
@@ -94,7 +103,7 @@ namespace Arkuzo
 
         public bool Enabled { get; set; }
         public bool SuppressPause { get; set; }
-        public event Action<bool> CoverStateChanged;
+        public event Action<Dictionary<string, bool>> MonitorCoverStatesChanged;
         public event Action<bool> IdleStateChanged;
 
         public FullscreenWatcher()
@@ -117,10 +126,19 @@ namespace Arkuzo
         {
             _liveEditUntilTick = unchecked(Environment.TickCount + durationMs);
             _hasLiveEditPulse = true;
-            if (_covered)
+            bool hadCovered = false;
+            List<string> keys = new List<string>(_coveredByMonitor.Keys);
+            for (int i = 0; i < keys.Count; i++)
             {
-                _covered = false;
-                if (CoverStateChanged != null) CoverStateChanged(false);
+                if (_coveredByMonitor[keys[i]])
+                {
+                    _coveredByMonitor[keys[i]] = false;
+                    hadCovered = true;
+                }
+            }
+            if (hadCovered && MonitorCoverStatesChanged != null)
+            {
+                MonitorCoverStatesChanged(new Dictionary<string, bool>(_coveredByMonitor, StringComparer.OrdinalIgnoreCase));
             }
         }
 
@@ -145,17 +163,37 @@ namespace Arkuzo
 
         private void CheckNow()
         {
-            bool nextCovered = Enabled && !SuppressPause && IsDesktopCovered();
-            if (nextCovered != _covered)
+            Dictionary<string, bool> nextStates = ComputeMonitorCoverStates();
+            bool changed = nextStates.Count != _coveredByMonitor.Count;
+            if (!changed)
             {
-                _covered = nextCovered;
-                if (CoverStateChanged != null)
+                foreach (KeyValuePair<string, bool> kv in nextStates)
                 {
-                    CoverStateChanged(_covered);
+                    bool prev;
+                    if (!_coveredByMonitor.TryGetValue(kv.Key, out prev) || prev != kv.Value)
+                    {
+                        changed = true;
+                        break;
+                    }
                 }
             }
 
-            bool nextIdle = !nextCovered && IsUserIdle();
+            if (changed)
+            {
+                _coveredByMonitor = nextStates;
+                if (MonitorCoverStatesChanged != null)
+                {
+                    MonitorCoverStatesChanged(new Dictionary<string, bool>(_coveredByMonitor, StringComparer.OrdinalIgnoreCase));
+                }
+            }
+
+            bool allCovered = nextStates.Count > 0;
+            foreach (KeyValuePair<string, bool> kv in nextStates)
+            {
+                if (!kv.Value) { allCovered = false; break; }
+            }
+
+            bool nextIdle = !allCovered && IsUserIdle();
             if (nextIdle != _idle)
             {
                 _idle = nextIdle;
@@ -182,49 +220,108 @@ namespace Arkuzo
             }
         }
 
-        private bool IsDesktopCovered()
+        internal static bool IsWindowCoveringMonitor(
+            Rectangle winRect,
+            Rectangle full,
+            Rectangle work,
+            bool isZoomed,
+            int exStyle,
+            bool hasLayeredAlpha,
+            byte layeredAlpha,
+            string cls)
         {
-            if (_sessionLocked) return true;
-            if (_hasLiveEditPulse)
+            if (winRect.Width <= 0 || winRect.Height <= 0) return false;
+            if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd" ||
+                cls == "NotifyIconOverflowWindow" || cls == "EdgeUiInputTopWndClass" || cls == "DummyDWMListenerWindow" ||
+                cls == "ForegroundStaging" || cls == "ApplicationManager_DesktopShellWindow")
             {
-                if (unchecked(_liveEditUntilTick - Environment.TickCount) > 0) return false;
-                _hasLiveEditPulse = false;
+                return false;
+            }
+            if ((exStyle & WS_EX_TRANSPARENT) != 0 || (exStyle & WS_EX_TOOLWINDOW) != 0)
+            {
+                return false;
+            }
+            if ((exStyle & WS_EX_LAYERED) != 0 && hasLayeredAlpha && layeredAlpha < 200)
+            {
+                return false;
             }
 
-            Rectangle work = Screen.PrimaryScreen.WorkingArea;
-            Rectangle full = Screen.PrimaryScreen.Bounds;
-            long areaWork = (long)work.Width * work.Height;
-            if (areaWork <= 0) return false;
-
-            IntPtr fg = GetForegroundWindow();
-            if (fg != IntPtr.Zero && IsWindowVisible(fg) && !IsIconic(fg))
+            long areaFull = (long)full.Width * full.Height;
+            if (areaFull > 0)
             {
-                uint fgPid;
-                GetWindowThreadProcessId(fg, out fgPid);
-                if ((int)fgPid == _ownPid && !IsZoomed(fg))
-                {
-                    return false;
-                }
-                IntPtr owner = GetWindow(fg, GW_OWNER);
-                if (owner != IntPtr.Zero)
-                {
-                    uint ownerPid;
-                    GetWindowThreadProcessId(owner, out ownerPid);
-                    if ((int)ownerPid == _ownPid) return false;
-                }
+                Rectangle interFull = Rectangle.Intersect(winRect, full);
+                long interFullArea = (long)interFull.Width * interFull.Height;
+                if ((double)interFullArea / areaFull >= 0.96) return true;
+            }
+
+            long areaWork = (long)work.Width * work.Height;
+            if (isZoomed && areaWork > 0)
+            {
+                Rectangle interWork = Rectangle.Intersect(winRect, work);
+                long interWorkArea = (long)interWork.Width * interWork.Height;
+                if ((double)interWorkArea / areaWork >= 0.95) return true;
+            }
+
+            return false;
+        }
+
+        private Dictionary<string, bool> ComputeMonitorCoverStates()
+        {
+            Screen[] screens = Screen.AllScreens;
+            Dictionary<string, bool> states = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < screens.Length; i++)
+            {
+                states[screens[i].DeviceName] = false;
+            }
+
+            if (!Enabled || SuppressPause || screens.Length == 0) return states;
+
+            if (_sessionLocked)
+            {
+                for (int i = 0; i < screens.Length; i++) states[screens[i].DeviceName] = true;
+                return states;
+            }
+
+            if (_hasLiveEditPulse)
+            {
+                if (unchecked(_liveEditUntilTick - Environment.TickCount) > 0) return states;
+                _hasLiveEditPulse = false;
             }
 
             try
             {
                 int quns;
-                if (SHQueryUserNotificationState(out quns) == 0 && (quns == QUNS_BUSY || quns == QUNS_RUNNING_D3D_FULL_SCREEN))
+                if (SHQueryUserNotificationState(out quns) == 0 && quns == QUNS_RUNNING_D3D_FULL_SCREEN)
                 {
-                    return true;
+                    for (int i = 0; i < screens.Length; i++) states[screens[i].DeviceName] = true;
+                    return states;
                 }
             }
             catch { }
 
-            bool foundCover = false;
+            string liveEditScreen = null;
+            IntPtr fg = GetForegroundWindow();
+            if (fg != IntPtr.Zero && IsWindowVisible(fg) && !IsIconic(fg))
+            {
+                uint fgPid;
+                GetWindowThreadProcessId(fg, out fgPid);
+                bool ownFg = (int)fgPid == _ownPid && !IsZoomed(fg);
+                if (!ownFg)
+                {
+                    IntPtr owner = GetWindow(fg, GW_OWNER);
+                    if (owner != IntPtr.Zero)
+                    {
+                        uint ownerPid;
+                        GetWindowThreadProcessId(owner, out ownerPid);
+                        if ((int)ownerPid == _ownPid) ownFg = true;
+                    }
+                }
+                if (ownFg)
+                {
+                    liveEditScreen = Screen.FromHandle(fg).DeviceName;
+                }
+            }
+
             EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
             {
                 if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
@@ -242,44 +339,59 @@ namespace Arkuzo
                 StringBuilder sb = new StringBuilder(128);
                 GetClassName(hwnd, sb, sb.Capacity);
                 string cls = sb.ToString();
-                if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd" || cls == "NotifyIconOverflowWindow")
-                {
-                    return true;
-                }
 
                 RECT r;
-                if (!GetWindowRect(hwnd, out r)) return true;
+                if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out r, Marshal.SizeOf(typeof(RECT))) != 0)
+                {
+                    if (!GetWindowRect(hwnd, out r)) return true;
+                }
 
                 Rectangle winRect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
                 if (winRect.Width <= 0 || winRect.Height <= 0) return true;
 
-                // Fullscreen app or borderless game covering primary monitor
-                if (r.Left <= full.Left + 4 && r.Top <= full.Top + 4 && winRect.Width >= full.Width - 8 && winRect.Height >= full.Height - 8)
+                int exStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
+                bool hasAlpha = false;
+                byte alpha = 255;
+                if ((exStyle & WS_EX_LAYERED) != 0)
                 {
-                    foundCover = true;
-                    return false;
-                }
-
-                // Maximized window covering >= 95% of primary work area
-                if (IsZoomed(hwnd))
-                {
-                    Rectangle inter = Rectangle.Intersect(winRect, work);
-                    long interArea = (long)inter.Width * inter.Height;
-                    if ((double)interArea / areaWork >= 0.95)
+                    uint key;
+                    uint flags;
+                    if (GetLayeredWindowAttributes(hwnd, out key, out alpha, out flags) && (flags & LWA_ALPHA) != 0)
                     {
-                        foundCover = true;
-                        return false;
+                        hasAlpha = true;
                     }
                 }
 
-                return true;
+                bool zoomed = IsZoomed(hwnd);
+                bool allMarked = true;
+                for (int i = 0; i < screens.Length; i++)
+                {
+                    Screen s = screens[i];
+                    if (states[s.DeviceName]) continue;
+                    if (IsWindowCoveringMonitor(winRect, s.Bounds, s.WorkingArea, zoomed, exStyle, hasAlpha, alpha, cls))
+                    {
+                        states[s.DeviceName] = true;
+                    }
+                    else
+                    {
+                        allMarked = false;
+                    }
+                }
+
+                return !allMarked;
             }, IntPtr.Zero);
 
-            return foundCover;
+            if (!string.IsNullOrEmpty(liveEditScreen) && states.ContainsKey(liveEditScreen))
+            {
+                states[liveEditScreen] = false;
+            }
+
+            return states;
         }
 
         public static List<IntPtr> MinimizeOtherWindows(int ownPid)
         {
+            Rectangle primaryBounds = Screen.PrimaryScreen.Bounds;
             List<IntPtr> list = new List<IntPtr>();
             EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
             {
@@ -304,6 +416,13 @@ namespace Arkuzo
                 if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd" || cls == "NotifyIconOverflowWindow" || cls == "Button")
                 {
                     return true;
+                }
+
+                RECT r;
+                if (GetWindowRect(hwnd, out r))
+                {
+                    Rectangle winRect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+                    if (!winRect.IntersectsWith(primaryBounds)) return true;
                 }
 
                 list.Add(hwnd);

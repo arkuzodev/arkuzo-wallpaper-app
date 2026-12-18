@@ -50,6 +50,7 @@ namespace Arkuzo
         public string SkippedVersion { get; set; }
         public List<string> CustomFolders { get; private set; }
         public List<string> Favorites { get; private set; }
+        public List<string> DisabledMonitors { get; private set; }
         public Dictionary<string, Dictionary<string, object>> OptionValues { get; private set; }
         public Dictionary<string, object> Overlay { get; private set; }
 
@@ -67,6 +68,7 @@ namespace Arkuzo
             Wallpapers = new List<WallpaperItem>();
             CustomFolders = new List<string>();
             Favorites = new List<string>();
+            DisabledMonitors = new List<string>();
             OptionValues = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
             Overlay = CreateDefaultOverlay();
             AutoPause = true;
@@ -123,6 +125,39 @@ namespace Arkuzo
         {
             if (string.IsNullOrEmpty(key)) return;
             Overlay[key] = value;
+            SaveConfig();
+        }
+
+        public bool IsMonitorEnabled(string deviceName)
+        {
+            if (string.IsNullOrEmpty(deviceName)) return true;
+            for (int i = 0; i < DisabledMonitors.Count; i++)
+            {
+                if (string.Equals(DisabledMonitors[i], deviceName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        public void SetMonitorEnabled(string deviceName, bool enabled)
+        {
+            if (string.IsNullOrEmpty(deviceName)) return;
+            if (enabled)
+            {
+                for (int i = DisabledMonitors.Count - 1; i >= 0; i--)
+                {
+                    if (string.Equals(DisabledMonitors[i], deviceName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        DisabledMonitors.RemoveAt(i);
+                    }
+                }
+            }
+            else if (IsMonitorEnabled(deviceName))
+            {
+                DisabledMonitors.Add(deviceName);
+            }
             SaveConfig();
         }
 
@@ -412,6 +447,14 @@ namespace Arkuzo
                         if (!string.IsNullOrEmpty(s)) Favorites.Add(s);
                     }
                 }
+                if (root.ContainsKey("disabledMonitors") && root["disabledMonitors"] is ArrayList)
+                {
+                    foreach (object d in (ArrayList)root["disabledMonitors"])
+                    {
+                        string s = Convert.ToString(d);
+                        if (!string.IsNullOrEmpty(s) && IsMonitorEnabled(s)) DisabledMonitors.Add(s);
+                    }
+                }
                 if (root.ContainsKey("optionValues") && root["optionValues"] is Dictionary<string, object>)
                 {
                     Dictionary<string, object> map = (Dictionary<string, object>)root["optionValues"];
@@ -447,6 +490,7 @@ namespace Arkuzo
                 root["skippedVersion"] = SkippedVersion ?? "";
                 root["customFolders"] = CustomFolders;
                 root["favorites"] = Favorites;
+                root["disabledMonitors"] = DisabledMonitors;
                 root["optionValues"] = OptionValues;
                 root["overlay"] = Overlay;
                 File.WriteAllText(_configPath, _json.Serialize(root), Encoding.UTF8);

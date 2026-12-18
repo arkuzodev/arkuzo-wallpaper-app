@@ -27,6 +27,23 @@
       </div>
 
       <div class="tb-right">
+        <button type="button" id="btn-top-adjust" class="win-btn top-tool-btn" title="Adjust Widget Positions" aria-label="Adjust Widget Positions">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="5 9 2 12 5 15"/>
+            <polyline points="9 5 12 2 15 5"/>
+            <polyline points="15 19 12 22 9 19"/>
+            <polyline points="19 9 22 12 19 15"/>
+            <line x1="2" y1="12" x2="22" y2="12"/>
+            <line x1="12" y1="2" x2="12" y2="22"/>
+          </svg>
+        </button>
+        <button type="button" id="btn-settings" class="win-btn settings-btn" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+        <span class="tb-sep"></span>
         <button type="button" id="btn-min" class="win-btn" title="Minimize" aria-label="Minimize">
           <svg viewBox="0 0 12 12"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
         </button>
@@ -101,6 +118,68 @@
           </div>
           <div id="custom-list" class="custom-list"></div>
         </div>
+
+        <!-- Settings Tab -->
+        <div id="view-settings" class="tab-view" hidden>
+          <div class="pane-top">
+            <div class="pane-heading">
+              <h1>Settings</h1>
+              <span class="wp-count">Displays, Playback &amp; App</span>
+            </div>
+            <button type="button" id="btn-mon-refresh" class="ws-refresh-btn">Refresh Displays</button>
+          </div>
+
+          <div class="settings-stack">
+            <div class="settings-card">
+              <div class="settings-card-head">
+                <div>
+                  <h2>Displays &amp; Monitors</h2>
+                  <p>Enable or disable Arkuzo wallpaper rendering on individual monitors. Disabled monitors show your native Windows desktop background.</p>
+                </div>
+              </div>
+              <div id="monitor-list" class="monitor-list"></div>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-card-head">
+                <div>
+                  <h2>General</h2>
+                  <p>Playback behavior and Windows startup preferences.</p>
+                </div>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-copy">
+                  <span class="opt-label">Auto-pause on fullscreen</span>
+                  <span class="settings-sub">Pauses each monitor independently when covered by a fullscreen game or maximized window.</span>
+                </div>
+                <button type="button" id="tog-autopause" class="toggle" role="switch" aria-checked="true">
+                  <span class="toggle-knob"></span>
+                </button>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-copy">
+                  <span class="opt-label">Start with Windows</span>
+                  <span class="settings-sub">Launch Arkuzo minimized to the system tray on sign-in.</span>
+                </div>
+                <button type="button" id="tog-startup" class="toggle" role="switch" aria-checked="false">
+                  <span class="toggle-knob"></span>
+                </button>
+              </div>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-row">
+                <div class="settings-copy">
+                  <span class="opt-label">Arkuzo Version</span>
+                  <span id="app-version" class="ver-label">v1.4.2</span>
+                </div>
+                <button type="button" id="btn-check-update" class="ver-btn">Check for updates</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <aside class="inspector-pane">
@@ -119,27 +198,6 @@
             <span class="insp-badge">All Wallpapers</span>
           </div>
           <div id="insp-widgets" class="insp-options"></div>
-
-          <div class="insp-divider"></div>
-
-          <div class="insp-system">
-            <div class="opt-toggle-row">
-              <span class="opt-label">Auto-pause on fullscreen</span>
-              <button type="button" id="tog-autopause" class="toggle" role="switch" aria-checked="true">
-                <span class="toggle-knob"></span>
-              </button>
-            </div>
-            <div class="opt-toggle-row">
-              <span class="opt-label">Start with Windows</span>
-              <button type="button" id="tog-startup" class="toggle" role="switch" aria-checked="false">
-                <span class="toggle-knob"></span>
-              </button>
-            </div>
-            <div class="insp-version-row">
-              <span id="app-version" class="ver-label">v1.0.0</span>
-              <button type="button" id="btn-check-update" class="ver-btn">Check for updates</button>
-            </div>
-          </div>
         </div>
       </aside>
     </div>

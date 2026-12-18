@@ -87,16 +87,20 @@ namespace Arkuzo
 
             _telemetry.TelemetryReady += delegate(string json) { _host.SendTelemetryJson(json); };
             _audio.AudioReady += delegate(string json) { _host.SendAudioJson(json); };
-            _watcher.CoverStateChanged += delegate(bool covered)
+            _watcher.MonitorCoverStatesChanged += delegate(Dictionary<string, bool> states)
             {
                 if (_store.AutoPause && !_manualPause)
                 {
-                    _host.SetPaused(covered, covered);
+                    _host.SetMonitorCoverStates(states);
                 }
             };
             _watcher.IdleStateChanged += delegate(bool idle)
             {
                 _host.SetIdle(idle);
+            };
+            _host.DisplayChanged += delegate
+            {
+                if (IsHandleCreated) BeginInvoke(new Action(PushFullState));
             };
             _host.PauseStateChanged += delegate(bool paused)
             {
@@ -128,9 +132,10 @@ namespace Arkuzo
 
             Resize += delegate
             {
-                if (_uiController != null)
+                CoreWebView2Controller ctrl = _uiController;
+                if (ctrl != null && Visible && !IsDisposed && ClientSize.Width > 0 && ClientSize.Height > 0)
                 {
-                    _uiController.Bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
+                    try { ctrl.Bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height); } catch { }
                 }
             };
 
@@ -175,8 +180,9 @@ namespace Arkuzo
         {
             if (_startMinimized)
             {
+                DisposeUi();
                 Hide();
-                ShowInTaskbar = false;
+                if (ShowInTaskbar) ShowInTaskbar = false;
             }
             try
             {
@@ -203,7 +209,13 @@ namespace Arkuzo
             _uiAttaching = true;
             try
             {
-                _uiController = await _host.SharedEnvironment.CreateCoreWebView2ControllerAsync(Handle);
+                CoreWebView2Controller ctrl = await _host.SharedEnvironment.CreateCoreWebView2ControllerAsync(Handle);
+                if (!Visible || IsDisposed || !IsHandleCreated)
+                {
+                    try { ctrl.Close(); } catch { }
+                    return;
+                }
+                _uiController = ctrl;
                 _uiController.DefaultBackgroundColor = Color.FromArgb(14, 17, 24);
                 _uiController.Bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
                 _uiController.IsVisible = true;
@@ -233,14 +245,16 @@ namespace Arkuzo
 
         private void DisposeUi()
         {
+            CoreWebView2 web = _uiWeb;
+            CoreWebView2Controller ctrl = _uiController;
+            _uiWeb = null;
+            _uiController = null;
             try
             {
-                if (_uiWeb != null) _uiWeb.WebMessageReceived -= OnUiMessageReceived;
-                if (_uiController != null) _uiController.Close();
+                if (web != null) web.WebMessageReceived -= OnUiMessageReceived;
+                if (ctrl != null) ctrl.Close();
             }
             catch { }
-            _uiController = null;
-            _uiWeb = null;
         }
 
         private void OnUiMessageReceived(object sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -298,7 +312,7 @@ namespace Arkuzo
                 }
                 else if (type == "windowClose")
                 {
-                    HideToTray();
+                    BeginInvoke(new Action(HideToTray));
                 }
                 else if (type == "selectWallpaper")
                 {
@@ -350,7 +364,21 @@ namespace Arkuzo
                     _store.AutoPause = Convert.ToBoolean(msg["value"]);
                     _watcher.Enabled = _store.AutoPause;
                     _store.SaveConfig();
-                    if (!_store.AutoPause && !_manualPause) _host.SetPaused(false);
+                    if (!_store.AutoPause && !_manualPause)
+                    {
+                        _host.SetMonitorCoverStates(new Dictionary<string, bool>());
+                        _host.SetPaused(false);
+                    }
+                }
+                else if (type == "setMonitorEnabled")
+                {
+                    string dev = Convert.ToString(msg.ContainsKey("device") ? msg["device"] : "");
+                    bool en = msg.ContainsKey("enabled") && Convert.ToBoolean(msg["enabled"]);
+                    SetMonitorEnabledUiAsync(dev, en);
+                }
+                else if (type == "refreshMonitors")
+                {
+                    RefreshMonitorsUiAsync();
                 }
                 else if (type == "setStartup")
                 {
@@ -469,6 +497,7 @@ namespace Arkuzo
                 data["resolution"] = string.Format("{0}×{1}", b.Width, b.Height);
                 data["options"] = sel != null ? _store.GetEffectiveOptions(sel) : new Dictionary<string, object>();
                 data["overlay"] = _store.Overlay;
+                data["monitors"] = _host.GetMonitorStatusList();
 
                 Dictionary<string, object> msg = new Dictionary<string, object>();
                 msg["type"] = "state";
@@ -509,14 +538,18 @@ namespace Arkuzo
 
         private void HideToTray()
         {
-            Hide();
-            ShowInTaskbar = false;
             DisposeUi();
+            Hide();
+            if (ShowInTaskbar) ShowInTaskbar = false;
         }
 
         private void RestoreFromTray()
         {
-            ShowInTaskbar = true;
+            if (_uiController != null && !ShowInTaskbar)
+            {
+                DisposeUi();
+            }
+            if (!ShowInTaskbar) ShowInTaskbar = true;
             Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
@@ -808,6 +841,22 @@ namespace Arkuzo
                 _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
             }
             catch { }
+        }
+
+        private async void SetMonitorEnabledUiAsync(string deviceName, bool enabled)
+        {
+            await _host.SetMonitorEnabledAsync(deviceName, enabled);
+            SyncAudioCaptureState();
+            SyncTelemetryState();
+            PushFullState();
+        }
+
+        private async void RefreshMonitorsUiAsync()
+        {
+            await _host.SyncMonitorsAsync();
+            SyncAudioCaptureState();
+            SyncTelemetryState();
+            PushFullState();
         }
 
         private async void InstallWorkshopThemeAsync(string id)
