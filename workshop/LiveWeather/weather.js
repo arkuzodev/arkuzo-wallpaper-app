@@ -858,6 +858,8 @@
   // ---------- Preview Mode (?preview=day|sunset|rain|snow|night) ----------
   var previewMatch = window.location.search.match(/[?&]preview=([a-z]+)/i);
   if (previewMatch) {
+    if (clockEl) clockEl.hidden = false;
+    if (hudEl) hudEl.hidden = false;
     var pm = previewMatch[1].toLowerCase();
     var map = {
       day: { mode: 'Clear Day', temp: 22, feels: 21, wind: 11, hum: 46, cond: 'Clear Sky', loc: 'Berlin, Germany' },
@@ -931,6 +933,15 @@
     if (window.arkuzo.onIdle) {
       window.arkuzo.onIdle(function (idle) { isIdle = !!idle; });
     }
+    if (window.arkuzo.onOverlay) {
+      window.arkuzo.onOverlay(function (ov) {
+        if (!ov || previewMatch) return;
+        if (!cfg.locationRaw && ov.weatherLocation) {
+          cfg.locationRaw = String(ov.weatherLocation || '');
+          refreshWeather(false);
+        }
+      });
+    }
   }
 
   function applyOption(id, val) {
@@ -945,14 +956,14 @@
       updateHudAndPreset();
     } else if (id === 'intensity') {
       cfg.intensity = Math.max(30, Math.min(150, Number(val) || 100));
-    } else if (id === 'showHud') {
+    } else if (previewMatch && id === 'showHud') {
       cfg.showHud = val === true || String(val).toLowerCase() === 'true';
       if (hudEl) hudEl.hidden = !cfg.showHud;
-    } else if (id === 'showClock') {
+    } else if (previewMatch && id === 'showClock') {
       cfg.showClock = val === true || String(val).toLowerCase() === 'true';
       if (clockEl) clockEl.hidden = !cfg.showClock;
       if (cfg.showClock) tickClock();
-    } else if (id === 'hudOpacity') {
+    } else if (previewMatch && id === 'hudOpacity') {
       cfg.hudOpacity = Math.max(20, Math.min(100, Number(val) || 72));
       if (hudEl) hudEl.style.setProperty('--hud-alpha', (cfg.hudOpacity / 100).toFixed(2));
     }

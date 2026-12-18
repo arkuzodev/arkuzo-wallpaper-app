@@ -51,6 +51,7 @@ namespace Arkuzo
         public List<string> CustomFolders { get; private set; }
         public List<string> Favorites { get; private set; }
         public Dictionary<string, Dictionary<string, object>> OptionValues { get; private set; }
+        public Dictionary<string, object> Overlay { get; private set; }
 
         public string BuiltInRoot { get { return _builtInRoot; } }
         public string WorkshopRoot { get { return _workshopRoot; } }
@@ -67,9 +68,61 @@ namespace Arkuzo
             CustomFolders = new List<string>();
             Favorites = new List<string>();
             OptionValues = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+            Overlay = CreateDefaultOverlay();
             AutoPause = true;
             SkippedVersion = "";
             SelectedId = "ArkuzoSpace";
+        }
+
+        private static Dictionary<string, object> CreateDefaultOverlay()
+        {
+            Dictionary<string, object> d = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            d["showClock"] = true;
+            d["clockX"] = 0.82;
+            d["clockY"] = 0.04;
+            d["clockScale"] = 1.0;
+            d["showPc"] = true;
+            d["showProcesses"] = true;
+            d["pcX"] = 0.80;
+            d["pcY"] = 0.19;
+            d["pcScale"] = 1.0;
+            d["showWeather"] = false;
+            d["weatherX"] = 0.03;
+            d["weatherY"] = 0.74;
+            d["weatherScale"] = 1.0;
+            d["weatherLocation"] = "";
+            d["weatherUnits"] = "Celsius (°C)";
+            d["glassOpacity"] = 74;
+            d["widgetScale"] = 100;
+            return d;
+        }
+
+        public void ResetOverlayPositions()
+        {
+            Overlay["clockX"] = 0.82;
+            Overlay["clockY"] = 0.04;
+            Overlay["clockScale"] = 1.0;
+            Overlay["pcX"] = 0.80;
+            Overlay["pcY"] = 0.19;
+            Overlay["pcScale"] = 1.0;
+            Overlay["weatherX"] = 0.03;
+            Overlay["weatherY"] = 0.74;
+            Overlay["weatherScale"] = 1.0;
+            SaveConfig();
+        }
+
+        public void SetOverlayOption(string key, object value)
+        {
+            if (string.IsNullOrEmpty(key)) return;
+            Overlay[key] = value;
+            SaveConfig();
+        }
+
+        public bool IsPcOverlayEnabled()
+        {
+            if (Overlay == null || !Overlay.ContainsKey("showPc") || Overlay["showPc"] == null) return true;
+            try { return Convert.ToBoolean(Overlay["showPc"]); }
+            catch { return true; }
         }
 
         public void Load()
@@ -101,6 +154,7 @@ namespace Arkuzo
                     WallpaperItem item = TryReadWallpaper(wd, false);
                     if (item == null) continue;
                     item.IsWorkshop = true;
+                    item.Id = Path.GetFileName(wd);
                     bool exists = false;
                     for (int i = 0; i < Wallpapers.Count; i++)
                     {
@@ -355,6 +409,14 @@ namespace Arkuzo
                         }
                     }
                 }
+                if (root.ContainsKey("overlay") && root["overlay"] is Dictionary<string, object>)
+                {
+                    Dictionary<string, object> ov = (Dictionary<string, object>)root["overlay"];
+                    foreach (KeyValuePair<string, object> kv in ov)
+                    {
+                        Overlay[kv.Key] = kv.Value;
+                    }
+                }
             }
             catch { }
         }
@@ -371,6 +433,7 @@ namespace Arkuzo
                 root["customFolders"] = CustomFolders;
                 root["favorites"] = Favorites;
                 root["optionValues"] = OptionValues;
+                root["overlay"] = Overlay;
                 File.WriteAllText(_configPath, _json.Serialize(root), Encoding.UTF8);
             }
             catch { }

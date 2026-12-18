@@ -40,6 +40,7 @@
   var inspTitle = document.getElementById('insp-title');
   var inspDesc = document.getElementById('insp-desc');
   var inspOptions = document.getElementById('insp-options');
+  var inspWidgets = document.getElementById('insp-widgets');
   var togAutoPause = document.getElementById('tog-autopause');
   var togStartup = document.getElementById('tog-startup');
   var appVersionEl = document.getElementById('app-version');
@@ -734,6 +735,263 @@
 
   var activeLocationPickers = {};
 
+  function renderWidgetsInspector() {
+    if (!inspWidgets) return;
+    inspWidgets.innerHTML = '';
+    var ov = state.overlay || {
+      showClock: true,
+      clockPosition: 'Top Right',
+      showPc: true,
+      showProcesses: true,
+      pcPosition: 'Top Right',
+      showWeather: false,
+      weatherPosition: 'Bottom Left',
+      weatherLocation: '',
+      weatherUnits: 'Celsius (°C)',
+      glassOpacity: 74,
+      widgetScale: 100
+    };
+    state.overlay = ov;
+
+    function setOv(key, val, rerender) {
+      ov[key] = val;
+      send({ type: 'setOverlay', id: key, value: val });
+      if (rerender) renderWidgetsInspector();
+    }
+
+    function addToggle(parent, label, key, rerender) {
+      var row = document.createElement('div');
+      row.className = 'opt-toggle-row';
+      var lbl = document.createElement('span');
+      lbl.className = 'opt-label';
+      lbl.textContent = label;
+      var on = !!ov[key];
+      var tog = document.createElement('button');
+      tog.type = 'button';
+      tog.className = 'toggle' + (on ? ' on' : '');
+      tog.setAttribute('role', 'switch');
+      tog.setAttribute('aria-checked', on ? 'true' : 'false');
+      tog.innerHTML = '<span class="toggle-knob"></span>';
+      tog.addEventListener('click', function () {
+        var next = !tog.classList.contains('on');
+        syncToggle(tog, next);
+        setOv(key, next, rerender);
+      });
+      row.appendChild(lbl);
+      row.appendChild(tog);
+      parent.appendChild(row);
+    }
+
+    function addSelect(parent, label, key, choices) {
+      var blk = document.createElement('div');
+      blk.className = 'opt-block';
+      var lbl = document.createElement('span');
+      lbl.className = 'opt-label';
+      lbl.textContent = label;
+      blk.appendChild(lbl);
+
+      var wrap = document.createElement('div');
+      wrap.className = 'select-wrap';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-btn';
+      btn.innerHTML = '<i class="select-dot"></i><span></span><svg class="select-chev" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      btn.querySelector('span').textContent = String(ov[key] || choices[0]);
+
+      var menu = document.createElement('div');
+      menu.className = 'select-menu';
+      menu.hidden = true;
+      choices.forEach(function (ch) {
+        var it = document.createElement('button');
+        it.type = 'button';
+        it.className = 'select-item' + (ch === String(ov[key]) ? ' active' : '');
+        it.textContent = ch;
+        it.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          btn.querySelector('span').textContent = ch;
+          menu.querySelectorAll('.select-item').forEach(function (x) { x.classList.toggle('active', x === it); });
+          wrap.classList.remove('open');
+          menu.hidden = true;
+          setOv(key, ch, false);
+        });
+        menu.appendChild(it);
+      });
+
+      btn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        var wasOpen = wrap.classList.contains('open');
+        document.querySelectorAll('.select-wrap.open').forEach(function (el) {
+          el.classList.remove('open');
+          el.querySelector('.select-menu').hidden = true;
+        });
+        if (!wasOpen) {
+          wrap.classList.add('open');
+          menu.hidden = false;
+        }
+      });
+
+      wrap.appendChild(btn);
+      wrap.appendChild(menu);
+      blk.appendChild(wrap);
+      parent.appendChild(blk);
+    }
+
+    function addSlider(parent, label, key, min, max, step) {
+      var rBlk = document.createElement('div');
+      rBlk.className = 'opt-block';
+      var rLbl = document.createElement('span');
+      rLbl.className = 'opt-label';
+      rLbl.textContent = label;
+      rBlk.appendChild(rLbl);
+
+      var row = document.createElement('div');
+      row.className = 'range-row';
+      var numVal = Number(ov[key] != null ? ov[key] : min);
+      var slider = document.createElement('input');
+      slider.type = 'range';
+      slider.className = 'slider';
+      slider.min = min;
+      slider.max = max;
+      slider.step = step;
+      slider.value = numVal;
+      var pill = document.createElement('div');
+      pill.className = 'val-pill';
+
+      function sync(v) {
+        var pct = max > min ? ((v - min) / (max - min)) * 100 : 0;
+        slider.style.setProperty('--pct', pct.toFixed(1) + '%');
+        pill.textContent = String(v) + '%';
+      }
+      sync(numVal);
+
+      slider.addEventListener('input', function () {
+        var v = Number(slider.value);
+        sync(v);
+        setOv(key, v, false);
+      });
+
+      row.appendChild(slider);
+      row.appendChild(pill);
+      rBlk.appendChild(row);
+      parent.appendChild(rBlk);
+    }
+
+    // Interactive mouse-drag layout button
+    var adjBtn = document.createElement('button');
+    adjBtn.type = 'button';
+    adjBtn.className = 'adjust-pos-btn';
+    adjBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none"><path d="M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Adjust Widget Positions</span>';
+    adjBtn.addEventListener('click', function () {
+      send({ type: 'startAdjustWidgets' });
+    });
+    inspWidgets.appendChild(adjBtn);
+
+    // 1. Clock group
+    var clkGrp = document.createElement('div');
+    clkGrp.className = 'widget-group';
+    addToggle(clkGrp, 'Show Clock', 'showClock', false);
+    inspWidgets.appendChild(clkGrp);
+
+    // 2. PC Statistics group
+    var pcGrp = document.createElement('div');
+    pcGrp.className = 'widget-group';
+    addToggle(pcGrp, 'Show PC Statistics', 'showPc', true);
+    if (ov.showPc) {
+      var pcSub = document.createElement('div');
+      pcSub.className = 'widget-sub';
+      addToggle(pcSub, 'Show Top Processes', 'showProcesses', false);
+      pcGrp.appendChild(pcSub);
+    }
+    inspWidgets.appendChild(pcGrp);
+
+    // 3. Weather Statistics group
+    var wGrp = document.createElement('div');
+    wGrp.className = 'widget-group';
+    addToggle(wGrp, 'Show Weather Statistics', 'showWeather', true);
+    if (ov.showWeather) {
+      var wSub = document.createElement('div');
+      wSub.className = 'widget-sub';
+      addSelect(wSub, 'Temperature Units', 'weatherUnits', ['Celsius (°C)', 'Fahrenheit (°F)']);
+
+      // Location picker for overlay weather
+      var ovLocId = 'overlay:weatherLocation';
+      var locBlk = document.createElement('div');
+      locBlk.className = 'opt-block';
+      var locLbl = document.createElement('span');
+      locLbl.className = 'opt-label';
+      locLbl.textContent = 'Weather Location';
+      locBlk.appendChild(locLbl);
+
+      var parsedLoc = null;
+      if (ov.weatherLocation && typeof ov.weatherLocation === 'string') {
+        try { parsedLoc = JSON.parse(ov.weatherLocation); } catch (e) {}
+      }
+      var locWrap = document.createElement('div');
+      locWrap.className = 'loc-wrap';
+      var locRow = document.createElement('div');
+      locRow.className = 'loc-row';
+      var locInp = document.createElement('input');
+      locInp.type = 'text';
+      locInp.className = 'loc-input';
+      locInp.placeholder = 'Search city (or Auto)...';
+      locInp.value = parsedLoc && parsedLoc.name ? parsedLoc.name : '';
+
+      var locBtn = document.createElement('button');
+      locBtn.type = 'button';
+      locBtn.className = 'loc-btn';
+      locBtn.title = 'Use Device Location';
+      locBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+
+      var locMenu = document.createElement('div');
+      locMenu.className = 'loc-menu';
+      locMenu.hidden = true;
+      var locHint = document.createElement('div');
+      locHint.className = 'loc-hint';
+      locHint.textContent = parsedLoc && typeof parsedLoc.lat === 'number'
+        ? ((parsedLoc.source === 'device' ? 'Device GPS · ' : (parsedLoc.source === 'ip' ? 'IP Location · ' : '')) + parsedLoc.lat.toFixed(2) + ', ' + parsedLoc.lon.toFixed(2))
+        : 'Leave empty for automatic local weather';
+
+      activeLocationPickers[ovLocId] = { input: locInp, menu: locMenu, hint: locHint, btn: locBtn, vals: ov, isOverlay: true, overlayKey: 'weatherLocation' };
+
+      var stTimer = null;
+      locInp.addEventListener('input', function () {
+        var q = locInp.value.trim();
+        clearTimeout(stTimer);
+        if (!q) {
+          locMenu.hidden = true;
+          locHint.textContent = 'Automatic local weather';
+          setOv('weatherLocation', '', false);
+          return;
+        }
+        if (q.length < 2) { locMenu.hidden = true; return; }
+        stTimer = setTimeout(function () {
+          send({ type: 'searchLocation', optionId: ovLocId, query: q });
+        }, 260);
+      });
+
+      locBtn.addEventListener('click', function () {
+        locBtn.disabled = true;
+        locBtn.classList.add('spinning');
+        locHint.textContent = 'Detecting device location...';
+        send({ type: 'detectLocation', optionId: ovLocId });
+      });
+
+      locRow.appendChild(locInp);
+      locRow.appendChild(locBtn);
+      locWrap.appendChild(locRow);
+      locWrap.appendChild(locMenu);
+      locBlk.appendChild(locWrap);
+      locBlk.appendChild(locHint);
+      wSub.appendChild(locBlk);
+      wGrp.appendChild(wSub);
+    }
+    inspWidgets.appendChild(wGrp);
+
+    // 4. Shared Glass & Scale
+    addSlider(inspWidgets, 'Widget Glass Opacity', 'glassOpacity', 20, 100, 2);
+    addSlider(inspWidgets, 'Widget Autofit Scale', 'widgetScale', 75, 125, 5);
+  }
+
   function renderWorkshop() {
     workshopGrid.innerHTML = '';
     if (workshopError) {
@@ -843,6 +1101,7 @@
         renderStatus();
         renderGallery();
         renderInspector();
+        renderWidgetsInspector();
         positionSlider(navTabs, navSlider);
         positionSlider(filterTabs, filterSlider);
       } else if (m.type === 'status') {
@@ -895,8 +1154,13 @@
             pk.input.value = r.name + (r.country ? ', ' + r.country : '');
             pk.hint.textContent = r.lat.toFixed(2) + ', ' + r.lon.toFixed(2);
             pk.menu.hidden = true;
-            pk.vals[m.optionId || 'location'] = payload;
-            send({ type: 'setOption', id: m.optionId || 'location', value: payload });
+            if (pk.isOverlay) {
+              pk.vals[pk.overlayKey] = payload;
+              send({ type: 'setOverlay', id: pk.overlayKey, value: payload });
+            } else {
+              pk.vals[m.optionId || 'location'] = payload;
+              send({ type: 'setOption', id: m.optionId || 'location', value: payload });
+            }
           });
           pk.menu.appendChild(btn);
         });
@@ -911,8 +1175,13 @@
           var payload2 = JSON.stringify({ name: m.name, lat: m.lat, lon: m.lon, source: m.source || 'device' });
           pk2.input.value = m.name || '';
           pk2.hint.textContent = (m.source === 'device' ? 'Device GPS · ' : 'IP Location · ') + Number(m.lat).toFixed(2) + ', ' + Number(m.lon).toFixed(2);
-          pk2.vals[m.optionId || 'location'] = payload2;
-          send({ type: 'setOption', id: m.optionId || 'location', value: payload2 });
+          if (pk2.isOverlay) {
+            pk2.vals[pk2.overlayKey] = payload2;
+            send({ type: 'setOverlay', id: pk2.overlayKey, value: payload2 });
+          } else {
+            pk2.vals[m.optionId || 'location'] = payload2;
+            send({ type: 'setOption', id: m.optionId || 'location', value: payload2 });
+          }
         } else {
           pk2.hint.textContent = m.error || 'Could not detect location';
         }
@@ -964,6 +1233,23 @@
         }
       ];
       renderWorkshop();
+    } else if (window.location.search.indexOf('previewWidgets=1') !== -1) {
+      state.overlay = {
+        showClock: true,
+        clockPosition: 'Top Right',
+        showPc: true,
+        showProcesses: true,
+        pcPosition: 'Top Right',
+        showWeather: true,
+        weatherPosition: 'Bottom Left',
+        weatherLocation: '',
+        weatherUnits: 'Celsius (°C)',
+        glassOpacity: 74,
+        widgetScale: 100
+      };
+      renderWidgetsInspector();
+      var sc = document.getElementById('inspector-scroll');
+      if (sc) sc.scrollTop = sc.scrollHeight;
     }
   } catch (e) {}
 

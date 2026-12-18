@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -43,6 +44,18 @@ namespace Arkuzo
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
 
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowTextLength(IntPtr hWnd);
+
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
 
@@ -59,6 +72,10 @@ namespace Arkuzo
         private static extern int SHQueryUserNotificationState(out int pquns);
 
         private const int DWMWA_CLOAKED = 14;
+        private const int GWL_EXSTYLE = -20;
+        private const int WS_EX_TOOLWINDOW = 0x00000080;
+        private const int SW_MINIMIZE = 6;
+        private const int SW_RESTORE = 9;
         private const int QUNS_BUSY = 2;
         private const int QUNS_RUNNING_D3D_FULL_SCREEN = 3;
         private const uint IdleThresholdMs = 20000;
@@ -70,6 +87,7 @@ namespace Arkuzo
         private bool _sessionLocked;
 
         public bool Enabled { get; set; }
+        public bool SuppressPause { get; set; }
         public event Action<bool> CoverStateChanged;
         public event Action<bool> IdleStateChanged;
 
@@ -110,7 +128,7 @@ namespace Arkuzo
 
         private void CheckNow()
         {
-            bool nextCovered = Enabled && IsDesktopCovered();
+            bool nextCovered = Enabled && !SuppressPause && IsDesktopCovered();
             if (nextCovered != _covered)
             {
                 _covered = nextCovered;
@@ -229,6 +247,58 @@ namespace Arkuzo
             }, IntPtr.Zero);
 
             return foundCover;
+        }
+
+        public static List<IntPtr> MinimizeOtherWindows(int ownPid)
+        {
+            List<IntPtr> list = new List<IntPtr>();
+            EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
+            {
+                if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
+
+                uint pid;
+                GetWindowThreadProcessId(hwnd, out pid);
+                if ((int)pid == ownPid) return true;
+
+                int cloaked = 0;
+                if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out cloaked, sizeof(int)) == 0 && cloaked != 0)
+                {
+                    return true;
+                }
+
+                if ((GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0) return true;
+                if (GetWindowTextLength(hwnd) == 0) return true;
+
+                StringBuilder sb = new StringBuilder(128);
+                GetClassName(hwnd, sb, sb.Capacity);
+                string cls = sb.ToString();
+                if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd" || cls == "NotifyIconOverflowWindow" || cls == "Button")
+                {
+                    return true;
+                }
+
+                list.Add(hwnd);
+                return true;
+            }, IntPtr.Zero);
+
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                ShowWindow(list[i], SW_MINIMIZE);
+            }
+            return list;
+        }
+
+        public static void RestoreWindows(List<IntPtr> hwnds)
+        {
+            if (hwnds == null) return;
+            for (int i = hwnds.Count - 1; i >= 0; i--)
+            {
+                IntPtr h = hwnds[i];
+                if (h != IntPtr.Zero && IsWindow(h))
+                {
+                    ShowWindow(h, SW_RESTORE);
+                }
+            }
         }
 
         public void Dispose()

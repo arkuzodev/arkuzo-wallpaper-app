@@ -1311,3 +1311,71 @@ html, body {
   color: var(--muted);
   margin-top: 2px;
 }
+
+/* ---------- Global Desktop Widgets Inspector ---------- */
+.insp-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  font: 600 13px/1.2 var(--font-display);
+  color: var(--text);
+}
+
+.insp-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 600 10px var(--font);
+  letter-spacing: 0.04em;
+  color: var(--cyan-hi);
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+.widget-group {
+  padding: 10px 11px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+  display: grid;
+  gap: 10px;
+}
+
+.widget-sub {
+  display: grid;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.adjust-pos-btn {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(14, 165, 233, 0.08));
+  color: #e0f2fe;
+  font: 600 12px var(--font);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.adjust-pos-btn:hover {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(14, 165, 233, 0.14));
+  border-color: rgba(125, 211, 252, 0.55);
+  transform: translateY(-1px);
+}
+
+.adjust-pos-btn:active { transform: scale(0.98); }
+
+.adjust-pos-btn svg {
+  width: 14px;
+  height: 14px;
+  color: var(--cyan-hi);
+}

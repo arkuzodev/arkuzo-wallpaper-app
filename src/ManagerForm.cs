@@ -100,12 +100,13 @@ namespace Arkuzo
             };
             _host.PauseStateChanged += delegate(bool paused)
             {
-                _telemetry.SetPaused(paused);
+                SyncTelemetryState();
                 SyncAudioCaptureState();
                 if (IsHandleCreated) BeginInvoke(new Action(PushStatus));
             };
             _host.Initialized += delegate
             {
+                SyncTelemetryState();
                 SyncAudioCaptureState();
                 if (Visible && _uiController == null && IsHandleCreated)
                 {
@@ -323,6 +324,18 @@ namespace Arkuzo
                         _host.SendSingleOption(oid, oval);
                     }
                 }
+                else if (type == "setOverlay")
+                {
+                    string oid = Convert.ToString(msg["id"]);
+                    object oval = msg.ContainsKey("value") ? msg["value"] : null;
+                    _store.SetOverlayOption(oid, oval);
+                    _host.SendOverlayConfig(_store.Overlay);
+                    SyncTelemetryState();
+                }
+                else if (type == "startAdjustWidgets")
+                {
+                    StartWidgetLayoutMode();
+                }
                 else if (type == "togglePause")
                 {
                     _manualPause = !_manualPause;
@@ -452,6 +465,7 @@ namespace Arkuzo
                 data["devMode"] = _noUpdate;
                 data["resolution"] = string.Format("{0}×{1}", b.Width, b.Height);
                 data["options"] = sel != null ? _store.GetEffectiveOptions(sel) : new Dictionary<string, object>();
+                data["overlay"] = _store.Overlay;
 
                 Dictionary<string, object> msg = new Dictionary<string, object>();
                 msg["type"] = "state";
@@ -531,6 +545,96 @@ namespace Arkuzo
             WallpaperItem cur = _store.GetSelected();
             bool shouldCapture = !_host.IsPaused && cur != null && cur.WantsAudio;
             _audio.SetActive(shouldCapture);
+        }
+
+        private void StartWidgetLayoutMode()
+        {
+            _watcher.SuppressPause = true;
+            _host.SetPaused(false);
+            _host.RequestWidgetBounds();
+            Hide();
+            List<IntPtr> minimizedWindows = FullscreenWatcher.MinimizeOtherWindows(Process.GetCurrentProcess().Id);
+
+            Dictionary<string, Rectangle> initial = new Dictionary<string, Rectangle>(_host.LatestWidgetBounds, StringComparer.OrdinalIgnoreCase);
+            Rectangle scr = Screen.PrimaryScreen.Bounds;
+
+            bool showClock = _store.Overlay.ContainsKey("showClock") && Convert.ToBoolean(_store.Overlay["showClock"]);
+            bool showPc = _store.Overlay.ContainsKey("showPc") && Convert.ToBoolean(_store.Overlay["showPc"]);
+            bool showWeather = _store.Overlay.ContainsKey("showWeather") && Convert.ToBoolean(_store.Overlay["showWeather"]);
+
+            if (showClock && !initial.ContainsKey("clock"))
+            {
+                double cx = _store.Overlay.ContainsKey("clockX") ? Convert.ToDouble(_store.Overlay["clockX"]) : 0.82;
+                double cy = _store.Overlay.ContainsKey("clockY") ? Convert.ToDouble(_store.Overlay["clockY"]) : 0.04;
+                initial["clock"] = new Rectangle((int)(cx * scr.Width), (int)(cy * scr.Height), 240, 100);
+            }
+            if (showPc && !initial.ContainsKey("pc"))
+            {
+                double px = _store.Overlay.ContainsKey("pcX") ? Convert.ToDouble(_store.Overlay["pcX"]) : 0.80;
+                double py = _store.Overlay.ContainsKey("pcY") ? Convert.ToDouble(_store.Overlay["pcY"]) : 0.19;
+                initial["pc"] = new Rectangle((int)(px * scr.Width), (int)(py * scr.Height), 316, 320);
+            }
+            if (showWeather && !initial.ContainsKey("weather"))
+            {
+                double wx = _store.Overlay.ContainsKey("weatherX") ? Convert.ToDouble(_store.Overlay["weatherX"]) : 0.03;
+                double wy = _store.Overlay.ContainsKey("weatherY") ? Convert.ToDouble(_store.Overlay["weatherY"]) : 0.74;
+                initial["weather"] = new Rectangle((int)(wx * scr.Width), (int)(wy * scr.Height), 274, 175);
+            }
+
+            Dictionary<string, double> scales = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            scales["clock"] = _store.Overlay.ContainsKey("clockScale") ? Convert.ToDouble(_store.Overlay["clockScale"]) : 1.0;
+            scales["pc"] = _store.Overlay.ContainsKey("pcScale") ? Convert.ToDouble(_store.Overlay["pcScale"]) : 1.0;
+            scales["weather"] = _store.Overlay.ContainsKey("weatherScale") ? Convert.ToDouble(_store.Overlay["weatherScale"]) : 1.0;
+
+            LayoutOverlayForm layoutForm = new LayoutOverlayForm(initial, scales);
+            Action<Dictionary<string, Rectangle>> boundsHandler = delegate(Dictionary<string, Rectangle> b)
+            {
+                if (layoutForm.IsHandleCreated && !layoutForm.IsDisposed)
+                {
+                    layoutForm.BeginInvoke(new Action(delegate { layoutForm.UpdateBounds(b); }));
+                }
+            };
+            _host.WidgetBoundsUpdated += boundsHandler;
+
+            layoutForm.PositionChanged += delegate(string key, double x, double y)
+            {
+                _store.Overlay[key + "X"] = x;
+                _store.Overlay[key + "Y"] = y;
+                _host.SendOverlayConfig(_store.Overlay);
+            };
+            layoutForm.ScaleChanged += delegate(string key, double sc)
+            {
+                _store.Overlay[key + "Scale"] = sc;
+                _host.SendOverlayConfig(_store.Overlay);
+            };
+            layoutForm.ResetRequested += delegate
+            {
+                _store.ResetOverlayPositions();
+                Dictionary<string, double> resetSc = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+                resetSc["clock"] = 1.0;
+                resetSc["pc"] = 1.0;
+                resetSc["weather"] = 1.0;
+                layoutForm.UpdateScales(resetSc);
+                _host.SendOverlayConfig(_store.Overlay);
+                _host.RequestWidgetBounds();
+            };
+            layoutForm.FormClosed += delegate
+            {
+                _host.WidgetBoundsUpdated -= boundsHandler;
+                _watcher.SuppressPause = false;
+                _store.SaveConfig();
+                layoutForm.Dispose();
+                FullscreenWatcher.RestoreWindows(minimizedWindows);
+                RestoreFromTray();
+                PushFullState();
+            };
+            layoutForm.Show();
+        }
+
+        private void SyncTelemetryState()
+        {
+            bool shouldRun = !_host.IsPaused && _store.IsPcOverlayEnabled();
+            _telemetry.SetPaused(!shouldRun);
         }
 
         private async void StartStartupUpdateCheck()

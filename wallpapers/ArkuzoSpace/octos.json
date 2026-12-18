@@ -12,29 +12,6 @@
       "options": ["Singularity", "Gargantua", "Cryo Rift", "Abyssal Violet"],
       "value": "Singularity"
     },
-    "glassOpacity": {
-      "type": "range",
-      "label": "Widget Glass Opacity",
-      "min": 20,
-      "max": 100,
-      "step": 2,
-      "value": 76
-    },
-    "showClock": {
-      "type": "checkbox",
-      "label": "Show Clock",
-      "value": true
-    },
-    "showPc": {
-      "type": "checkbox",
-      "label": "Show PC Widget",
-      "value": true
-    },
-    "showProcesses": {
-      "type": "checkbox",
-      "label": "Show Top Processes",
-      "value": true
-    },
     "bloom": {
       "type": "range",
       "label": "Bloom Intensity",

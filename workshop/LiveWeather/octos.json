@@ -40,24 +40,6 @@
       "max": 150,
       "step": 5,
       "value": 100
-    },
-    "showHud": {
-      "type": "checkbox",
-      "label": "Show Weather HUD",
-      "value": true
-    },
-    "showClock": {
-      "type": "checkbox",
-      "label": "Show Clock",
-      "value": true
-    },
-    "hudOpacity": {
-      "type": "range",
-      "label": "HUD Glass Opacity",
-      "min": 20,
-      "max": 100,
-      "step": 5,
-      "value": 72
     }
   }
 }

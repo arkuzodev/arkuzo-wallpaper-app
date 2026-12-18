@@ -57,8 +57,10 @@ namespace Arkuzo
         public bool IsPaused { get { return _paused; } }
         public WallpaperItem CurrentItem { get { return _currentItem; } }
         public CoreWebView2Environment SharedEnvironment { get { return _env; } }
+        public Dictionary<string, Rectangle> LatestWidgetBounds { get; private set; }
         public event Action<bool> PauseStateChanged;
         public event Action Initialized;
+        public event Action<Dictionary<string, Rectangle>> WidgetBoundsUpdated;
 
         public WallpaperHost(WallpaperStore store)
         {
@@ -75,6 +77,7 @@ namespace Arkuzo
             _suspendTimer = new System.Windows.Forms.Timer();
             _suspendTimer.Interval = 350;
             _suspendTimer.Tick += OnSuspendTimerTick;
+            LatestWidgetBounds = new Dictionary<string, Rectangle>(StringComparer.OrdinalIgnoreCase);
         }
 
         public async Task InitializeAsync()
@@ -109,6 +112,17 @@ namespace Arkuzo
             }
 
             await _webView.AddScriptToExecuteOnDocumentCreatedAsync(BuildBridgeScript());
+            string overlayPath = Path.Combine(_store.AppDir, "ui", "overlay.js");
+            if (File.Exists(overlayPath))
+            {
+                try
+                {
+                    string overlayJs = File.ReadAllText(overlayPath, Encoding.UTF8);
+                    await _webView.AddScriptToExecuteOnDocumentCreatedAsync(overlayJs);
+                }
+                catch { }
+            }
+            _webView.WebMessageReceived += OnWallpaperWebMessage;
             _webView.NavigationCompleted += OnNavigationCompleted;
 
             WallpaperItem initial = _store.GetSelected();
@@ -166,9 +180,11 @@ namespace Arkuzo
   var optListeners = { load: [], change: [] };
   var pcListeners = [];
   var audioListeners = [];
+  var overlayListeners = [];
   var pauseListeners = [];
   var idleListeners = [];
   var lastPc = null;
+  var lastOverlay = null;
   var lastPaused = false;
   var lastIdle = false;
   var renderedFrames = 0;
@@ -220,6 +236,7 @@ namespace Arkuzo
   window.arkuzo = {
     onTelemetry: function(fn) { if (typeof fn === 'function') { pcListeners.push(fn); if (lastPc) fn(lastPc); } },
     onAudio: function(fn) { if (typeof fn === 'function') { audioListeners.push(fn); } },
+    onOverlay: function(fn) { if (typeof fn === 'function') { overlayListeners.push(fn); if (lastOverlay) fn(lastOverlay); } },
     onPause: function(fn) { if (typeof fn === 'function') { pauseListeners.push(fn); fn(lastPaused); } },
     onIdle: function(fn) { if (typeof fn === 'function') { idleListeners.push(fn); fn(lastIdle); } },
     getOptions: function() { return opts; }
@@ -260,6 +277,9 @@ namespace Arkuzo
         fire(pcListeners, m.data);
       } else if (m.type === 'audio' && m.data) {
         fire(audioListeners, m.data);
+      } else if (m.type === 'overlay' && m.data) {
+        lastOverlay = m.data;
+        fire(overlayListeners, m.data);
       } else if (m.type === 'pause') {
         var wasPaused = lastPaused;
         lastPaused = !!m.paused;
@@ -337,6 +357,7 @@ namespace Arkuzo
         {
             if (!e.IsSuccess || _currentItem == null) return;
             SendAllOptions(_currentItem);
+            SendOverlayConfig(_store.Overlay);
             if (!string.IsNullOrEmpty(_lastTelemetryJson))
             {
                 SendTelemetryJson(_lastTelemetryJson);
@@ -387,6 +408,58 @@ namespace Arkuzo
                 _webView.PostWebMessageAsJson("{\"type\":\"pc\",\"data\":" + rawPcJson + "}");
             }
             catch { }
+        }
+
+        public void RequestWidgetBounds()
+        {
+            if (_webView == null) return;
+            PostMessage(new Dictionary<string, object> { { "type", "requestBounds" } });
+        }
+
+        private void OnWallpaperWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            try
+            {
+                Dictionary<string, object> msg = _json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
+                if (msg == null || !msg.ContainsKey("type")) return;
+                if (Convert.ToString(msg["type"]) != "widgetBounds") return;
+
+                Dictionary<string, object> rawBounds = msg.ContainsKey("bounds") ? msg["bounds"] as Dictionary<string, object> : null;
+                if (rawBounds == null) return;
+
+                Dictionary<string, Rectangle> parsed = new Dictionary<string, Rectangle>(StringComparer.OrdinalIgnoreCase);
+                string[] keys = new string[] { "clock", "pc", "weather" };
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    string k = keys[i];
+                    if (!rawBounds.ContainsKey(k)) continue;
+                    Dictionary<string, object> r = rawBounds[k] as Dictionary<string, object>;
+                    if (r == null) continue;
+                    bool vis = !r.ContainsKey("visible") || Convert.ToBoolean(r["visible"]);
+                    if (!vis) continue;
+                    int x = r.ContainsKey("x") ? Convert.ToInt32(r["x"]) : 0;
+                    int y = r.ContainsKey("y") ? Convert.ToInt32(r["y"]) : 0;
+                    int w = r.ContainsKey("w") ? Convert.ToInt32(r["w"]) : 0;
+                    int h = r.ContainsKey("h") ? Convert.ToInt32(r["h"]) : 0;
+                    if (w > 10 && h > 10)
+                    {
+                        parsed[k] = new Rectangle(x, y, w, h);
+                    }
+                }
+
+                LatestWidgetBounds = parsed;
+                if (WidgetBoundsUpdated != null) WidgetBoundsUpdated(parsed);
+            }
+            catch { }
+        }
+
+        public void SendOverlayConfig(Dictionary<string, object> overlay)
+        {
+            if (_webView == null || overlay == null) return;
+            Dictionary<string, object> msg = new Dictionary<string, object>();
+            msg["type"] = "overlay";
+            msg["data"] = overlay;
+            PostMessage(msg);
         }
 
         public void SendAudioJson(string rawAudioJson)

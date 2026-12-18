@@ -52,11 +52,6 @@
       "type": "checkbox",
       "label": "Spectrum Horizon",
       "value": false
-    },
-    "showClock": {
-      "type": "checkbox",
-      "label": "Minimal Clock",
-      "value": false
     }
   }
 }

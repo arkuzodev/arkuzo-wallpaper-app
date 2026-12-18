@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.0] - 2026-12-18
+- Universal Desktop Widgets: add optional Clock, PC Statistics, and Weather Statistics to any wallpaper
+- Interactive Adjust Widget Positions mode: drag widgets directly on your live desktop with snap guides
+- Per-widget resizing: drag the bottom-right corner or use the scroll wheel in Adjust Mode
+- Fixed duplicate clock in Live Weather and improved screen autofit clamping
+
 ## [1.2.1] - 2026-12-18
 - Deprecated and removed obsolete Vanta Clouds (replaced by Live Weather in the Online Workshop)
 - Only Arkuzo Space is now pre-installed out of the box
