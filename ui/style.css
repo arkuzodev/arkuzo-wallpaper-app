@@ -1198,3 +1198,116 @@ html, body {
 .ws-local-top {
   margin-bottom: 12px;
 }
+
+/* ---------- Location Picker in Inspector ---------- */
+.loc-wrap {
+  position: relative;
+}
+
+.loc-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.loc-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: #171c27;
+  color: var(--text);
+  font: 500 12px var(--font);
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.loc-input:focus {
+  border-color: rgba(56, 189, 248, 0.50);
+  background: #1b2230;
+}
+
+.loc-input::placeholder {
+  color: var(--muted);
+}
+
+.loc-btn {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.30);
+  background: rgba(56, 189, 248, 0.12);
+  color: var(--cyan-hi);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.loc-btn:hover {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.loc-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.loc-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.loc-btn.spinning svg {
+  animation: locSpin 1s linear infinite;
+}
+
+@keyframes locSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.loc-menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  padding: 5px;
+  border-radius: 10px;
+  background: #171c27;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.6);
+  display: grid;
+  gap: 2px;
+}
+
+.loc-item {
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  text-align: left;
+  font: 500 12px var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loc-item:hover {
+  background: rgba(56, 189, 248, 0.16);
+  color: #fff;
+}
+
+.loc-hint {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}

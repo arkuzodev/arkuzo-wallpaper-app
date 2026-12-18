@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.0] - 2026-12-18
+- Fixed out-of-focus pausing: wallpaper now stays animated behind normal windows and only pauses for fullscreen apps, games, or maximized windows
+- Added Live Weather theme to the Online Workshop (near-realistic volumetric 3D clouds synced to real-time local weather)
+- Added Location Picker with city search and quick Device Location button in settings
+
 ## [1.1.0] - 2026-12-17
 - Online Workshop tab to install optional themes from GitHub
 - New Rhythm theme: audio-reactive heartbeat wave that moves with your music

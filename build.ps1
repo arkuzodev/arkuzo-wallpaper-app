@@ -31,6 +31,7 @@ $args = @(
   "/reference:System.dll",
   "/reference:System.Core.dll",
   "/reference:System.Drawing.dll",
+  "/reference:System.Device.dll",
   "/reference:System.Windows.Forms.dll",
   "/reference:System.Web.Extensions.dll",
   "/reference:System.IO.Compression.dll",

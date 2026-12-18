@@ -1,0 +1,980 @@
+/* Live Weather: Near-Realistic Volumetric 3D Clouds (Vanta-oriented LOD Raymarcher)
+   + Crepuscular Sunbeams, Wind-Angled Rain, Depth Snow, Mist & Stylized SVG Weather HUD */
+(function () {
+  'use strict';
+
+  var glCanvas = document.getElementById('sky-gl');
+  var fxCanvas = document.getElementById('fx-canvas');
+  var clockEl = document.getElementById('weather-clock');
+  var clockTimeEl = document.getElementById('clock-time');
+  var clockDateEl = document.getElementById('clock-date');
+  var hudEl = document.getElementById('weather-hud');
+  var hudIconEl = document.getElementById('hud-icon');
+  var hudTempEl = document.getElementById('hud-temp');
+  var hudCondEl = document.getElementById('hud-cond');
+  var hudLocEl = document.getElementById('hud-loc');
+  var hudFeelsEl = document.getElementById('hud-feels');
+  var hudWindEl = document.getElementById('hud-wind');
+  var hudHumEl = document.getElementById('hud-hum');
+
+  if (!glCanvas || !fxCanvas) return;
+  var fxCtx = fxCanvas.getContext('2d');
+
+  // ---------- Stylized Crisp SVG Icons ----------
+  var SVG_ICONS = {
+    'clear-day': '<svg viewBox="0 0 48 48" fill="none"><circle cx="24" cy="24" r="9.5" fill="#FDE047"/><g stroke="#FDE047" stroke-width="2.4" stroke-linecap="round"><path d="M24 6v4.5M24 37.5V42M6 24h4.5M37.5 24H42M11.3 11.3l3.2 3.2M33.5 33.5l3.2 3.2M36.7 11.3l-3.2 3.2M14.5 33.5l-3.2 3.2"/></g></svg>',
+    'clear-night': '<svg viewBox="0 0 48 48" fill="none"><path d="M31.5 30.8A13.5 13.5 0 0 1 17.2 16.5a13.6 13.6 0 0 1 1.6-6.4 14 14 0 1 0 19.1 19.1 13.6 13.6 0 0 1-6.4 1.6Z" fill="#E2E8F0"/><circle cx="34" cy="12" r="1.8" fill="#BAE6FD"/><circle cx="38" cy="18" r="1.2" fill="#BAE6FD"/></svg>',
+    'partly-cloudy': '<svg viewBox="0 0 48 48" fill="none"><circle cx="19" cy="18" r="7.5" fill="#FCD34D"/><path d="M16 36h17.5a6.5 6.5 0 0 0 .9-12.9A9.5 9.5 0 0 0 16.2 21a7.5 7.5 0 0 0-.2 15Z" fill="#F1F5F9"/></svg>',
+    'cloudy': '<svg viewBox="0 0 48 48" fill="none"><path d="M13 35h21a7 7 0 0 0 .8-13.9A10.5 10.5 0 0 0 14.5 19a8 8 0 0 0-1.5 16Z" fill="#CBD5E1"/></svg>',
+    'rain': '<svg viewBox="0 0 48 48" fill="none"><path d="M13 29h21a6.5 6.5 0 0 0 .8-12.9A10 10 0 0 0 15 14.2 7.5 7.5 0 0 0 13 29Z" fill="#94A3B8"/><g stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round"><path d="M18 33l-2.5 6M25 33l-2.5 6M32 33l-2.5 6"/></g></svg>',
+    'storm': '<svg viewBox="0 0 48 48" fill="none"><path d="M13 28h21a6.5 6.5 0 0 0 .8-12.9A10 10 0 0 0 15 13.2 7.5 7.5 0 0 0 13 28Z" fill="#64748B"/><path d="M25 28l-5 8h5l-2 7 8-10h-5l3-5Z" fill="#FACC15"/></svg>',
+    'snow': '<svg viewBox="0 0 48 48" fill="none"><path d="M13 28h21a6.5 6.5 0 0 0 .8-12.9A10 10 0 0 0 15 13.2 7.5 7.5 0 0 0 13 28Z" fill="#E2E8F0"/><g fill="#BAE6FD"><circle cx="17" cy="34" r="2"/><circle cx="24" cy="37" r="2"/><circle cx="31" cy="34" r="2"/><circle cx="20.5" cy="40" r="1.5"/><circle cx="28.5" cy="40" r="1.5"/></g></svg>',
+    'fog': '<svg viewBox="0 0 48 48" fill="none"><path d="M13 25h21a6 6 0 0 0 .8-11.9A9.5 9.5 0 0 0 15 11.5 7 7 0 0 0 13 25Z" fill="#CBD5E1"/><g stroke="#94A3B8" stroke-width="2.5" stroke-linecap="round"><path d="M11 31h26M14 36h20"/></g></svg>'
+  };
+
+  // ---------- Atmospheric Presets (Vanta Clouds-Inspired) ----------
+  var PRESETS = {
+    'Clear Day': {
+      skyTop: [0.16, 0.44, 0.78],
+      skyHorizon: [0.56, 0.77, 0.94],
+      cloudColor: [0.85, 0.90, 0.97],
+      cloudShadow: [0.22, 0.34, 0.50],
+      sunColor: [1.0, 0.88, 0.68],
+      sunlightColor: [1.0, 0.84, 0.62],
+      sunGlare: [1.0, 0.72, 0.42],
+      sunDir: [-0.62, 0.32, -0.72],
+      coverage: 0.42,
+      wind: 0.70,
+      night: 0.0,
+      fog: 0.08,
+      beams: 0.55,
+      rain: 0.0,
+      snow: 0.0,
+      storm: 0.0,
+      icon: 'clear-day'
+    },
+    'Golden Sunset': {
+      skyTop: [0.14, 0.18, 0.36],
+      skyHorizon: [0.88, 0.46, 0.28],
+      cloudColor: [0.92, 0.72, 0.64],
+      cloudShadow: [0.20, 0.16, 0.28],
+      sunColor: [1.0, 0.62, 0.22],
+      sunlightColor: [1.0, 0.56, 0.24],
+      sunGlare: [1.0, 0.42, 0.18],
+      sunDir: [-0.68, 0.14, -0.72],
+      coverage: 0.52,
+      wind: 0.85,
+      night: 0.0,
+      fog: 0.14,
+      beams: 0.92,
+      rain: 0.0,
+      snow: 0.0,
+      storm: 0.0,
+      icon: 'partly-cloudy'
+    },
+    'Starry Night': {
+      skyTop: [0.02, 0.04, 0.10],
+      skyHorizon: [0.07, 0.12, 0.22],
+      cloudColor: [0.20, 0.26, 0.38],
+      cloudShadow: [0.03, 0.05, 0.10],
+      sunColor: [0.76, 0.86, 1.0],
+      sunlightColor: [0.46, 0.58, 0.82],
+      sunGlare: [0.60, 0.74, 0.96],
+      sunDir: [0.52, 0.36, -0.77],
+      coverage: 0.36,
+      wind: 0.55,
+      night: 1.0,
+      fog: 0.06,
+      beams: 0.10,
+      rain: 0.0,
+      snow: 0.0,
+      storm: 0.0,
+      icon: 'clear-night'
+    },
+    'Partly Cloudy': {
+      skyTop: [0.22, 0.48, 0.74],
+      skyHorizon: [0.58, 0.76, 0.88],
+      cloudColor: [0.76, 0.82, 0.90],
+      cloudShadow: [0.14, 0.24, 0.36],
+      sunColor: [1.0, 0.72, 0.32],
+      sunlightColor: [1.0, 0.68, 0.34],
+      sunGlare: [1.0, 0.52, 0.26],
+      sunDir: [-0.66, 0.20, -0.72],
+      coverage: 0.58,
+      wind: 0.95,
+      night: 0.0,
+      fog: 0.10,
+      beams: 0.45,
+      rain: 0.0,
+      snow: 0.0,
+      storm: 0.0,
+      icon: 'partly-cloudy'
+    },
+    'Heavy Rain': {
+      skyTop: [0.11, 0.16, 0.23],
+      skyHorizon: [0.22, 0.29, 0.37],
+      cloudColor: [0.34, 0.40, 0.48],
+      cloudShadow: [0.06, 0.09, 0.14],
+      sunColor: [0.52, 0.62, 0.74],
+      sunlightColor: [0.42, 0.50, 0.60],
+      sunGlare: [0.40, 0.48, 0.58],
+      sunDir: [-0.40, 0.42, -0.81],
+      coverage: 0.88,
+      wind: 1.35,
+      night: 0.0,
+      fog: 0.28,
+      beams: 0.0,
+      rain: 1.0,
+      snow: 0.0,
+      storm: 0.0,
+      icon: 'rain'
+    },
+    'Thunderstorm': {
+      skyTop: [0.05, 0.07, 0.12],
+      skyHorizon: [0.12, 0.16, 0.24],
+      cloudColor: [0.22, 0.25, 0.33],
+      cloudShadow: [0.03, 0.04, 0.07],
+      sunColor: [0.42, 0.52, 0.70],
+      sunlightColor: [0.34, 0.42, 0.58],
+      sunGlare: [0.55, 0.70, 0.95],
+      sunDir: [-0.35, 0.45, -0.82],
+      coverage: 0.96,
+      wind: 1.75,
+      night: 0.25,
+      fog: 0.32,
+      beams: 0.0,
+      rain: 1.15,
+      snow: 0.0,
+      storm: 1.0,
+      icon: 'storm'
+    },
+    'Snowfall': {
+      skyTop: [0.22, 0.30, 0.42],
+      skyHorizon: [0.54, 0.62, 0.72],
+      cloudColor: [0.76, 0.82, 0.90],
+      cloudShadow: [0.26, 0.34, 0.44],
+      sunColor: [0.90, 0.95, 1.0],
+      sunlightColor: [0.80, 0.88, 0.98],
+      sunGlare: [0.82, 0.90, 1.0],
+      sunDir: [-0.50, 0.34, -0.80],
+      coverage: 0.78,
+      wind: 0.70,
+      night: 0.0,
+      fog: 0.36,
+      beams: 0.12,
+      rain: 0.0,
+      snow: 1.0,
+      storm: 0.0,
+      icon: 'snow'
+    },
+    'Misty Fog': {
+      skyTop: [0.26, 0.33, 0.40],
+      skyHorizon: [0.56, 0.62, 0.68],
+      cloudColor: [0.68, 0.73, 0.78],
+      cloudShadow: [0.24, 0.29, 0.35],
+      sunColor: [0.92, 0.90, 0.84],
+      sunlightColor: [0.78, 0.80, 0.82],
+      sunGlare: [0.85, 0.86, 0.88],
+      sunDir: [-0.55, 0.26, -0.79],
+      coverage: 0.72,
+      wind: 0.40,
+      night: 0.0,
+      fog: 0.82,
+      beams: 0.18,
+      rain: 0.0,
+      snow: 0.0,
+      storm: 0.0,
+      icon: 'fog'
+    }
+  };
+
+  var cfg = {
+    locationRaw: '',
+    weatherMode: 'Auto (Live)',
+    units: 'Celsius (°C)',
+    intensity: 100,
+    showHud: true,
+    showClock: true,
+    hudOpacity: 72
+  };
+
+  var activePreset = clonePreset(PRESETS['Partly Cloudy']);
+  var targetPreset = PRESETS['Partly Cloudy'];
+  var liveWeather = null;
+  var isPaused = false;
+  var isIdle = false;
+
+  function clonePreset(p) {
+    return JSON.parse(JSON.stringify(p));
+  }
+
+  // ---------- Clock ----------
+  var lastTimeStr = '';
+  var lastDateStr = '';
+  function tickClock() {
+    if (!cfg.showClock || !clockEl) return;
+    var d = new Date();
+    var t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    if (t !== lastTimeStr) {
+      lastTimeStr = t;
+      clockTimeEl.textContent = t;
+    }
+    var ds = d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    if (ds !== lastDateStr) {
+      lastDateStr = ds;
+      clockDateEl.textContent = ds;
+    }
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  // ---------- WebGL Volumetric 3D Cloud Shader (Oriented on Vanta Clouds) ----------
+  var gl = null;
+  var glProg = null;
+  var glReady = false;
+  var quadBuf = null;
+  var uLoc = {};
+
+  var VS_SRC = [
+    'attribute vec2 aPos;',
+    'varying vec2 vUv;',
+    'void main() {',
+    '  vUv = aPos * 0.5 + 0.5;',
+    '  gl_Position = vec4(aPos, 0.0, 1.0);',
+    '}'
+  ].join('\n');
+
+  var FS_SRC = [
+    'precision highp float;',
+    'varying vec2 vUv;',
+    'uniform vec2 uRes;',
+    'uniform vec2 uMouse;',
+    'uniform float uTime;',
+    'uniform float uWind;',
+    'uniform float uCoverage;',
+    'uniform float uNight;',
+    'uniform float uFog;',
+    'uniform float uLightning;',
+    'uniform vec3 uSkyTop;',
+    'uniform vec3 uSkyHorizon;',
+    'uniform vec3 uCloudColor;',
+    'uniform vec3 uCloudShadow;',
+    'uniform vec3 uSunColor;',
+    'uniform vec3 uSunlight;',
+    'uniform vec3 uSunGlare;',
+    'uniform vec3 uSunDir;',
+    '',
+    'float hash(float p) {',
+    '  p = fract(p * 0.011);',
+    '  p *= (p + 7.5);',
+    '  p *= (p + p);',
+    '  return fract(p);',
+    '}',
+    '',
+    'float hash21(vec2 p) {',
+    '  p = fract(p * vec2(123.34, 456.21));',
+    '  p += dot(p, p + 45.32);',
+    '  return fract(p.x * p.y);',
+    '}',
+    '',
+    'float noise(vec3 x) {',
+    '  vec3 p = floor(x);',
+    '  vec3 f = fract(x);',
+    '  f = f * f * (3.0 - 2.0 * f);',
+    '  float n = p.x + p.y * 57.0 + 113.0 * p.z;',
+    '  return mix(',
+    '    mix(mix(hash(n + 0.0), hash(n + 1.0), f.x), mix(hash(n + 57.0), hash(n + 58.0), f.x), f.y),',
+    '    mix(mix(hash(n + 113.0), hash(n + 114.0), f.x), mix(hash(n + 170.0), hash(n + 171.0), f.x), f.y),',
+    '    f.z',
+    '  );',
+    '}',
+    '',
+    'float map5(vec3 p) {',
+    '  vec3 q = p - vec3(0.5, 0.01, 1.0) * (0.45 * uWind * uTime + 120.0);',
+    '  float f = 0.50000 * noise(q); q *= 2.02;',
+    '  f += 0.25000 * noise(q); q *= 2.03;',
+    '  f += 0.12500 * noise(q); q *= 2.01;',
+    '  f += 0.06250 * noise(q); q *= 2.02;',
+    '  f += 0.03125 * noise(q);',
+    '  float bias = mix(-0.95, -0.15, uCoverage);',
+    '  return clamp(bias - p.y + 1.75 * f, 0.0, 1.0);',
+    '}',
+    'float map4(vec3 p) {',
+    '  vec3 q = p - vec3(0.5, 0.01, 1.0) * (0.45 * uWind * uTime + 120.0);',
+    '  float f = 0.50000 * noise(q); q *= 2.02;',
+    '  f += 0.25000 * noise(q); q *= 2.03;',
+    '  f += 0.12500 * noise(q); q *= 2.01;',
+    '  f += 0.06250 * noise(q);',
+    '  float bias = mix(-0.95, -0.15, uCoverage);',
+    '  return clamp(bias - p.y + 1.75 * f, 0.0, 1.0);',
+    '}',
+    'float map3(vec3 p) {',
+    '  vec3 q = p - vec3(0.5, 0.01, 1.0) * (0.45 * uWind * uTime + 120.0);',
+    '  float f = 0.50000 * noise(q); q *= 2.02;',
+    '  f += 0.25000 * noise(q); q *= 2.03;',
+    '  f += 0.12500 * noise(q);',
+    '  float bias = mix(-0.95, -0.15, uCoverage);',
+    '  return clamp(bias - p.y + 1.75 * f, 0.0, 1.0);',
+    '}',
+    'float map2(vec3 p) {',
+    '  vec3 q = p - vec3(0.5, 0.01, 1.0) * (0.45 * uWind * uTime + 120.0);',
+    '  float f = 0.50000 * noise(q); q *= 2.02;',
+    '  f += 0.25000 * noise(q);',
+    '  float bias = mix(-0.95, -0.15, uCoverage);',
+    '  return clamp(bias - p.y + 1.75 * f, 0.0, 1.0);',
+    '}',
+    '',
+    'vec4 integrate(vec4 sum, float dif, float den, vec3 bgcol, float t) {',
+    '  vec3 lin = uCloudColor * (1.35 + uLightning * 1.4) + uSunlight * dif;',
+    '  vec4 col = vec4(mix(vec3(1.0, 0.96, 0.88), uCloudShadow, den), den);',
+    '  col.xyz *= lin;',
+    '  col.xyz = mix(col.xyz, bgcol, 1.0 - exp(-0.003 * t * t));',
+    '  col.a *= 0.40;',
+    '  col.rgb *= col.a;',
+    '  return sum + col * (1.0 - sum.a);',
+    '}',
+    '',
+    '#define MARCH(STEPS, MAPLOD) for (int i = 0; i < STEPS; i++) { vec3 pos = ro + t * rd; if (pos.y < -3.0 || pos.y > 2.0 || sum.a > 0.99) break; float den = MAPLOD(pos); if (den > 0.01) { float dif = clamp((den - MAPLOD(pos + 0.3 * sundir)) / 0.6, 0.0, 1.0); sum = integrate(sum, dif, den, bgcol, t); } t += max(0.075, 0.02 * t); }',
+    '',
+    'vec4 raymarch(vec3 ro, vec3 rd, vec3 bgcol, vec3 sundir) {',
+    '  vec4 sum = vec4(0.0);',
+    '  float t = 0.0;',
+    '  MARCH(16, map5);',
+    '  MARCH(20, map4);',
+    '  MARCH(24, map3);',
+    '  MARCH(28, map2);',
+    '  return clamp(sum, 0.0, 1.0);',
+    '}',
+    '',
+    'mat3 setCamera(vec3 ro, vec3 ta, float cr) {',
+    '  vec3 cw = normalize(ta - ro);',
+    '  vec3 cp = vec3(sin(cr), cos(cr), 0.0);',
+    '  vec3 cu = normalize(cross(cw, cp));',
+    '  vec3 cv = normalize(cross(cu, cw));',
+    '  return mat3(cu, cv, cw);',
+    '}',
+    '',
+    'void main() {',
+    '  vec2 p = (-uRes.xy + 2.0 * gl_FragCoord.xy) / uRes.y;',
+    '  float mx = uMouse.x * 0.14 + sin(uTime * 0.08 + 3.1415) * 0.18 + 0.25;',
+    '  float my = (0.5 - uMouse.y * 0.35) * 0.33 + 0.34;',
+    '  vec3 ro = 4.0 * normalize(vec3(sin(3.0 * mx), 0.42 * my, cos(3.0 * mx)));',
+    '  vec3 ta = vec3(0.0, -0.85, 0.0);',
+    '  mat3 ca = setCamera(ro, ta, 0.0);',
+    '  vec3 rd = ca * normalize(vec3(p.xy, 1.5));',
+    '',
+    '  vec3 sundir = normalize(uSunDir);',
+    '  float sun = clamp(dot(sundir, rd), 0.0, 1.0);',
+    '  float horizon = pow(1.0 - clamp(abs(rd.y), 0.0, 1.0), 2.4);',
+    '  vec3 col = mix(uSkyTop, uSkyHorizon, horizon);',
+    '  col += 0.26 * uSunColor * pow(sun, 8.0) * (1.0 - uNight * 0.5);',
+    '',
+    '  if (uNight > 0.05) {',
+    '    vec2 sp = rd.xy / max(0.25, abs(rd.z) + 0.5) * 140.0;',
+    '    vec2 cell = floor(sp);',
+    '    vec2 f = fract(sp) - 0.5;',
+    '    float h = hash21(cell);',
+    '    if (h > 0.985) {',
+    '      float d = length(f);',
+    '      float tw = 0.72 + 0.28 * sin(uTime * (1.5 + h * 4.0) + h * 40.0);',
+    '      col += vec3(0.85, 0.92, 1.0) * smoothstep(0.18, 0.0, d) * tw * uNight * (1.0 - uCoverage * 0.65);',
+    '    }',
+    '    float moonDisc = smoothstep(0.9986, 0.9992, dot(rd, sundir));',
+    '    col += vec3(0.95, 0.97, 1.0) * moonDisc * uNight * 0.9;',
+    '  }',
+    '',
+    '  vec4 res = raymarch(ro, rd, col, sundir);',
+    '  col = col * (1.0 - res.w) + res.xyz;',
+    '  col += 0.24 * uSunGlare * pow(sun, 4.0) * (1.0 - uNight * 0.6);',
+    '  col = mix(col, uSkyHorizon * 1.05, uFog * 0.45 * horizon);',
+    '  col += uLightning * vec3(0.75, 0.85, 1.0) * 0.35;',
+    '',
+    '  // Subtle filmic tone curve',
+    '  col = col / (1.0 + col * 0.16);',
+    '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
+    '}'
+  ].join('\n');
+
+  function compileShader(type, src) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return null;
+    return s;
+  }
+
+  function initWebGL() {
+    try {
+      gl = glCanvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'default' }) ||
+           glCanvas.getContext('experimental-webgl', { alpha: false, antialias: false, depth: false, stencil: false });
+      if (!gl) return false;
+
+      var vs = compileShader(gl.VERTEX_SHADER, VS_SRC);
+      var fs = compileShader(gl.FRAGMENT_SHADER, FS_SRC);
+      if (!vs || !fs) return false;
+
+      glProg = gl.createProgram();
+      gl.attachShader(glProg, vs);
+      gl.attachShader(glProg, fs);
+      gl.linkProgram(glProg);
+      if (!gl.getProgramParameter(glProg, gl.LINK_STATUS)) return false;
+
+      quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+      var names = ['uRes', 'uMouse', 'uTime', 'uWind', 'uCoverage', 'uNight', 'uFog', 'uLightning',
+        'uSkyTop', 'uSkyHorizon', 'uCloudColor', 'uCloudShadow', 'uSunColor', 'uSunlight', 'uSunGlare', 'uSunDir'];
+      for (var i = 0; i < names.length; i++) {
+        uLoc[names[i]] = gl.getUniformLocation(glProg, names[i]);
+      }
+      uLoc.aPos = gl.getAttribLocation(glProg, 'aPos');
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  glReady = initWebGL();
+
+  // ---------- Mouse Parallax ----------
+  var mouseX = 0, mouseY = 0, camX = 0, camY = 0;
+  window.addEventListener('pointermove', function (e) {
+    if (window.innerWidth > 0 && window.innerHeight > 0) {
+      mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+      mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+    }
+  }, { passive: true });
+
+  // ---------- Foreground Particle Pools (Rain, Snow, Mist, Lightning) ----------
+  var width = 1920, height = 1080;
+  var raindrops = [];
+  var snowflakes = [];
+  var mistBands = [];
+  var bolts = [];
+  var lightningFlash = 0;
+  var nextBoltAt = 2.5;
+
+  // Pre-baked snowflake glow sprite
+  var snowSprite = document.createElement('canvas');
+  snowSprite.width = 24;
+  snowSprite.height = 24;
+  (function () {
+    var sctx = snowSprite.getContext('2d');
+    var g = sctx.createRadialGradient(12, 12, 0, 12, 12, 12);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.45, 'rgba(230,242,255,0.55)');
+    g.addColorStop(1, 'rgba(230,242,255,0)');
+    sctx.fillStyle = g;
+    sctx.fillRect(0, 0, 24, 24);
+  })();
+
+  function initParticles() {
+    raindrops = [];
+    for (var i = 0; i < 190; i++) {
+      var depth = 0.35 + Math.random() * 0.65;
+      raindrops.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        len: 14 + depth * 26,
+        vy: 780 + depth * 640,
+        alpha: 0.14 + depth * 0.30,
+        lw: 0.7 + depth * 0.8
+      });
+    }
+
+    snowflakes = [];
+    for (var j = 0; j < 130; j++) {
+      var sd = 0.3 + Math.random() * 0.7;
+      snowflakes.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: 2.0 + sd * 4.5,
+        vy: 38 + sd * 62,
+        phase: Math.random() * Math.PI * 2,
+        sway: 14 + Math.random() * 22,
+        alpha: 0.32 + sd * 0.55
+      });
+    }
+
+    mistBands = [];
+    for (var m = 0; m < 6; m++) {
+      mistBands.push({
+        x: Math.random() * width,
+        y: height * (0.58 + m * 0.07),
+        w: width * (0.55 + Math.random() * 0.45),
+        h: height * (0.14 + Math.random() * 0.10),
+        vx: (12 + Math.random() * 18) * (m % 2 === 0 ? 1 : -1),
+        alpha: 0.05 + Math.random() * 0.06
+      });
+    }
+  }
+
+  function resize() {
+    width = window.innerWidth || 1920;
+    height = window.innerHeight || 1080;
+    fxCanvas.width = width;
+    fxCanvas.height = height;
+
+    if (glReady) {
+      // Scale ~0.42 just like Vanta Clouds' scale=3 for silky volumetric rendering at <3% GPU
+      var scale = 0.42;
+      glCanvas.width = Math.max(320, Math.round(width * scale));
+      glCanvas.height = Math.max(180, Math.round(height * scale));
+    }
+    initParticles();
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  function spawnLightningBolt() {
+    var x = width * (0.18 + Math.random() * 0.64);
+    var y = 0;
+    var segs = [{ x: x, y: y }];
+    var steps = 10 + Math.floor(Math.random() * 6);
+    var targetY = height * (0.48 + Math.random() * 0.25);
+    for (var i = 1; i <= steps; i++) {
+      x += (Math.random() - 0.5) * 65;
+      y = (i / steps) * targetY;
+      segs.push({ x: x, y: y });
+    }
+    bolts.push({ segs: segs, alpha: 0.95 });
+    lightningFlash = 1.0;
+  }
+
+  function drawFX(t, dt) {
+    fxCtx.clearRect(0, 0, width, height);
+    var inten = cfg.intensity / 100;
+
+    // 1. Soft Crepuscular Sun Glow & Atmospheric Rays
+    if (activePreset.beams > 0.04) {
+      fxCtx.save();
+      fxCtx.globalCompositeOperation = 'lighter';
+      var sunX = width * (0.5 + activePreset.sunDir[0] * 0.40);
+      var sunY = height * (0.34 - activePreset.sunDir[1] * 0.48);
+      var haloR = Math.max(width, height) * 0.55;
+      var halo = fxCtx.createRadialGradient(sunX, sunY, 0, sunX, sunY, haloR);
+      var ha = activePreset.beams * 0.14 * inten;
+      halo.addColorStop(0, 'rgba(255,244,214,' + ha.toFixed(3) + ')');
+      halo.addColorStop(0.35, 'rgba(255,228,185,' + (ha * 0.35).toFixed(3) + ')');
+      halo.addColorStop(1, 'rgba(255,228,185,0)');
+      fxCtx.fillStyle = halo;
+      fxCtx.fillRect(0, 0, width, height);
+      fxCtx.restore();
+    }
+
+    // 2. Mist / Fog Ribbons
+    if (activePreset.fog > 0.18) {
+      for (var m = 0; m < mistBands.length; m++) {
+        var mb = mistBands[m];
+        mb.x += mb.vx * dt;
+        if (mb.x > width + mb.w * 0.5) mb.x = -mb.w * 0.5;
+        if (mb.x < -mb.w * 0.6) mb.x = width + mb.w * 0.4;
+        var mg = fxCtx.createRadialGradient(mb.x, mb.y, 0, mb.x, mb.y, mb.w * 0.5);
+        var ma = mb.alpha * activePreset.fog * inten;
+        mg.addColorStop(0, 'rgba(220,232,245,' + ma.toFixed(3) + ')');
+        mg.addColorStop(1, 'rgba(220,232,245,0)');
+        fxCtx.fillStyle = mg;
+        fxCtx.fillRect(mb.x - mb.w * 0.5, mb.y - mb.h, mb.w, mb.h * 2);
+      }
+    }
+
+    // 3. Rain & Lightning
+    if (activePreset.rain > 0.05) {
+      var windVx = -140 * activePreset.wind;
+      var count = Math.min(raindrops.length, Math.round(raindrops.length * Math.min(1.2, activePreset.rain * inten)));
+      fxCtx.lineCap = 'round';
+      for (var i = 0; i < count; i++) {
+        var d = raindrops[i];
+        d.x += windVx * dt;
+        d.y += d.vy * dt;
+        if (d.y > height + 30) { d.y = -30; d.x = Math.random() * (width + 200); }
+        if (d.x < -40) d.x = width + 40;
+        fxCtx.strokeStyle = 'rgba(205,226,250,' + d.alpha.toFixed(3) + ')';
+        fxCtx.lineWidth = d.lw;
+        fxCtx.beginPath();
+        fxCtx.moveTo(d.x, d.y);
+        fxCtx.lineTo(d.x + windVx * 0.018, d.y + d.len);
+        fxCtx.stroke();
+      }
+    }
+
+    if (activePreset.storm > 0.2) {
+      if (t >= nextBoltAt) {
+        spawnLightningBolt();
+        nextBoltAt = t + 3.5 + Math.random() * 6.5;
+      }
+      for (var b = bolts.length - 1; b >= 0; b--) {
+        var bt = bolts[b];
+        bt.alpha -= dt * 3.8;
+        if (bt.alpha <= 0.02) { bolts.splice(b, 1); continue; }
+        fxCtx.strokeStyle = 'rgba(215,235,255,' + bt.alpha.toFixed(3) + ')';
+        fxCtx.lineWidth = 2.0;
+        fxCtx.beginPath();
+        fxCtx.moveTo(bt.segs[0].x, bt.segs[0].y);
+        for (var s = 1; s < bt.segs.length; s++) fxCtx.lineTo(bt.segs[s].x, bt.segs[s].y);
+        fxCtx.stroke();
+      }
+    }
+
+    // 4. Snowfall
+    if (activePreset.snow > 0.05) {
+      var sCount = Math.min(snowflakes.length, Math.round(snowflakes.length * Math.min(1.2, activePreset.snow * inten)));
+      for (var j = 0; j < sCount; j++) {
+        var f = snowflakes[j];
+        f.y += f.vy * dt;
+        f.x += (Math.sin(t * 1.1 + f.phase) * f.sway + 18 * activePreset.wind) * dt;
+        if (f.y > height + 16) { f.y = -16; f.x = Math.random() * width; }
+        if (f.x > width + 16) f.x = -16;
+        if (f.x < -16) f.x = width + 16;
+        fxCtx.globalAlpha = f.alpha;
+        fxCtx.drawImage(snowSprite, f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
+      }
+      fxCtx.globalAlpha = 1;
+    }
+  }
+
+  function lerpVal(a, b, t) { return a + (b - a) * t; }
+  function lerpVec(a, b, t) {
+    a[0] = lerpVal(a[0], b[0], t);
+    a[1] = lerpVal(a[1], b[1], t);
+    a[2] = lerpVal(a[2], b[2], t);
+  }
+
+  function stepPreset(dt) {
+    var k = Math.min(1, dt * 1.8);
+    lerpVec(activePreset.skyTop, targetPreset.skyTop, k);
+    lerpVec(activePreset.skyHorizon, targetPreset.skyHorizon, k);
+    lerpVec(activePreset.cloudColor, targetPreset.cloudColor, k);
+    lerpVec(activePreset.cloudShadow, targetPreset.cloudShadow, k);
+    lerpVec(activePreset.sunColor, targetPreset.sunColor, k);
+    lerpVec(activePreset.sunlightColor, targetPreset.sunlightColor, k);
+    lerpVec(activePreset.sunGlare, targetPreset.sunGlare, k);
+    lerpVec(activePreset.sunDir, targetPreset.sunDir, k);
+    activePreset.coverage = lerpVal(activePreset.coverage, targetPreset.coverage, k);
+    activePreset.wind = lerpVal(activePreset.wind, targetPreset.wind, k);
+    activePreset.night = lerpVal(activePreset.night, targetPreset.night, k);
+    activePreset.fog = lerpVal(activePreset.fog, targetPreset.fog, k);
+    activePreset.beams = lerpVal(activePreset.beams, targetPreset.beams, k);
+    activePreset.rain = lerpVal(activePreset.rain, targetPreset.rain, k);
+    activePreset.snow = lerpVal(activePreset.snow, targetPreset.snow, k);
+    activePreset.storm = lerpVal(activePreset.storm, targetPreset.storm, k);
+  }
+
+  function drawGL(t) {
+    if (!glReady) return;
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+    gl.useProgram(glProg);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.enableVertexAttribArray(uLoc.aPos);
+    gl.vertexAttribPointer(uLoc.aPos, 2, gl.FLOAT, false, 0, 0);
+
+    gl.uniform2f(uLoc.uRes, glCanvas.width, glCanvas.height);
+    gl.uniform2f(uLoc.uMouse, camX, camY);
+    gl.uniform1f(uLoc.uTime, t);
+    gl.uniform1f(uLoc.uWind, activePreset.wind);
+    gl.uniform1f(uLoc.uCoverage, activePreset.coverage);
+    gl.uniform1f(uLoc.uNight, activePreset.night);
+    gl.uniform1f(uLoc.uFog, activePreset.fog);
+    gl.uniform1f(uLoc.uLightning, lightningFlash);
+    gl.uniform3fv(uLoc.uSkyTop, activePreset.skyTop);
+    gl.uniform3fv(uLoc.uSkyHorizon, activePreset.skyHorizon);
+    gl.uniform3fv(uLoc.uCloudColor, activePreset.cloudColor);
+    gl.uniform3fv(uLoc.uCloudShadow, activePreset.cloudShadow);
+    gl.uniform3fv(uLoc.uSunColor, activePreset.sunColor);
+    gl.uniform3fv(uLoc.uSunlight, activePreset.sunlightColor);
+    gl.uniform3fv(uLoc.uSunGlare, activePreset.sunGlare);
+    gl.uniform3fv(uLoc.uSunDir, activePreset.sunDir);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  // ---------- Weather API + 30-Minute Cache ----------
+  var CACHE_KEY = 'arkuzo_live_weather_v1';
+  var CACHE_TTL_MS = 30 * 60 * 1000;
+
+  function parseLocationOpt() {
+    if (!cfg.locationRaw) return null;
+    try {
+      var o = JSON.parse(cfg.locationRaw);
+      if (o && typeof o.lat === 'number' && typeof o.lon === 'number') return o;
+    } catch (e) {}
+    return null;
+  }
+
+  function mapWmoToPreset(code, isDay, sunriseIso, sunsetIso) {
+    // Golden hour check within +-55 mins of sunrise/sunset
+    var nowMs = Date.now();
+    var isGolden = false;
+    try {
+      if (sunriseIso && sunsetIso) {
+        var sr = Date.parse(sunriseIso);
+        var ss = Date.parse(sunsetIso);
+        if (Math.abs(nowMs - sr) < 55 * 60 * 1000 || Math.abs(nowMs - ss) < 55 * 60 * 1000) {
+          isGolden = true;
+        }
+      }
+    } catch (e) {}
+
+    if (code >= 95) return { key: 'Thunderstorm', label: 'Thunderstorm' };
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { key: 'Snowfall', label: 'Snowfall' };
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return { key: 'Heavy Rain', label: 'Rain' };
+    if (code === 45 || code === 48) return { key: 'Misty Fog', label: 'Foggy' };
+    if (code === 0) {
+      if (!isDay) return { key: 'Starry Night', label: 'Clear Night' };
+      return isGolden ? { key: 'Golden Sunset', label: 'Golden Hour' } : { key: 'Clear Day', label: 'Clear Sky' };
+    }
+    if (!isDay) return { key: 'Starry Night', label: 'Cloudy Night' };
+    if (isGolden) return { key: 'Golden Sunset', label: 'Golden Clouds' };
+    return { key: 'Partly Cloudy', label: code >= 3 ? 'Overcast' : 'Partly Cloudy' };
+  }
+
+  function formatTemp(c) {
+    if (c == null || isNaN(c)) return '--°';
+    if (cfg.units.indexOf('Fahrenheit') !== -1) {
+      return Math.round(c * 9 / 5 + 32) + '°F';
+    }
+    return Math.round(c) + '°C';
+  }
+
+  function updateHudAndPreset() {
+    var mode = cfg.weatherMode;
+    var presetKey = mode;
+    var condText = mode;
+    var iconKey = (PRESETS[mode] && PRESETS[mode].icon) || 'partly-cloudy';
+
+    if (mode === 'Auto (Live)') {
+      if (liveWeather) {
+        var mapped = mapWmoToPreset(liveWeather.code, liveWeather.isDay, liveWeather.sunrise, liveWeather.sunset);
+        presetKey = mapped.key;
+        condText = mapped.label;
+        iconKey = PRESETS[presetKey].icon;
+      } else {
+        presetKey = 'Partly Cloudy';
+        condText = 'Fetching weather...';
+      }
+    }
+
+    targetPreset = PRESETS[presetKey] || PRESETS['Partly Cloudy'];
+    if (hudIconEl) hudIconEl.innerHTML = SVG_ICONS[iconKey] || SVG_ICONS['partly-cloudy'];
+    if (hudCondEl) hudCondEl.textContent = condText;
+
+    if (liveWeather) {
+      hudTempEl.textContent = formatTemp(liveWeather.tempC);
+      hudFeelsEl.textContent = formatTemp(liveWeather.feelsC);
+      hudWindEl.textContent = Math.round(liveWeather.windKmh) + ' km/h';
+      hudHumEl.textContent = Math.round(liveWeather.humidity) + '%';
+      hudLocEl.textContent = liveWeather.locName || 'Local Weather';
+    } else {
+      hudTempEl.textContent = mode === 'Auto (Live)' ? '--°' : (presetKey === 'Snowfall' ? '-2°C' : (presetKey === 'Clear Day' ? '22°C' : '16°C'));
+      hudFeelsEl.textContent = '--°';
+      hudWindEl.textContent = Math.round(targetPreset.wind * 14) + ' km/h';
+      hudHumEl.textContent = presetKey === 'Heavy Rain' ? '88%' : '54%';
+      hudLocEl.textContent = mode === 'Auto (Live)' ? 'Locating...' : 'Preview · ' + mode;
+    }
+  }
+
+  function fetchWeatherFor(loc, forceRefresh) {
+    try {
+      if (!forceRefresh) {
+        var cachedRaw = localStorage.getItem(CACHE_KEY);
+        if (cachedRaw) {
+          var cached = JSON.parse(cachedRaw);
+          if (cached && cached.ts && (Date.now() - cached.ts) < CACHE_TTL_MS &&
+              Math.abs(cached.lat - loc.lat) < 0.05 && Math.abs(cached.lon - loc.lon) < 0.05) {
+            liveWeather = cached.data;
+            updateHudAndPreset();
+            return;
+          }
+        }
+      }
+    } catch (e) {}
+
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + loc.lat + '&longitude=' + loc.lon +
+      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&daily=sunrise,sunset&timezone=auto';
+
+    fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.current) return;
+      var cur = d.current;
+      var daily = d.daily || {};
+      liveWeather = {
+        tempC: cur.temperature_2m,
+        feelsC: cur.apparent_temperature,
+        humidity: cur.relative_humidity_2m,
+        code: cur.weather_code,
+        windKmh: cur.wind_speed_10m,
+        isDay: cur.is_day === 1,
+        sunrise: (daily.sunrise && daily.sunrise[0]) || null,
+        sunset: (daily.sunset && daily.sunset[0]) || null,
+        locName: loc.name || 'Local Weather'
+      };
+      try {
+        localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), lat: loc.lat, lon: loc.lon, data: liveWeather }));
+      } catch (e) {}
+      updateHudAndPreset();
+    }).catch(function () {});
+  }
+
+  function refreshWeather(forceRefresh) {
+    var manualLoc = parseLocationOpt();
+    if (manualLoc) {
+      fetchWeatherFor(manualLoc, forceRefresh);
+      return;
+    }
+
+    // Auto IP fallback when no location saved yet
+    try {
+      var cachedRaw = localStorage.getItem(CACHE_KEY);
+      if (!forceRefresh && cachedRaw) {
+        var cached = JSON.parse(cachedRaw);
+        if (cached && cached.ts && (Date.now() - cached.ts) < CACHE_TTL_MS && cached.data) {
+          liveWeather = cached.data;
+          updateHudAndPreset();
+          return;
+        }
+      }
+    } catch (e) {}
+
+    fetch('https://ipwho.is/').then(function (r) { return r.json(); }).then(function (ip) {
+      if (ip && ip.latitude && ip.longitude) {
+        fetchWeatherFor({
+          lat: Number(ip.latitude),
+          lon: Number(ip.longitude),
+          name: ip.city ? (ip.city + (ip.country ? ', ' + ip.country : '')) : 'Local Weather'
+        }, true);
+      }
+    }).catch(function () {
+      fetch('https://get.geojs.io/v1/ip/geo.json').then(function (r) { return r.json(); }).then(function (g) {
+        if (g && g.latitude && g.longitude) {
+          fetchWeatherFor({
+            lat: Number(g.latitude),
+            lon: Number(g.longitude),
+            name: g.city ? (g.city + (g.country ? ', ' + g.country : '')) : 'Local Weather'
+          }, true);
+        }
+      }).catch(function () {});
+    });
+  }
+
+  // ---------- Preview Mode (?preview=day|sunset|rain|snow|night) ----------
+  var previewMatch = window.location.search.match(/[?&]preview=([a-z]+)/i);
+  if (previewMatch) {
+    var pm = previewMatch[1].toLowerCase();
+    var map = {
+      day: { mode: 'Clear Day', temp: 22, feels: 21, wind: 11, hum: 46, cond: 'Clear Sky', loc: 'Berlin, Germany' },
+      sunset: { mode: 'Golden Sunset', temp: 19, feels: 18, wind: 14, hum: 58, cond: 'Golden Hour', loc: 'Zurich, Switzerland' },
+      rain: { mode: 'Heavy Rain', temp: 12, feels: 10, wind: 24, hum: 89, cond: 'Heavy Rain', loc: 'London, UK' },
+      snow: { mode: 'Snowfall', temp: -3, feels: -7, wind: 12, hum: 84, cond: 'Snowfall', loc: 'Oslo, Norway' },
+      night: { mode: 'Starry Night', temp: 9, feels: 8, wind: 8, hum: 62, cond: 'Clear Night', loc: 'Vienna, Austria' }
+    };
+    var pv = map[pm] || map.day;
+    cfg.weatherMode = pv.mode;
+    liveWeather = { tempC: pv.temp, feelsC: pv.feels, windKmh: pv.wind, humidity: pv.hum, locName: pv.loc, code: 0, isDay: pm !== 'night' };
+    targetPreset = PRESETS[pv.mode];
+    activePreset = clonePreset(targetPreset);
+    updateHudAndPreset();
+    if (hudCondEl) hudCondEl.textContent = pv.cond;
+  } else {
+    refreshWeather(false);
+    setInterval(function () { refreshWeather(true); }, CACHE_TTL_MS);
+  }
+
+  // ---------- Render Loop ----------
+  var simTime = 0;
+  var lastNow = 0;
+  var rafId = 0;
+
+  function frame(now) {
+    rafId = 0;
+    if (isPaused || document.hidden) return;
+    var targetFps = isIdle ? 24 : 60;
+    var minStep = 1000 / targetFps;
+
+    if (!lastNow || now - lastNow >= minStep - 1.5) {
+      var dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0.016;
+      lastNow = now;
+      simTime += dt;
+
+      var ease = 1 - Math.exp(-dt * 3.0);
+      camX += (mouseX - camX) * ease;
+      camY += (mouseY - camY) * ease;
+      lightningFlash = Math.max(0, lightningFlash - dt * 3.2);
+
+      stepPreset(dt);
+      drawGL(simTime);
+      drawFX(simTime, dt);
+    }
+    rafId = requestAnimationFrame(frame);
+  }
+
+  function startLoop() {
+    if (!rafId && !isPaused && !document.hidden) {
+      lastNow = 0;
+      rafId = requestAnimationFrame(frame);
+    }
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !isPaused) startLoop();
+  });
+
+  if (window.arkuzo) {
+    if (window.arkuzo.onPause) {
+      window.arkuzo.onPause(function (paused) {
+        isPaused = !!paused;
+        if (isPaused) {
+          if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        } else {
+          startLoop();
+        }
+      });
+    }
+    if (window.arkuzo.onIdle) {
+      window.arkuzo.onIdle(function (idle) { isIdle = !!idle; });
+    }
+  }
+
+  function applyOption(id, val) {
+    if (id === 'location') {
+      cfg.locationRaw = String(val || '');
+      if (!previewMatch) refreshWeather(true);
+    } else if (id === 'weatherMode') {
+      cfg.weatherMode = String(val || 'Auto (Live)');
+      updateHudAndPreset();
+    } else if (id === 'units') {
+      cfg.units = String(val || 'Celsius (°C)');
+      updateHudAndPreset();
+    } else if (id === 'intensity') {
+      cfg.intensity = Math.max(30, Math.min(150, Number(val) || 100));
+    } else if (id === 'showHud') {
+      cfg.showHud = val === true || String(val).toLowerCase() === 'true';
+      if (hudEl) hudEl.hidden = !cfg.showHud;
+    } else if (id === 'showClock') {
+      cfg.showClock = val === true || String(val).toLowerCase() === 'true';
+      if (clockEl) clockEl.hidden = !cfg.showClock;
+      if (cfg.showClock) tickClock();
+    } else if (id === 'hudOpacity') {
+      cfg.hudOpacity = Math.max(20, Math.min(100, Number(val) || 72));
+      if (hudEl) hudEl.style.setProperty('--hud-alpha', (cfg.hudOpacity / 100).toFixed(2));
+    }
+  }
+
+  if (window.octos && octos.UserOptions) {
+    try {
+      var uo = new octos.UserOptions();
+      var onOpt = function (ev) { if (ev && ev.id) applyOption(ev.id, ev.value); };
+      uo.on('load', onOpt);
+      uo.on('change', onOpt);
+      uo.requestOptions().then(function (all) {
+        for (var k in all) {
+          if (Object.prototype.hasOwnProperty.call(all, k)) applyOption(k, all[k].value);
+        }
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  if (previewMatch) {
+    drawGL(2.0);
+    drawFX(2.0, 0.016);
+  }
+  startLoop();
+})();

@@ -377,6 +377,17 @@ namespace Arkuzo
                     string wid = Convert.ToString(msg.ContainsKey("id") ? msg["id"] : "");
                     UninstallWorkshopTheme(wid);
                 }
+                else if (type == "detectLocation")
+                {
+                    string oid = Convert.ToString(msg.ContainsKey("optionId") ? msg["optionId"] : "location");
+                    DetectLocationAsync(oid);
+                }
+                else if (type == "searchLocation")
+                {
+                    string oid = Convert.ToString(msg.ContainsKey("optionId") ? msg["optionId"] : "location");
+                    string q = Convert.ToString(msg.ContainsKey("query") ? msg["query"] : "");
+                    SearchLocationAsync(oid, q);
+                }
             }
             catch { }
         }
@@ -708,6 +719,41 @@ namespace Arkuzo
             SyncAudioCaptureState();
             PushFullState();
             FetchWorkshopAsync(false);
+        }
+
+        private async void DetectLocationAsync(string optionId)
+        {
+            LocationResult res = await LocationService.DetectDeviceLocationAsync();
+            if (_uiWeb == null) return;
+            try
+            {
+                Dictionary<string, object> msg = new Dictionary<string, object>();
+                msg["type"] = "locationDetected";
+                msg["optionId"] = optionId;
+                msg["ok"] = res.Ok;
+                msg["name"] = res.Name ?? "";
+                msg["lat"] = res.Lat;
+                msg["lon"] = res.Lon;
+                msg["source"] = res.Source ?? "";
+                msg["error"] = res.Error ?? "";
+                _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+            }
+            catch { }
+        }
+
+        private async void SearchLocationAsync(string optionId, string query)
+        {
+            List<Dictionary<string, object>> results = await LocationService.SearchCitiesAsync(query);
+            if (_uiWeb == null) return;
+            try
+            {
+                Dictionary<string, object> msg = new Dictionary<string, object>();
+                msg["type"] = "locationResults";
+                msg["optionId"] = optionId;
+                msg["results"] = results;
+                _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+            }
+            catch { }
         }
 
         private void PushUpdateAvailable(UpdateInfo info, bool openModal)

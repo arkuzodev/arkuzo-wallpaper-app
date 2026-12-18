@@ -38,6 +38,9 @@ namespace Arkuzo
         private static extern bool IsIconic(IntPtr hWnd);
 
         [DllImport("user32.dll")]
+        private static extern bool IsZoomed(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -52,7 +55,12 @@ namespace Arkuzo
         [DllImport("dwmapi.dll")]
         private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
 
+        [DllImport("shell32.dll")]
+        private static extern int SHQueryUserNotificationState(out int pquns);
+
         private const int DWMWA_CLOAKED = 14;
+        private const int QUNS_BUSY = 2;
+        private const int QUNS_RUNNING_D3D_FULL_SCREEN = 3;
         private const uint IdleThresholdMs = 20000;
 
         private readonly Timer _timer;
@@ -143,33 +151,31 @@ namespace Arkuzo
         {
             if (_sessionLocked) return true;
 
-            IntPtr fg = GetForegroundWindow();
-            if (fg == IntPtr.Zero) return false;
-
-            if (IsWindowVisible(fg) && !IsIconic(fg))
-            {
-                uint fgPid;
-                GetWindowThreadProcessId(fg, out fgPid);
-                if ((int)fgPid == _ownPid)
-                {
-                    return false;
-                }
-
-                StringBuilder fgSb = new StringBuilder(128);
-                GetClassName(fg, fgSb, fgSb.Capacity);
-                string fgCls = fgSb.ToString();
-                bool isDesktopOrTray = (fgCls == "Progman" || fgCls == "WorkerW" || fgCls == "Shell_TrayWnd" || fgCls == "Shell_SecondaryTrayWnd" || fgCls == "NotifyIconOverflowWindow");
-                if (!isDesktopOrTray)
-                {
-                    // Another application window is in focus -> freeze to static frame
-                    return true;
-                }
-            }
-
             Rectangle work = Screen.PrimaryScreen.WorkingArea;
             Rectangle full = Screen.PrimaryScreen.Bounds;
             long areaWork = (long)work.Width * work.Height;
             if (areaWork <= 0) return false;
+
+            IntPtr fg = GetForegroundWindow();
+            if (fg != IntPtr.Zero && IsWindowVisible(fg) && !IsIconic(fg))
+            {
+                uint fgPid;
+                GetWindowThreadProcessId(fg, out fgPid);
+                if ((int)fgPid == _ownPid && !IsZoomed(fg))
+                {
+                    return false;
+                }
+            }
+
+            try
+            {
+                int quns;
+                if (SHQueryUserNotificationState(out quns) == 0 && (quns == QUNS_BUSY || quns == QUNS_RUNNING_D3D_FULL_SCREEN))
+                {
+                    return true;
+                }
+            }
+            catch { }
 
             bool foundCover = false;
             EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
@@ -200,20 +206,23 @@ namespace Arkuzo
                 Rectangle winRect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
                 if (winRect.Width <= 0 || winRect.Height <= 0) return true;
 
-                // Fullscreen app covering primary monitor
+                // Fullscreen app or borderless game covering primary monitor
                 if (r.Left <= full.Left + 4 && r.Top <= full.Top + 4 && winRect.Width >= full.Width - 8 && winRect.Height >= full.Height - 8)
                 {
                     foundCover = true;
                     return false;
                 }
 
-                // Maximized or large window covering >= 90% of primary work area
-                Rectangle inter = Rectangle.Intersect(winRect, work);
-                long interArea = (long)inter.Width * inter.Height;
-                if ((double)interArea / areaWork >= 0.90)
+                // Maximized window covering >= 95% of primary work area
+                if (IsZoomed(hwnd))
                 {
-                    foundCover = true;
-                    return false;
+                    Rectangle inter = Rectangle.Intersect(winRect, work);
+                    long interArea = (long)inter.Width * inter.Height;
+                    if ((double)interArea / areaWork >= 0.95)
+                    {
+                        foundCover = true;
+                        return false;
+                    }
                 }
 
                 return true;

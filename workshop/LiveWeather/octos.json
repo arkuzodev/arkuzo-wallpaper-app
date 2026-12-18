@@ -1,0 +1,63 @@
+{
+  "name": "Live Weather",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "description": "Near-realistic volumetric 3D clouds, sunbeams, rain, snow, and storms driven by your live local weather (30-min cache).",
+  "entry": "index.html",
+  "image": "image.png",
+  "options": {
+    "location": {
+      "type": "location",
+      "label": "Location",
+      "value": ""
+    },
+    "weatherMode": {
+      "type": "select",
+      "label": "Weather Mode",
+      "options": [
+        "Auto (Live)",
+        "Clear Day",
+        "Golden Sunset",
+        "Starry Night",
+        "Partly Cloudy",
+        "Heavy Rain",
+        "Thunderstorm",
+        "Snowfall",
+        "Misty Fog"
+      ],
+      "value": "Auto (Live)"
+    },
+    "units": {
+      "type": "select",
+      "label": "Temperature Units",
+      "options": ["Celsius (°C)", "Fahrenheit (°F)"],
+      "value": "Celsius (°C)"
+    },
+    "intensity": {
+      "type": "range",
+      "label": "Weather Intensity",
+      "min": 30,
+      "max": 150,
+      "step": 5,
+      "value": 100
+    },
+    "showHud": {
+      "type": "checkbox",
+      "label": "Show Weather HUD",
+      "value": true
+    },
+    "showClock": {
+      "type": "checkbox",
+      "label": "Show Clock",
+      "value": true
+    },
+    "hudOpacity": {
+      "type": "range",
+      "label": "HUD Glass Opacity",
+      "min": 20,
+      "max": 100,
+      "step": 5,
+      "value": 72
+    }
+  }
+}

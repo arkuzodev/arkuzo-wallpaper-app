@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Weather</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="sky-gl"></canvas>
+  <canvas id="fx-canvas"></canvas>
+
+  <div id="weather-clock" class="weather-clock">
+    <div id="clock-time" class="clock-time">00:00</div>
+    <div id="clock-date" class="clock-date"></div>
+  </div>
+
+  <aside id="weather-hud" class="weather-hud">
+    <div class="hud-top">
+      <div id="hud-icon" class="hud-icon"></div>
+      <div class="hud-main">
+        <div id="hud-temp" class="hud-temp">--°</div>
+        <div id="hud-cond" class="hud-cond">Loading weather...</div>
+      </div>
+    </div>
+    <div class="hud-loc" id="hud-loc">Detecting location...</div>
+    <div class="hud-stats">
+      <div class="stat"><span>Feels</span><b id="hud-feels">--°</b></div>
+      <div class="stat"><span>Wind</span><b id="hud-wind">-- km/h</b></div>
+      <div class="stat"><span>Humidity</span><b id="hud-hum">--%</b></div>
+    </div>
+  </aside>
+
+  <script src="weather.js"></script>
+</body>
+</html>

@@ -630,9 +630,109 @@
         cRow.appendChild(cLbl);
         cRow.appendChild(cBtn);
         inspOptions.appendChild(cRow);
+      } else if (opt.type === 'location') {
+        var locBlk = document.createElement('div');
+        locBlk.className = 'opt-block';
+        var locLbl = document.createElement('span');
+        locLbl.className = 'opt-label';
+        locLbl.textContent = opt.label;
+        locBlk.appendChild(locLbl);
+
+        var parsedLoc = null;
+        if (val && typeof val === 'string') {
+          try { parsedLoc = JSON.parse(val); } catch (e) {}
+        } else if (val && typeof val === 'object') {
+          parsedLoc = val;
+        }
+
+        var locWrap = document.createElement('div');
+        locWrap.className = 'loc-wrap';
+
+        var locRow = document.createElement('div');
+        locRow.className = 'loc-row';
+
+        var locInp = document.createElement('input');
+        locInp.type = 'text';
+        locInp.className = 'loc-input';
+        locInp.placeholder = 'Search city (or Auto)...';
+        locInp.value = parsedLoc && parsedLoc.name ? parsedLoc.name : (typeof val === 'string' ? val : '');
+
+        var locBtn = document.createElement('button');
+        locBtn.type = 'button';
+        locBtn.className = 'loc-btn';
+        locBtn.title = 'Use Device Location';
+        locBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+
+        var locMenu = document.createElement('div');
+        locMenu.className = 'loc-menu';
+        locMenu.hidden = true;
+
+        var locHint = document.createElement('div');
+        locHint.className = 'loc-hint';
+        if (parsedLoc && typeof parsedLoc.lat === 'number' && typeof parsedLoc.lon === 'number') {
+          locHint.textContent = (parsedLoc.source === 'device' ? 'Device GPS · ' : (parsedLoc.source === 'ip' ? 'IP Location · ' : '')) + parsedLoc.lat.toFixed(2) + ', ' + parsedLoc.lon.toFixed(2);
+        } else {
+          locHint.textContent = 'Leave empty for automatic local weather';
+        }
+
+        activeLocationPickers[opt.id] = { input: locInp, menu: locMenu, hint: locHint, btn: locBtn, vals: vals };
+
+        var searchTimer = null;
+        locInp.addEventListener('input', function () {
+          var q = locInp.value.trim();
+          clearTimeout(searchTimer);
+          if (!q) {
+            locMenu.hidden = true;
+            vals[opt.id] = '';
+            locHint.textContent = 'Automatic local weather';
+            send({ type: 'setOption', id: opt.id, value: '' });
+            return;
+          }
+          if (q.length < 2) {
+            locMenu.hidden = true;
+            return;
+          }
+          searchTimer = setTimeout(function () {
+            send({ type: 'searchLocation', optionId: opt.id, query: q });
+          }, 260);
+        });
+
+        locBtn.addEventListener('click', function () {
+          locBtn.disabled = true;
+          locBtn.classList.add('spinning');
+          locHint.textContent = 'Detecting device location...';
+          send({ type: 'detectLocation', optionId: opt.id });
+        });
+
+        locRow.appendChild(locInp);
+        locRow.appendChild(locBtn);
+        locWrap.appendChild(locRow);
+        locWrap.appendChild(locMenu);
+        locBlk.appendChild(locWrap);
+        locBlk.appendChild(locHint);
+        inspOptions.appendChild(locBlk);
+      } else if (opt.type === 'text') {
+        var txtBlk = document.createElement('div');
+        txtBlk.className = 'opt-block';
+        var txtLbl = document.createElement('span');
+        txtLbl.className = 'opt-label';
+        txtLbl.textContent = opt.label;
+        var txtInp = document.createElement('input');
+        txtInp.type = 'text';
+        txtInp.className = 'loc-input';
+        txtInp.value = String(val || '');
+        txtInp.addEventListener('change', function () {
+          vals[opt.id] = txtInp.value;
+          send({ type: 'setOption', id: opt.id, value: txtInp.value });
+        });
+        txtBlk.appendChild(txtLbl);
+        txtBlk.appendChild(txtInp);
+        inspOptions.appendChild(txtBlk);
       }
     });
   }
+
+  var activeLocationPickers = {};
 
   function renderWorkshop() {
     workshopGrid.innerHTML = '';
@@ -775,6 +875,47 @@
       } else if (m.type === 'workshopInstallResult') {
         if (m.id) delete installingIds[m.id];
         renderWorkshop();
+      } else if (m.type === 'locationResults') {
+        var pk = activeLocationPickers[m.optionId || 'location'];
+        if (!pk) return;
+        pk.menu.innerHTML = '';
+        var list = m.results || [];
+        if (!list.length) {
+          pk.menu.hidden = true;
+          return;
+        }
+        list.forEach(function (r) {
+          var label = r.name + (r.admin1 ? ', ' + r.admin1 : '') + (r.country ? ', ' + r.country : '');
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'loc-item';
+          btn.textContent = label;
+          btn.addEventListener('click', function () {
+            var payload = JSON.stringify({ name: r.name + (r.country ? ', ' + r.country : ''), lat: r.lat, lon: r.lon, source: 'manual' });
+            pk.input.value = r.name + (r.country ? ', ' + r.country : '');
+            pk.hint.textContent = r.lat.toFixed(2) + ', ' + r.lon.toFixed(2);
+            pk.menu.hidden = true;
+            pk.vals[m.optionId || 'location'] = payload;
+            send({ type: 'setOption', id: m.optionId || 'location', value: payload });
+          });
+          pk.menu.appendChild(btn);
+        });
+        pk.menu.hidden = false;
+      } else if (m.type === 'locationDetected') {
+        var pk2 = activeLocationPickers[m.optionId || 'location'];
+        if (!pk2) return;
+        pk2.btn.disabled = false;
+        pk2.btn.classList.remove('spinning');
+        pk2.menu.hidden = true;
+        if (m.ok) {
+          var payload2 = JSON.stringify({ name: m.name, lat: m.lat, lon: m.lon, source: m.source || 'device' });
+          pk2.input.value = m.name || '';
+          pk2.hint.textContent = (m.source === 'device' ? 'Device GPS · ' : 'IP Location · ') + Number(m.lat).toFixed(2) + ', ' + Number(m.lon).toFixed(2);
+          pk2.vals[m.optionId || 'location'] = payload2;
+          send({ type: 'setOption', id: m.optionId || 'location', value: payload2 });
+        } else {
+          pk2.hint.textContent = m.error || 'Could not detect location';
+        }
       }
     });
   }
