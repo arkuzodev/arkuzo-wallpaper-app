@@ -94,6 +94,11 @@ namespace Arkuzo
             d["weatherUnits"] = "Celsius (°C)";
             d["glassOpacity"] = 74;
             d["widgetScale"] = 100;
+            d["widgetStyle"] = "Obsidian Glass";
+            d["showAgents"] = false;
+            d["agentsX"] = 0.03;
+            d["agentsY"] = 0.04;
+            d["agentsScale"] = 1.0;
             return d;
         }
 
@@ -108,6 +113,9 @@ namespace Arkuzo
             Overlay["weatherX"] = 0.03;
             Overlay["weatherY"] = 0.74;
             Overlay["weatherScale"] = 1.0;
+            Overlay["agentsX"] = 0.03;
+            Overlay["agentsY"] = 0.04;
+            Overlay["agentsScale"] = 1.0;
             SaveConfig();
         }
 
@@ -123,6 +131,13 @@ namespace Arkuzo
             if (Overlay == null || !Overlay.ContainsKey("showPc") || Overlay["showPc"] == null) return true;
             try { return Convert.ToBoolean(Overlay["showPc"]); }
             catch { return true; }
+        }
+
+        public bool IsAgentsOverlayEnabled()
+        {
+            if (Overlay == null || !Overlay.ContainsKey("showAgents") || Overlay["showAgents"] == null) return false;
+            try { return Convert.ToBoolean(Overlay["showAgents"]); }
+            catch { return false; }
         }
 
         public void Load()

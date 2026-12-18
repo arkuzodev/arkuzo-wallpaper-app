@@ -1,114 +1,191 @@
-/* Rhythm: Audio-Reactive Center Heartbeat Wave on Pure Obsidian Black */
+/* Rhythm v2: Multi-Pass WebGL Audio-Reactive Dual-Spectrum Plasma Portal */
 (function () {
   'use strict';
 
   var canvas = document.getElementById('rhythm-canvas');
   if (!canvas) return;
-  var ctx = canvas.getContext('2d', { alpha: false });
 
-  var clockEl = document.getElementById('rhythm-clock');
-  var clockTimeEl = document.getElementById('clock-time');
-  var clockDateEl = document.getElementById('clock-date');
+  var gl = canvas.getContext('webgl', {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    powerPreference: 'high-performance'
+  });
+  if (!gl) return;
 
   var PALETTES = {
-    'Pulse White': {
-      core: '255, 255, 255',
-      mid: '186, 226, 255',
-      glow: '125, 211, 252',
-      aura: '88, 166, 255'
+    'Aether (Cyan & Violet)': {
+      left: [0.16, 0.72, 1.00],
+      right: [0.66, 0.34, 1.00],
+      core: [0.88, 0.96, 1.00],
+      ember: [1.00, 0.64, 0.36],
+      bg: [0.014, 0.026, 0.062]
     },
-    'Crimson Heartbeat': {
-      core: '255, 232, 236',
-      mid: '255, 82, 110',
-      glow: '239, 35, 78',
-      aura: '190, 18, 60'
+    'Solar Rift': {
+      left: [1.00, 0.56, 0.16],
+      right: [0.96, 0.22, 0.46],
+      core: [1.00, 0.94, 0.82],
+      ember: [1.00, 0.86, 0.44],
+      bg: [0.045, 0.016, 0.012]
     },
-    'Cyber Cyan': {
-      core: '235, 253, 255',
-      mid: '56, 189, 248',
-      glow: '14, 165, 233',
-      aura: '6, 182, 212'
+    'Crimson Pulse': {
+      left: [1.00, 0.20, 0.34],
+      right: [0.62, 0.14, 0.92],
+      core: [1.00, 0.88, 0.92],
+      ember: [1.00, 0.55, 0.30],
+      bg: [0.042, 0.010, 0.028]
     },
-    'Ultraviolet': {
-      core: '248, 240, 255',
-      mid: '192, 132, 252',
-      glow: '147, 51, 234',
-      aura: '126, 34, 206'
+    'Emerald Nova': {
+      left: [0.10, 0.92, 0.68],
+      right: [0.18, 0.62, 1.00],
+      core: [0.88, 1.00, 0.96],
+      ember: [0.76, 1.00, 0.54],
+      bg: [0.008, 0.032, 0.030]
     },
-    'Emerald Vital': {
-      core: '236, 255, 246',
-      mid: '52, 211, 153',
-      glow: '16, 185, 129',
-      aura: '5, 150, 105'
+    'Astral Silver': {
+      left: [0.58, 0.78, 0.98],
+      right: [0.82, 0.76, 1.00],
+      core: [0.96, 0.98, 1.00],
+      ember: [1.00, 0.84, 0.66],
+      bg: [0.018, 0.022, 0.036]
     }
   };
 
   var cfg = {
-    theme: 'Pulse White',
-    waveStyle: 'Heartbeat Silk',
-    sensitivity: 115,
-    glow: 75,
-    echoLayers: 4,
-    idlePulse: true,
-    showMirrorBars: false,
-    showClock: false
+    theme: 'Aether (Cyan & Violet)',
+    colorLeft: '#29b8ff',
+    colorRight: '#a857ff',
+    colorCore: '#e0f5ff',
+    colorEmber: '#ffa35c',
+    colorBg: '#050a18',
+    rainbow: false,
+    sensitivity: 120,
+    bloom: 85,
+    turbulence: 80,
+    sparks: 75,
+    solarWind: true,
+    windAngle: 25,
+    windSpeed: 80,
+    fps: 60
   };
+
+  var COLOR_KEYS = {
+    colorLeft: true,
+    colorRight: true,
+    colorCore: true,
+    colorEmber: true,
+    colorBg: true
+  };
+  var customColorOverride = false;
+
+  function hexToRgb01(hex, fallback) {
+    if (typeof hex !== 'string') return fallback;
+    var m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+    if (!m) return fallback;
+    var n = parseInt(m[1], 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+
+  function hslToRgb01(h, s, l) {
+    h = ((h % 1) + 1) % 1;
+    var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    var p = 2 * l - q;
+    function hue2rgb(t) {
+      t = ((t % 1) + 1) % 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    }
+    return [hue2rgb(h + 1 / 3), hue2rgb(h), hue2rgb(h - 1 / 3)];
+  }
+
+  var rainbowHue = 0.55;
+  var palSmooth = null;
+
+  function resolvePalette() {
+    if (cfg.rainbow || cfg.theme === 'Rainbow RGB') {
+      return {
+        left: hslToRgb01(rainbowHue, 0.94, 0.56),
+        right: hslToRgb01(rainbowHue + 0.30, 0.92, 0.58),
+        core: hslToRgb01(rainbowHue + 0.15, 0.58, 0.92),
+        ember: hslToRgb01(rainbowHue + 0.58, 0.96, 0.64),
+        bg: hslToRgb01(rainbowHue + 0.15, 0.52, 0.04)
+      };
+    }
+    if (cfg.theme === 'Custom RGB' || customColorOverride) {
+      return {
+        left: hexToRgb01(cfg.colorLeft, [0.16, 0.72, 1.00]),
+        right: hexToRgb01(cfg.colorRight, [0.66, 0.34, 1.00]),
+        core: hexToRgb01(cfg.colorCore, [0.88, 0.96, 1.00]),
+        ember: hexToRgb01(cfg.colorEmber, [1.00, 0.64, 0.36]),
+        bg: hexToRgb01(cfg.colorBg, [0.02, 0.04, 0.09])
+      };
+    }
+    return PALETTES[cfg.theme] || PALETTES['Aether (Cyan & Violet)'];
+  }
+
+  function stepSmoothPalette(dt) {
+    var target = resolvePalette();
+    if (!palSmooth) {
+      palSmooth = {
+        left: target.left.slice(),
+        right: target.right.slice(),
+        core: target.core.slice(),
+        ember: target.ember.slice(),
+        bg: target.bg.slice()
+      };
+      return palSmooth;
+    }
+    var k = 1 - Math.exp(-dt * 5.0);
+    var keys = ['left', 'right', 'core', 'ember', 'bg'];
+    for (var i = 0; i < keys.length; i++) {
+      var arr = palSmooth[keys[i]];
+      var tgt = target[keys[i]];
+      arr[0] += (tgt[0] - arr[0]) * k;
+      arr[1] += (tgt[1] - arr[1]) * k;
+      arr[2] += (tgt[2] - arr[2]) * k;
+    }
+    return palSmooth;
+  }
 
   var isPaused = false;
   var isIdleHost = false;
   var isPreview = window.location.search.indexOf('preview=1') !== -1;
+  var previewOverrides = {};
 
-  var width = 1920;
-  var height = 1080;
-
-  function resize() {
-    width = window.innerWidth || 1920;
-    height = window.innerHeight || 1080;
-    canvas.width = width;
-    canvas.height = height;
+  if (isPreview && window.location.search) {
+    try {
+      var sp = new URLSearchParams(window.location.search);
+      if (sp.has('theme')) { cfg.theme = sp.get('theme'); previewOverrides.theme = true; }
+      ['colorLeft', 'colorRight', 'colorCore', 'colorEmber', 'colorBg'].forEach(function (k) {
+        if (sp.has(k)) {
+          cfg[k] = sp.get(k);
+          previewOverrides[k] = true;
+          customColorOverride = true;
+        }
+      });
+      if (sp.has('windAngle')) { cfg.windAngle = Number(sp.get('windAngle')); previewOverrides.windAngle = true; }
+      if (sp.has('windSpeed')) { cfg.windSpeed = Number(sp.get('windSpeed')); previewOverrides.windSpeed = true; }
+      if (sp.has('solarWind')) { cfg.solarWind = sp.get('solarWind') !== '0' && sp.get('solarWind') !== 'false'; previewOverrides.solarWind = true; }
+      if (sp.has('rainbow')) { cfg.rainbow = sp.get('rainbow') !== '0' && sp.get('rainbow') !== 'false'; previewOverrides.rainbow = true; }
+    } catch (e) {}
   }
-  resize();
-  window.addEventListener('resize', resize);
-
-  // ---------- Clock ----------
-  var lastTimeStr = '';
-  var lastDateStr = '';
-  function updateClock() {
-    if (!cfg.showClock || !clockEl) return;
-    var d = new Date();
-    var t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-    if (t !== lastTimeStr) {
-      lastTimeStr = t;
-      clockTimeEl.textContent = t;
-    }
-    var ds = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-    if (ds !== lastDateStr) {
-      lastDateStr = ds;
-      clockDateEl.textContent = ds;
-    }
-  }
-  setInterval(updateClock, 1000);
 
   // ---------- Audio State ----------
-  var WAVE_LEN = 48;
   var BAND_LEN = 16;
   var audioActive = isPreview;
-  var levelSmooth = isPreview ? 0.55 : 0;
-  var bassSmooth = isPreview ? 0.72 : 0;
-  var midSmooth = isPreview ? 0.44 : 0;
-  var trebleSmooth = isPreview ? 0.38 : 0;
-  var beatPulse = isPreview ? 0.75 : 0;
-
-  var rawWave = new Float32Array(WAVE_LEN);
-  var smoothWave = new Float32Array(WAVE_LEN);
+  var targetLevel = isPreview ? 0.62 : 0;
+  var targetBass = isPreview ? 0.78 : 0;
+  var targetMid = isPreview ? 0.52 : 0;
+  var targetTreble = isPreview ? 0.44 : 0;
+  var beatPulse = isPreview ? 0.85 : 0;
+  var levelSmooth = targetLevel;
+  var bassSmooth = targetBass;
+  var midSmooth = targetMid;
+  var trebleSmooth = targetTreble;
   var smoothBands = new Float32Array(BAND_LEN);
-  var historyWaves = [];
-  var ripples = [];
-
-  var targetLevel = 0;
-  var targetBass = 0;
-  var targetMid = 0;
-  var targetTreble = 0;
   var lastAudioAt = 0;
 
   if (window.arkuzo && window.arkuzo.onAudio) {
@@ -120,362 +197,774 @@
       targetBass = a.bass || 0;
       targetMid = a.mid || 0;
       targetTreble = a.treble || 0;
-
       if (a.beat && a.beat > beatPulse) {
-        beatPulse = Math.min(1.25, a.beat);
-        if (a.beat > 0.35) {
-          ripples.push({ r: 0, alpha: Math.min(0.65, a.beat * 0.65), speed: 420 + a.beat * 340 });
-          if (ripples.length > 6) ripples.shift();
-        }
-      }
-
-      if (a.wave && a.wave.length) {
-        var n = Math.min(WAVE_LEN, a.wave.length);
-        for (var i = 0; i < n; i++) rawWave[i] = a.wave[i];
+        beatPulse = Math.min(1.3, a.beat);
       }
       if (a.bands && a.bands.length) {
-        var bCount = Math.min(BAND_LEN, a.bands.length);
-        for (var b = 0; b < bCount; b++) {
-          smoothBands[b] += (a.bands[b] - smoothBands[b]) * 0.45;
+        var n = Math.min(BAND_LEN, a.bands.length);
+        for (var i = 0; i < n; i++) {
+          smoothBands[i] += (a.bands[i] - smoothBands[i]) * 0.42;
         }
       }
     });
   }
 
-  // ---------- Mathematical Cardiac QRS Complex ----------
-  function qrsShape(u) {
-    // u in [-1, 1] centered at 0
-    var pWave = 0.14 * Math.exp(-Math.pow((u + 0.24) / 0.065, 2));
-    var qDip = -0.22 * Math.exp(-Math.pow((u + 0.075) / 0.024, 2));
-    var rPeak = 1.00 * Math.exp(-Math.pow(u / 0.028, 2));
-    var sDip = -0.34 * Math.exp(-Math.pow((u - 0.075) / 0.026, 2));
-    var tWave = 0.22 * Math.exp(-Math.pow((u - 0.26) / 0.085, 2));
-    return pWave + qDip + rPeak + sDip + tWave;
-  }
-
   function injectPreviewAudio(t) {
-    var beatPhase = (t * 1.45) % 1;
-    var kick = Math.exp(-beatPhase * 6.5);
-    targetLevel = 0.45 + kick * 0.40;
-    targetBass = 0.48 + kick * 0.52;
-    targetMid = 0.36 + 0.18 * Math.sin(t * 2.7);
-    targetTreble = 0.30 + 0.20 * Math.cos(t * 5.3);
-    beatPulse = Math.max(beatPulse, kick * 0.92);
-
-    for (var i = 0; i < WAVE_LEN; i++) {
-      var x = (i / (WAVE_LEN - 1)) * 2 - 1;
-      rawWave[i] =
-        Math.sin(x * 7.5 + t * 8.0) * (0.28 + 0.32 * kick) +
-        Math.sin(x * 16.0 - t * 13.0) * 0.16 +
-        Math.cos(x * 27.0 + t * 19.0) * 0.08;
-    }
+    var kick = Math.exp(-((t * 1.35) % 1) * 5.2);
+    targetLevel = 0.52 + kick * 0.36;
+    targetBass = 0.58 + kick * 0.42;
+    targetMid = 0.44 + 0.18 * Math.sin(t * 2.4);
+    targetTreble = 0.36 + 0.18 * Math.cos(t * 4.7);
+    beatPulse = Math.max(beatPulse, kick * 0.88);
     for (var b = 0; b < BAND_LEN; b++) {
       var f = b / (BAND_LEN - 1);
-      smoothBands[b] = Math.max(0.06, (1 - f * 0.65) * (0.32 + 0.58 * kick * Math.cos(b * 0.5 + t * 3.1) * 0.5 + 0.25));
+      smoothBands[b] = Math.max(
+        0.12,
+        (1.0 - f * 0.45) * (0.38 + 0.52 * kick * (0.55 + 0.45 * Math.sin(b * 0.85 + t * 2.6)))
+      );
     }
   }
 
-  var POINT_COUNT = 150;
-  var ptsX = new Float32Array(POINT_COUNT);
-  var ptsY = new Float32Array(POINT_COUNT);
-
-  function computeWavePoints(t, idleHeartbeat) {
-    var midY = height * 0.50;
-    var sens = cfg.sensitivity / 100;
-    var maxAmp = height * 0.24 * sens;
-    var spanW = width * 0.86;
-    var leftX = (width - spanW) * 0.5;
-
-    for (var i = 0; i < POINT_COUNT; i++) {
-      var norm = i / (POINT_COUNT - 1); // 0..1
-      var x = leftX + norm * spanW;
-      var centered = (norm - 0.5) * 2; // -1..1
-      var env = Math.sin(norm * Math.PI);
-      env = env * env; // smooth zero-taper at edges
-
-      // Interpolate live 48-point waveform
-      var wPos = norm * (WAVE_LEN - 1);
-      var wIdx = Math.floor(wPos);
-      var wFrac = wPos - wIdx;
-      var w0 = smoothWave[wIdx];
-      var w1 = smoothWave[Math.min(WAVE_LEN - 1, wIdx + 1)];
-      var liveSample = w0 + (w1 - w0) * wFrac;
-
-      var yOff = 0;
-      if (cfg.waveStyle === 'EKG Monitor') {
-        var qrsAmp = (0.08 * idleHeartbeat + beatPulse * 0.72 + bassSmooth * 0.35) * maxAmp;
-        var micro = liveSample * (0.14 + 0.16 * trebleSmooth) * maxAmp * env;
-        yOff = -qrsShape(centered * 1.45) * qrsAmp * env + micro;
-      } else if (cfg.waveStyle === 'Pure Oscilloscope') {
-        var osc = liveSample * (0.55 + 0.65 * levelSmooth) * maxAmp;
-        var subHarm = Math.sin(centered * 9.0 + t * 4.5) * bassSmooth * maxAmp * 0.18;
-        yOff = (osc + subHarm) * env;
-      } else {
-        // Heartbeat Silk (auto-improved signature style)
-        var carrier =
-          Math.sin(centered * 6.5 - t * 3.8) * (0.18 * bassSmooth) +
-          Math.sin(centered * 13.0 + t * 6.2) * (0.11 * midSmooth) +
-          Math.sin(centered * 22.0 - t * 9.5) * (0.06 * trebleSmooth);
-        var qrs = qrsShape(centered * 1.65) * (0.16 * idleHeartbeat + beatPulse * 0.68 + bassSmooth * 0.24);
-        var liveTerm = liveSample * (0.42 + 0.45 * levelSmooth);
-        yOff = (-qrs + liveTerm + carrier) * maxAmp * env;
-      }
-
-      ptsX[i] = x;
-      ptsY[i] = midY + yOff;
-    }
-  }
-
-  function strokeSmoothCurve(xs, ys, yScale, yOffset, lineWidth, strokeStyle) {
-    var midY = height * 0.50;
-    ctx.beginPath();
-    ctx.lineWidth = lineWidth;
-    ctx.strokeStyle = strokeStyle;
-    ctx.moveTo(0, midY);
-    ctx.lineTo(xs[0], midY + (ys[0] - midY) * yScale + yOffset);
-    for (var i = 1; i < POINT_COUNT - 1; i++) {
-      var xc = (xs[i] + xs[i + 1]) * 0.5;
-      var yc = midY + (((ys[i] + ys[i + 1]) * 0.5) - midY) * yScale + yOffset;
-      var yPrev = midY + (ys[i] - midY) * yScale + yOffset;
-      ctx.quadraticCurveTo(xs[i], yPrev, xc, yc);
-    }
-    var last = POINT_COUNT - 1;
-    ctx.lineTo(xs[last], midY + (ys[last] - midY) * yScale + yOffset);
-    ctx.lineTo(width, midY);
-    ctx.stroke();
-  }
-
-  function drawFrame(t, dt) {
-    var pal = PALETTES[cfg.theme] || PALETTES['Pulse White'];
-    var glowGain = cfg.glow / 100;
-    var midY = height * 0.50;
-
-    // Pitch-black background
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(0, 0, width, height);
-
-    // Subtle central bass radial aura (fades cleanly to 0 in silence)
-    var auraStrength = Math.min(0.42, (bassSmooth * 0.34 + beatPulse * 0.28) * (0.3 + 0.7 * glowGain));
-    if (auraStrength > 0.008) {
-      var rx = width * 0.36;
-      var grad = ctx.createRadialGradient(width * 0.5, midY, 0, width * 0.5, midY, rx);
-      grad.addColorStop(0, 'rgba(' + pal.aura + ',' + auraStrength.toFixed(3) + ')');
-      grad.addColorStop(0.45, 'rgba(' + pal.glow + ',' + (auraStrength * 0.28).toFixed(3) + ')');
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, midY - rx, width, rx * 2);
-    }
-
-    // Optional Spectrum Horizon (mirrored hairline FFT bars)
-    if (cfg.showMirrorBars && (audioActive || levelSmooth > 0.01)) {
-      ctx.globalCompositeOperation = 'lighter';
-      var barSpan = width * 0.62;
-      var barStart = (width - barSpan) * 0.5;
-      var step = barSpan / BAND_LEN;
-      for (var b = 0; b < BAND_LEN; b++) {
-        var mag = smoothBands[b] * height * 0.14 * (cfg.sensitivity / 100);
-        if (mag < 1) continue;
-        var bx = barStart + (b + 0.5) * step;
-        ctx.fillStyle = 'rgba(' + pal.mid + ',' + (0.14 + smoothBands[b] * 0.32).toFixed(3) + ')';
-        ctx.fillRect(bx - 1.5, midY - mag, 3, mag * 2);
-      }
-    }
-
-    // Gentle resting heartbeat pulse when silent & idlePulse enabled
-    var idleHeartbeat = 0;
-    if (!audioActive && cfg.idlePulse) {
-      var cycle = (t * 0.32) % 1;
-      if (cycle < 0.28) {
-        idleHeartbeat = Math.sin((cycle / 0.28) * Math.PI);
-      }
-    }
-
-    computeWavePoints(t, idleHeartbeat);
-
-    // Push snapshot into short echo history
-    if (historyWaves.length === 0 || (audioActive || idleHeartbeat > 0.01)) {
-      var snap = new Float32Array(POINT_COUNT);
-      snap.set(ptsY);
-      historyWaves.unshift(snap);
-      var maxHist = Math.max(1, Math.min(5, cfg.echoLayers));
-      if (historyWaves.length > maxHist * 3) historyWaves.length = maxHist * 3;
-    }
-
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    // Beat shockwave rings along the center horizon
-    for (var r = ripples.length - 1; r >= 0; r--) {
-      var rp = ripples[r];
-      rp.r += rp.speed * dt;
-      rp.alpha -= dt * 0.85;
-      if (rp.alpha <= 0.01) {
-        ripples.splice(r, 1);
-        continue;
-      }
-      ctx.beginPath();
-      ctx.strokeStyle = 'rgba(' + pal.glow + ',' + rp.alpha.toFixed(3) + ')';
-      ctx.lineWidth = 1.2;
-      ctx.ellipse(width * 0.5, midY, rp.r, rp.r * 0.22, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Harmonic echo ribbons
-    var layers = Math.max(1, Math.min(5, cfg.echoLayers));
-    for (var l = layers - 1; l >= 1; l--) {
-      var histIdx = Math.min(historyWaves.length - 1, l * 2);
-      var hy = historyWaves[histIdx] || ptsY;
-      var echoAlpha = (0.14 / l) * (0.45 + levelSmooth * 0.9 + idleHeartbeat * 0.35);
-      strokeSmoothCurve(ptsX, hy, 1.0 - l * 0.10, 0, 1.6, 'rgba(' + pal.mid + ',' + echoAlpha.toFixed(3) + ')');
-    }
-
-    // Mirrored subtle lower silk reflection
-    var mirrorAlpha = 0.10 + levelSmooth * 0.24;
-    strokeSmoothCurve(ptsX, ptsY, -0.42, 0, 1.4, 'rgba(' + pal.glow + ',' + mirrorAlpha.toFixed(3) + ')');
-
-    // Primary wave with multi-pass glow (zero shadowBlur cost)
-    if (glowGain > 0.05) {
-      var gAlphaOuter = (0.07 + 0.11 * beatPulse) * glowGain;
-      var gAlphaMid = (0.18 + 0.18 * beatPulse) * glowGain;
-      strokeSmoothCurve(ptsX, ptsY, 1.0, 0, 14.0, 'rgba(' + pal.glow + ',' + gAlphaOuter.toFixed(3) + ')');
-      strokeSmoothCurve(ptsX, ptsY, 1.0, 0, 6.0, 'rgba(' + pal.mid + ',' + gAlphaMid.toFixed(3) + ')');
-    }
-    strokeSmoothCurve(ptsX, ptsY, 1.0, 0, 2.5, 'rgba(' + pal.mid + ',0.72)');
-    strokeSmoothCurve(ptsX, ptsY, 1.0, 0, 1.35, 'rgba(' + pal.core + ',0.98)');
-
-    // Center luminous heartbeat node
-    var nodeR = 2.2 + beatPulse * 4.2 + idleHeartbeat * 1.4;
-    var nodeGrad = ctx.createRadialGradient(width * 0.5, ptsY[POINT_COUNT >> 1], 0, width * 0.5, ptsY[POINT_COUNT >> 1], nodeR * 4);
-    nodeGrad.addColorStop(0, 'rgba(' + pal.core + ',0.95)');
-    nodeGrad.addColorStop(0.35, 'rgba(' + pal.mid + ',0.45)');
-    nodeGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = nodeGrad;
-    ctx.beginPath();
-    ctx.arc(width * 0.5, ptsY[POINT_COUNT >> 1], nodeR * 4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // ---------- Render Loop (60 FPS when active, 20 FPS when silent/idle) ----------
-  var simTime = 0;
-  var lastNow = 0;
-  var rafId = 0;
-
-  function frame(now) {
-    rafId = 0;
-    if (isPaused || document.hidden) return;
-
-    if (!isPreview && audioActive && lastAudioAt > 0 && now - lastAudioAt > 400) {
-      audioActive = false;
-      targetLevel = 0;
-      targetBass = 0;
-      targetMid = 0;
-      targetTreble = 0;
-    }
-
-    var targetFps = (audioActive || ripples.length > 0 || beatPulse > 0.03) ? (isIdleHost ? 30 : 60) : 20;
-    var minStep = 1000 / targetFps;
-    if (!lastNow || now - lastNow >= minStep - 1.5) {
-      var dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0.016;
-      lastNow = now;
-      simTime += dt;
-
-      if (isPreview) {
-        injectPreviewAudio(simTime + 0.15);
-      }
-
-      var attack = 1 - Math.exp(-dt * 18);
-      var release = 1 - Math.exp(-dt * 7);
-      levelSmooth += (targetLevel - levelSmooth) * (targetLevel > levelSmooth ? attack : release);
-      bassSmooth += (targetBass - bassSmooth) * (targetBass > bassSmooth ? attack : release);
-      midSmooth += (targetMid - midSmooth) * (targetMid > midSmooth ? attack : release);
-      trebleSmooth += (targetTreble - trebleSmooth) * (targetTreble > trebleSmooth ? attack : release);
-      beatPulse = Math.max(0, beatPulse - dt * 2.8);
-
-      for (var i = 0; i < WAVE_LEN; i++) {
-        var targetW = audioActive ? rawWave[i] : 0;
-        smoothWave[i] += (targetW - smoothWave[i]) * (audioActive ? 0.50 : 0.14);
-        if (!audioActive && Math.abs(smoothWave[i]) < 0.0005) smoothWave[i] = 0;
-      }
-
-      if (!audioActive) {
-        for (var b = 0; b < BAND_LEN; b++) {
-          smoothBands[b] *= Math.max(0, 1 - dt * 6);
+  // ---------- Options & Lifecycle ----------
+  if (window.octos && window.octos.UserOptions) {
+    var uo = new window.octos.UserOptions();
+    function applyOpt(id, val, isUserChange) {
+      if (!isUserChange && previewOverrides[id]) return;
+      if (id in cfg && val !== undefined && val !== null) {
+        cfg[id] = val;
+        if (isUserChange) {
+          if (COLOR_KEYS[id]) customColorOverride = true;
+          else if (id === 'theme') customColorOverride = (val === 'Custom RGB');
         }
       }
-
-      drawFrame(simTime, dt);
     }
-
-    rafId = requestAnimationFrame(frame);
+    uo.on('load', function (d) { applyOpt(d.id, d.value, false); });
+    uo.on('change', function (d) { applyOpt(d.id, d.value, true); });
   }
-
-  function startLoop() {
-    if (!rafId && !isPaused && !document.hidden) {
-      lastNow = 0;
-      rafId = requestAnimationFrame(frame);
-    }
-  }
-
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && !isPaused) startLoop();
-  });
-
   if (window.arkuzo) {
-    if (window.arkuzo.onPause) {
-      window.arkuzo.onPause(function (paused) {
-        isPaused = !!paused;
-        if (isPaused) {
-          if (rafId) {
-            cancelAnimationFrame(rafId);
-            rafId = 0;
-          }
-        } else {
-          startLoop();
-        }
-      });
+    if (window.arkuzo.onPause) window.arkuzo.onPause(function (p) { isPaused = !!p; });
+    if (window.arkuzo.onIdle) window.arkuzo.onIdle(function (idle) { isIdleHost = !!idle; });
+  }
+
+  // ---------- WebGL Helpers ----------
+  var VERT = 'attribute vec2 aPos; varying vec2 vUv; void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }';
+
+  var FRAG_MAIN = [
+    'precision highp float;',
+    'varying vec2 vUv;',
+    'uniform vec2 uRes;',
+    'uniform float uTime;',
+    'uniform float uAudioTime;',
+    'uniform float uLevel;',
+    'uniform float uBass;',
+    'uniform float uMid;',
+    'uniform float uTreble;',
+    'uniform float uBeat;',
+    'uniform float uTurb;',
+    'uniform float uBands[16];',
+    'uniform vec3 uLeft;',
+    'uniform vec3 uRight;',
+    'uniform vec3 uCore;',
+    'uniform vec3 uEmber;',
+    'uniform vec3 uBg;',
+    '',
+    'float hash21(vec2 p) {',
+    '  p = fract(p * vec2(123.34, 456.21));',
+    '  p += dot(p, p + 45.32);',
+    '  return fract(p.x * p.y);',
+    '}',
+    '',
+    'float noise(vec2 p) {',
+    '  vec2 i = floor(p);',
+    '  vec2 f = fract(p);',
+    '  f = f * f * (3.0 - 2.0 * f);',
+    '  float a = hash21(i);',
+    '  float b = hash21(i + vec2(1.0, 0.0));',
+    '  float c = hash21(i + vec2(0.0, 1.0));',
+    '  float d = hash21(i + vec2(1.0, 1.0));',
+    '  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);',
+    '}',
+    '',
+    'float fbm(vec2 p) {',
+    '  float v = 0.0;',
+    '  float a = 0.5;',
+    '  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);',
+    '  for (int i = 0; i < 5; i++) {',
+    '    v += a * noise(p);',
+    '    p = rot * p * 2.05;',
+    '    a *= 0.5;',
+    '  }',
+    '  return v;',
+    '}',
+    '',
+    'float sampleBand(float theta) {',
+    '  float u = abs(theta) / 3.14159265;',
+    '  float idx = clamp(u * 15.0, 0.0, 14.999);',
+    '  int i0 = int(floor(idx));',
+    '  float f = fract(idx);',
+    '  float v0 = 0.0;',
+    '  float v1 = 0.0;',
+    '  for (int i = 0; i < 16; i++) {',
+    '    if (i == i0) v0 = uBands[i];',
+    '    if (i == i0 + 1) v1 = uBands[i];',
+    '  }',
+    '  return mix(v0, v1, f);',
+    '}',
+    '',
+    'void main() {',
+    '  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;',
+    '  float r = length(uv);',
+    '  float theta = atan(uv.y, uv.x);',
+    '  vec2 dir = uv / max(r, 0.0001);',
+    '',
+    '  // Dual-spectrum color gradient (cyan left -> violet right)',
+    '  float sideMix = smoothstep(-0.24, 0.24, uv.x + 0.06 * sin(uv.y * 3.5 + uTime * 0.25));',
+    '  vec3 specCol = mix(uLeft, uRight, sideMix);',
+    '',
+    '  // Deep cosmic backdrop + subtle nebula aura',
+    '  vec3 col = mix(uBg, uBg * 0.42, smoothstep(0.0, 0.95, r));',
+    '  float haloGlow = exp(-r * 2.15) * (0.13 + 0.11 * uLevel);',
+    '  col += specCol * haloGlow * 0.52;',
+    '',
+    '  // Domain-warped organic plasma flow (no radial pinch)',
+    '  vec2 tang = vec2(-dir.y, dir.x);',
+    '  vec2 flowUv = uv * (2.5 + 0.7 * uTurb);',
+    '  vec2 q = vec2(',
+    '    fbm(flowUv + vec2(uTime * 0.11, -uTime * 0.09)),',
+    '    fbm(flowUv + vec2(-uTime * 0.10, uTime * 0.13) + 5.2)',
+    '  );',
+    '  float smoke = fbm(flowUv * 1.45 + (q - 0.5) * 2.3 * uTurb + vec2(uTime * 0.04, -uTime * 0.05));',
+    '  float fineSmoke = fbm(uv * 5.8 + (q - 0.5) * 2.8 + tang * (uAudioTime * 0.14));',
+    '',
+    '  // Smooth breathing 3D energy sphere core (no polygonal distortion)',
+    '  float band = sampleBand(theta);',
+    '  float coreR = 0.195 + 0.020 * uBass + 0.014 * uBeat;',
+    '  float rNorm = r / coreR;',
+    '',
+    '  // 1. Volumetric 3D sphere interior (Fresnel limb, front + back hemisphere parallax, 3D specular)',
+    '  float inside = 1.0 - smoothstep(0.985, 1.015, rNorm);',
+    '  float z = sqrt(max(0.0, 1.0 - min(rNorm * rNorm, 1.0)));',
+    '  vec3 N = vec3(uv / coreR, z);',
+    '  float fresnel = pow(1.0 - z, 2.35);',
+    '  float rimSheen = pow(1.0 - z, 4.8);',
+    '  col *= mix(0.10, 1.0, smoothstep(0.0, 0.94, rNorm));',
+    '',
+    '  vec2 sphFront = N.xy / (0.52 + 0.68 * z);',
+    '  float frontN = fbm(sphFront * 2.35 + (q - 0.5) * 1.5 * uTurb + vec2(uAudioTime * 0.22, -uTime * 0.10));',
+    '  float frontSilk = pow(max(0.0, 1.0 - abs(frontN - 0.50) * 5.0), 2.3);',
+    '',
+    '  vec2 sphBack = -N.xy / (0.60 + 0.65 * z);',
+    '  float backN = fbm(sphBack * 2.0 + vec2(-uAudioTime * 0.14, uTime * 0.09) + 3.4);',
+    '  float backSilk = pow(max(0.0, 1.0 - abs(backN - 0.50) * 4.8), 2.2);',
+    '',
+    '  vec3 keyDir = normalize(vec3(-0.46, 0.58, 0.67));',
+    '  vec3 rimDir = normalize(vec3(0.55, -0.35, 0.45));',
+    '  float spec3d = pow(max(dot(N, keyDir), 0.0), 12.0) * (0.14 + 0.22 * frontN);',
+    '  float rimCatch = pow(max(dot(N, rimDir), 0.0), 6.0) * fresnel * 0.26;',
+    '',
+    '  vec3 orbCol = vec3(0.0);',
+    '  orbCol += specCol * backSilk * (0.14 + 0.42 * fresnel) * (0.50 + 0.45 * uMid);',
+    '  orbCol += mix(specCol, uCore, 0.32 * fresnel) * frontSilk * (0.14 + 0.92 * fresnel) * (0.55 + 0.60 * band + 0.35 * uBass);',
+    '  orbCol += specCol * fresnel * (0.32 + 0.34 * band + 0.24 * uLevel);',
+    '  orbCol += mix(specCol, uCore, 0.62) * rimSheen * (0.42 + 0.48 * band + 0.32 * uBeat);',
+    '  orbCol += mix(specCol, uCore, 0.72) * (spec3d + rimCatch);',
+    '  col += orbCol * inside;',
+    '',
+    '  // 2. Smoothly circular 3D limb ring & delicate orbiting filaments',
+    '  float dRim = abs(r - coreR);',
+    '  float rimEnergy = 0.72 + 0.68 * band + 0.42 * uBeat;',
+    '  float arcVar = 0.76 + 0.38 * noise(vec2(cos(theta) * 3.2 + uTime * 0.35, sin(theta) * 3.2));',
+    '  float rimCore = exp(-dRim * 245.0) * (0.76 + 0.44 * uBeat) * rimEnergy * arcVar;',
+    '  float dOrb1 = abs(r - (coreR + sin(theta * 2.0 + uTime * 0.65) * 0.0035 + (fineSmoke - 0.5) * 0.0075 * uTurb));',
+    '  float dOrb2 = abs(r - (coreR + cos(theta * 3.0 - uTime * 0.55) * 0.0035 - (fineSmoke - 0.5) * 0.0070 * uTurb));',
+    '  float orbRibbons = (exp(-dOrb1 * 115.0) * 0.42 + exp(-dOrb2 * 115.0) * 0.36 + exp(-dRim * 36.0) * 0.32) * (0.68 + 0.50 * band);',
+    '  float softAura = exp(-dRim * 18.0) * (0.28 + 0.26 * band + 0.22 * uLevel);',
+    '  col += mix(specCol, uCore, 0.66) * rimCore;',
+    '  col += mix(specCol, uCore, 0.28) * orbRibbons;',
+    '  col += specCol * softAura;',
+    '',
+    '  // 3. Airier ethereal audio-reactive harmonic ripple shells',
+    '  float energyBoost = 0.36 + 0.58 * uLevel + 0.30 * uBass;',
+    '  for (int i = 0; i < 4; i++) {',
+    '    float fi = float(i);',
+    '    float baseR = coreR * (1.20 + fi * 0.26);',
+    '    float lobes = 12.0 + fi * 2.0;',
+    '    float phase = uTime * (0.32 - fi * 0.06) * (mod(fi, 2.0) < 0.5 ? 1.0 : -1.0);',
+    '    float thWarp = theta + (q.x - 0.5) * 0.85 + (smoke - 0.5) * 0.65;',
+    '    float harmonic = sin(thWarp * lobes + phase)',
+    '                   + 0.42 * cos(thWarp * (lobes - 3.0) - phase * 1.25);',
+    '    float amp = (0.015 + 0.007 * fi) * (0.50 + 0.85 * band + 0.45 * uBass);',
+    '    float shellR = baseR + harmonic * amp + (smoke - 0.5) * (0.048 + 0.022 * fi) * uTurb;',
+    '    float dShell = abs(r - shellR);',
+    '    float falloff = exp(-fi * 0.55);',
+    '    float wispMask = smoothstep(0.24, 0.72, smoke * 0.65 + fineSmoke * 0.45);',
+    '    float crest = exp(-dShell * (92.0 - fi * 12.0)) * (0.28 + 0.56 * fineSmoke);',
+    '    float haze = exp(-dShell * (20.0 - fi * 2.5)) * (0.12 + 0.30 * smoke);',
+    '    col += mix(specCol, uCore, 0.14 * falloff) * (crest + haze) * wispMask * falloff * energyBoost * 0.54;',
+    '  }',
+    '',
+    '  // 4. Horizontal Ethereal Left & Right Nebula Wings (16:9 widescreen silhouette)',
+    '  float horizMask = smoothstep(coreR * 0.90, coreR * 2.4, abs(uv.x));',
+    '  float vertEnv = exp(-abs(uv.y + (q.y - 0.5) * 0.18) * (4.4 - 1.0 * uLevel));',
+    '  float wingSmoke = pow(max(0.0, smoke * 0.75 + fineSmoke * 0.40 - 0.22), 1.7);',
+    '  float wingFade = smoothstep(0.96, 0.22, abs(uv.x));',
+    '  col += specCol * horizMask * vertEnv * wingSmoke * wingFade * (0.48 + 0.42 * uLevel);',
+    '',
+    '  // Soft HDR encode for WebGL1 RGBA8 bloom pass',
+    '  col = max(col, vec3(0.0));',
+    '  gl_FragColor = vec4(col / (1.0 + col * 0.45), 1.0);',
+    '}'
+  ].join('\n');
+
+  var FRAG_BLUR = [
+    'precision mediump float;',
+    'varying vec2 vUv;',
+    'uniform sampler2D uTex;',
+    'uniform vec2 uDir;',
+    'uniform float uThreshold;',
+    'void main() {',
+    '  vec4 sum = vec4(0.0);',
+    '  float w0 = 0.227027;',
+    '  float w1 = 0.1945946;',
+    '  float w2 = 0.1216216;',
+    '  float w3 = 0.054054;',
+    '  float w4 = 0.016216;',
+    '  vec3 c0 = texture2D(uTex, vUv).rgb;',
+    '  if (uThreshold > 0.0) c0 = max(vec3(0.0), c0 - uThreshold);',
+    '  sum.rgb += c0 * w0;',
+    '  for (int i = 1; i <= 4; i++) {',
+    '    float fi = float(i);',
+    '    float w = (i == 1) ? w1 : ((i == 2) ? w2 : ((i == 3) ? w3 : w4));',
+    '    vec3 a = texture2D(uTex, vUv + uDir * fi).rgb;',
+    '    vec3 b = texture2D(uTex, vUv - uDir * fi).rgb;',
+    '    if (uThreshold > 0.0) { a = max(vec3(0.0), a - uThreshold); b = max(vec3(0.0), b - uThreshold); }',
+    '    sum.rgb += (a + b) * w;',
+    '  }',
+    '  gl_FragColor = vec4(sum.rgb, 1.0);',
+    '}'
+  ].join('\n');
+
+  var FRAG_COMP = [
+    'precision mediump float;',
+    'varying vec2 vUv;',
+    'uniform sampler2D uScene;',
+    'uniform sampler2D uBloom;',
+    'uniform float uBloomGain;',
+    'vec3 aces(vec3 x) {',
+    '  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);',
+    '}',
+    'void main() {',
+    '  vec3 base = texture2D(uScene, vUv).rgb;',
+    '  vec3 glow = texture2D(uBloom, vUv).rgb * uBloomGain;',
+    '  vec3 col = aces(base * 1.18 + glow);',
+    '  float vig = 1.0 - dot(vUv - 0.5, vUv - 0.5) * 0.45;',
+    '  col *= clamp(vig, 0.65, 1.0);',
+    '  gl_FragColor = vec4(pow(col, vec3(0.96)), 1.0);',
+    '}'
+  ].join('\n');
+
+  var VERT_PART = [
+    'attribute vec2 aPos;',
+    'attribute vec2 aLocal;',
+    'attribute vec3 aMeta;',
+    'uniform vec2 uRes;',
+    'varying vec2 vLocal;',
+    'varying vec3 vMeta;',
+    'varying float vUvX;',
+    'void main() {',
+    '  float aspect = uRes.x / max(uRes.y, 1.0);',
+    '  gl_Position = vec4(aPos.x * 2.0 / aspect, aPos.y * 2.0, 0.0, 1.0);',
+    '  vLocal = aLocal;',
+    '  vMeta = aMeta;',
+    '  vUvX = aPos.x;',
+    '}'
+  ].join('\n');
+
+  var FRAG_PART = [
+    'precision mediump float;',
+    'varying vec2 vLocal;',
+    'varying vec3 vMeta;',
+    'varying float vUvX;',
+    'uniform vec3 uLeft;',
+    'uniform vec3 uRight;',
+    'uniform vec3 uCore;',
+    'uniform vec3 uEmber;',
+    'void main() {',
+    '  float tailAmt = vMeta.z;',
+    '  float headX = 0.42 * tailAmt;',
+    '  vec2 headD = vec2((vLocal.x - headX) * (1.0 + 1.15 * tailAmt), vLocal.y);',
+    '  float d2 = dot(headD, headD);',
+    '  float corePt = exp(-d2 * 38.0) * 1.15;',
+    '  float halo = exp(-d2 * 8.5) * 0.42;',
+    '  float tailAlong = pow(smoothstep(-1.0, headX, vLocal.x), 1.9) * (1.0 - smoothstep(headX, headX + 0.22, vLocal.x));',
+    '  float tailCross = exp(-vLocal.y * vLocal.y * 44.0);',
+    '  float tail = tailAlong * tailCross * tailAmt * 0.56;',
+    '  float glow = (corePt + halo + tail) * vMeta.x;',
+    '  if (glow < 0.002) discard;',
+    '  float sideMix = smoothstep(-0.38, 0.38, vUvX);',
+    '  vec3 specCol = mix(uLeft, uRight, sideMix);',
+    '  vec3 baseCol = mix(mix(specCol, uCore, 0.40), uEmber, vMeta.y);',
+    '  vec3 rgb = mix(baseCol, mix(baseCol, vec3(1.0), 0.64), clamp(corePt * 1.15, 0.0, 1.0));',
+    '  gl_FragColor = vec4(rgb * glow * 0.92, 1.0);',
+    '}'
+  ].join('\n');
+
+  function compileShader(type, src) {
+    var sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error('Shader error:', gl.getShaderInfoLog(sh));
     }
-    if (window.arkuzo.onIdle) {
-      window.arkuzo.onIdle(function (idle) {
-        isIdleHost = !!idle;
-      });
+    return sh;
+  }
+
+  function makeProgram(fragSrc, vertSrc) {
+    var p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vertSrc || VERT));
+    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fragSrc));
+    gl.linkProgram(p);
+    return p;
+  }
+
+  var progMain = makeProgram(FRAG_MAIN);
+  var progBlur = makeProgram(FRAG_BLUR);
+  var progComp = makeProgram(FRAG_COMP);
+  var progPart = makeProgram(FRAG_PART, VERT_PART);
+
+  var quadBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+  function bindQuad(prog) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    var loc = gl.getAttribLocation(prog, 'aPos');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  }
+
+  var MAX_PARTICLES = 420;
+  var partBuf = gl.createBuffer();
+  var partVerts = new Float32Array(MAX_PARTICLES * 6 * 7);
+  var aPart = {
+    pos: gl.getAttribLocation(progPart, 'aPos'),
+    local: gl.getAttribLocation(progPart, 'aLocal'),
+    meta: gl.getAttribLocation(progPart, 'aMeta')
+  };
+  var uPart = {
+    res: gl.getUniformLocation(progPart, 'uRes'),
+    left: gl.getUniformLocation(progPart, 'uLeft'),
+    right: gl.getUniformLocation(progPart, 'uRight'),
+    core: gl.getUniformLocation(progPart, 'uCore'),
+    ember: gl.getUniformLocation(progPart, 'uEmber')
+  };
+
+  function createTarget(w, h) {
+    var tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    var fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { tex: tex, fbo: fbo, w: w, h: h };
+  }
+
+  var rtMain = null, rtBloomA = null, rtBloomB = null;
+  var cw = 1280, ch = 720;
+
+  function resize() {
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    var w = Math.max(320, Math.round((window.innerWidth || 1920) * dpr));
+    var h = Math.max(180, Math.round((window.innerHeight || 1080) * dpr));
+    if (w > 1920) { h = Math.round(h * 1920 / w); w = 1920; }
+    cw = w; ch = h;
+    canvas.width = w;
+    canvas.height = h;
+    var bw = Math.max(160, Math.round(w * 0.35));
+    var bh = Math.max(90, Math.round(h * 0.35));
+    rtMain = createTarget(w, h);
+    rtBloomA = createTarget(bw, bh);
+    rtBloomB = createTarget(bw, bh);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  var uMain = {
+    res: gl.getUniformLocation(progMain, 'uRes'),
+    time: gl.getUniformLocation(progMain, 'uTime'),
+    audioTime: gl.getUniformLocation(progMain, 'uAudioTime'),
+    level: gl.getUniformLocation(progMain, 'uLevel'),
+    bass: gl.getUniformLocation(progMain, 'uBass'),
+    mid: gl.getUniformLocation(progMain, 'uMid'),
+    treble: gl.getUniformLocation(progMain, 'uTreble'),
+    beat: gl.getUniformLocation(progMain, 'uBeat'),
+    turb: gl.getUniformLocation(progMain, 'uTurb'),
+    bands: gl.getUniformLocation(progMain, 'uBands'),
+    left: gl.getUniformLocation(progMain, 'uLeft'),
+    right: gl.getUniformLocation(progMain, 'uRight'),
+    core: gl.getUniformLocation(progMain, 'uCore'),
+    ember: gl.getUniformLocation(progMain, 'uEmber'),
+    bg: gl.getUniformLocation(progMain, 'uBg')
+  };
+
+  var uBlur = {
+    tex: gl.getUniformLocation(progBlur, 'uTex'),
+    dir: gl.getUniformLocation(progBlur, 'uDir'),
+    threshold: gl.getUniformLocation(progBlur, 'uThreshold')
+  };
+
+  var uComp = {
+    scene: gl.getUniformLocation(progComp, 'uScene'),
+    bloom: gl.getUniformLocation(progComp, 'uBloom'),
+    bloomGain: gl.getUniformLocation(progComp, 'uBloomGain')
+  };
+
+  var simTime = 0;
+  var audioTime = 0;
+  var lastFrameMs = 0;
+  var lastTickMs = performance.now();
+  var renderedCount = 0;
+
+  // ---------- Fluent Stateful Particle System ----------
+  var initRad = ((Number(cfg.windAngle) || 0) * Math.PI) / 180;
+  var windStrengthSmooth = cfg.solarWind ? 1.0 : 0.0;
+  var windSpeedSmooth = Math.max(0.1, Math.min(2.0, (cfg.windSpeed != null ? cfg.windSpeed : 80) / 100));
+  var windDirX = Math.cos(initRad);
+  var windDirY = Math.sin(initRad);
+  var particles = [];
+
+  function smoothstep(e0, e1, x) {
+    var t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  }
+
+  function getScreenBounds() {
+    var halfW = (cw / Math.max(ch, 1)) * 0.5;
+    var pad = 0.10;
+    return { x: halfW + pad, y: 0.5 + pad };
+  }
+
+  function spawnParticle(p, initialSpread, coreR) {
+    var b = getScreenBounds();
+    p.x = (Math.random() * 2 - 1) * b.x;
+    p.y = (Math.random() * 2 - 1) * b.y;
+    var r = Math.hypot(p.x, p.y);
+    if (r < coreR * 1.08) {
+      var ang = Math.random() * Math.PI * 2;
+      r = coreR * (1.08 + Math.random() * 0.65);
+      p.x = Math.cos(ang) * r;
+      p.y = Math.sin(ang) * r;
+    }
+    var rx = p.x / Math.max(r, 0.0001);
+    var ry = p.y / Math.max(r, 0.0001);
+    var orbWeight = 1.0 - smoothstep(coreR * 1.2, 0.75, r);
+    var ambVx = (rx * 0.016 + (-ry) * 0.024 * p.orbitSign * orbWeight) * p.speedMul;
+    var ambVy = (ry * 0.016 + rx * 0.024 * p.orbitSign * orbWeight) * p.speedMul;
+    var windBase = (0.045 + 0.165 * windSpeedSmooth) * p.speedMul;
+    var windVx = windDirX * windBase;
+    var windVy = windDirY * windBase;
+    p.vx = ambVx + (windVx - ambVx) * windStrengthSmooth;
+    p.vy = ambVy + (windVy - ambVy) * windStrengthSmooth;
+    p.maxLife = 5.0 + Math.random() * 5.0;
+    p.life = initialSpread ? Math.random() * p.maxLife : 0;
+  }
+
+  for (var pi = 0; pi < MAX_PARTICLES; pi++) {
+    var sTier = Math.pow(Math.random(), 2.4);
+    var pObj = {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      sz: 0.0036 + sTier * 0.0082,
+      isEmber: Math.random() > 0.74 ? 1.0 : 0.0,
+      phase: Math.random() * Math.PI * 2,
+      twinkleSpeed: 2.4 + Math.random() * 2.8,
+      speedMul: 0.72 + Math.random() * 0.58,
+      orbitSign: Math.random() < 0.5 ? -1 : 1,
+      curlSeed: Math.random() * 6.283,
+      bright: 0.68 + 0.55 * Math.pow(Math.random(), 1.2),
+      life: 0,
+      maxLife: 6,
+      rank: pi / MAX_PARTICLES,
+      vis: 1.0
+    };
+    spawnParticle(pObj, true, 0.195);
+    particles.push(pObj);
+  }
+
+  function updateParticles(dt, coreR) {
+    var targetWind = cfg.solarWind ? 1.0 : 0.0;
+    windStrengthSmooth += (targetWind - windStrengthSmooth) * (1 - Math.exp(-dt * 2.2));
+
+    var targetSpeed = Math.max(0.1, Math.min(2.0, (cfg.windSpeed != null ? cfg.windSpeed : 80) / 100));
+    windSpeedSmooth += (targetSpeed - windSpeedSmooth) * (1 - Math.exp(-dt * 3.5));
+
+    var targetRad = ((Number(cfg.windAngle) || 0) * Math.PI) / 180;
+    var tx = Math.cos(targetRad);
+    var ty = Math.sin(targetRad);
+    var dirEase = 1 - Math.exp(-dt * 3.8);
+    windDirX += (tx - windDirX) * dirEase;
+    windDirY += (ty - windDirY) * dirEase;
+    var dLen = Math.hypot(windDirX, windDirY) || 1;
+    windDirX /= dLen;
+    windDirY /= dLen;
+
+    var sparksOpt = (cfg.sparks != null ? cfg.sparks : 75) / 100;
+    var targetDensity = Math.max(sparksOpt, cfg.solarWind ? 0.35 : 0.0);
+    var audioSpeed = 0.75 + 0.95 * levelSmooth + 0.45 * beatPulse;
+    var easeV = 1 - Math.exp(-dt * 2.8);
+    var visEase = 1 - Math.exp(-dt * 4.0);
+    var b = getScreenBounds();
+
+    for (var i = 0; i < MAX_PARTICLES; i++) {
+      var p = particles[i];
+      var wantVis = p.rank < targetDensity ? 1.0 : 0.0;
+      p.vis += (wantVis - p.vis) * visEase;
+
+      var r = Math.hypot(p.x, p.y);
+      var rx = p.x / Math.max(r, 0.0001);
+      var ry = p.y / Math.max(r, 0.0001);
+
+      var curlX = Math.sin(p.y * 5.0 + simTime * 0.85 + p.curlSeed) * 0.016;
+      var curlY = Math.cos(p.x * 5.0 - simTime * 0.78 + p.curlSeed) * 0.016;
+
+      var orbWeight = 1.0 - smoothstep(coreR * 1.2, 0.75, r);
+      var ambVx = (rx * 0.016 + (-ry) * 0.024 * p.orbitSign * orbWeight) * p.speedMul * audioSpeed + curlX;
+      var ambVy = (ry * 0.016 + rx * 0.024 * p.orbitSign * orbWeight) * p.speedMul * audioSpeed + curlY;
+
+      var windBase = (0.045 + 0.165 * windSpeedSmooth) * (0.72 + 0.55 * levelSmooth + 0.35 * beatPulse) * p.speedMul;
+      var windVx = windDirX * windBase + curlX * (0.75 + 0.45 * windSpeedSmooth);
+      var windVy = windDirY * windBase + curlY * (0.75 + 0.45 * windSpeedSmooth);
+
+      if (r < coreR * 1.38) {
+        var dotR = windVx * rx + windVy * ry;
+        if (dotR < 0) {
+          var deflect = 1.0 - smoothstep(coreR * 1.02, coreR * 1.38, r);
+          windVx -= rx * dotR * deflect * 0.75;
+          windVy -= ry * dotR * deflect * 0.75;
+        }
+      }
+
+      var targetVx = ambVx + (windVx - ambVx) * windStrengthSmooth;
+      var targetVy = ambVy + (windVy - ambVy) * windStrengthSmooth;
+      p.vx += (targetVx - p.vx) * easeV;
+      p.vy += (targetVy - p.vy) * easeV;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      var wrapped = false;
+      if (p.x > b.x) { p.x -= b.x * 2; p.y = Math.max(-b.y, Math.min(b.y, p.y + (Math.random() - 0.5) * 0.08)); wrapped = true; }
+      else if (p.x < -b.x) { p.x += b.x * 2; p.y = Math.max(-b.y, Math.min(b.y, p.y + (Math.random() - 0.5) * 0.08)); wrapped = true; }
+      if (p.y > b.y) { p.y -= b.y * 2; p.x = Math.max(-b.x, Math.min(b.x, p.x + (Math.random() - 0.5) * 0.08)); wrapped = true; }
+      else if (p.y < -b.y) { p.y += b.y * 2; p.x = Math.max(-b.x, Math.min(b.x, p.x + (Math.random() - 0.5) * 0.08)); wrapped = true; }
+      if (wrapped) p.life = 0;
+
+      r = Math.hypot(p.x, p.y);
+      if (r < coreR * 1.02) {
+        var push = (coreR * 1.02) / Math.max(r, 0.0001);
+        p.x *= push;
+        p.y *= push;
+        r = coreR * 1.02;
+      }
+
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        spawnParticle(p, false, coreR);
+      }
     }
   }
 
-  function applyOption(id, val) {
-    if (id === 'theme' && PALETTES[val]) cfg.theme = val;
-    else if (id === 'waveStyle') cfg.waveStyle = String(val || 'Heartbeat Silk');
-    else if (id === 'sensitivity') cfg.sensitivity = Math.max(40, Math.min(200, Number(val) || 115));
-    else if (id === 'glow') cfg.glow = Math.max(0, Math.min(100, Number(val)));
-    else if (id === 'echoLayers') cfg.echoLayers = Math.max(1, Math.min(5, Number(val) || 4));
-    else if (id === 'idlePulse') cfg.idlePulse = val === true || String(val).toLowerCase() === 'true';
-    else if (id === 'showMirrorBars') cfg.showMirrorBars = val === true || String(val).toLowerCase() === 'true';
-    else if (id === 'showClock') {
-      cfg.showClock = val === true || String(val).toLowerCase() === 'true';
-      if (clockEl) clockEl.hidden = !cfg.showClock;
-      if (cfg.showClock) updateClock();
-    }
-    if (!isPaused) drawFrame(simTime, 0.016);
-  }
+  function drawParticles(pal, coreR) {
+    var count = 0;
+    var ptr = 0;
+    for (var i = 0; i < MAX_PARTICLES; i++) {
+      var p = particles[i];
+      if (p.vis < 0.015) continue;
 
-  if (window.octos && octos.UserOptions) {
-    try {
-      var uo = new octos.UserOptions();
-      var onOpt = function (ev) { if (ev && ev.id) applyOption(ev.id, ev.value); };
-      uo.on('load', onOpt);
-      uo.on('change', onOpt);
-      uo.requestOptions().then(function (all) {
-        for (var k in all) {
-          if (Object.prototype.hasOwnProperty.call(all, k)) applyOption(k, all[k].value);
-        }
-      }).catch(function () {});
-    } catch (e) {}
+      var r = Math.hypot(p.x, p.y);
+      var lifeIn = smoothstep(0.0, 0.7, p.life);
+      var lifeOut = 1.0 - smoothstep(p.maxLife - 0.9, p.maxLife, p.life);
+      var orbClear = smoothstep(coreR * 1.01, coreR * 1.12, r);
+      var depthGlow = 0.68 + 0.32 * (1.0 - smoothstep(0.28, 1.05, r));
+      var twinkle = 0.62 + 0.38 * Math.sin(simTime * p.twinkleSpeed + p.phase);
+      var boost = p.isEmber > 0.5 ? (0.85 + 0.75 * midSmooth) : (0.80 + 0.85 * trebleSmooth);
+      var alpha = p.vis * p.bright * lifeIn * lifeOut * orbClear * depthGlow * twinkle * boost;
+      if (alpha < 0.008) continue;
+
+      var spd = Math.hypot(p.vx, p.vy);
+      var fx = spd > 0.0005 ? p.vx / spd : windDirX;
+      var fy = spd > 0.0005 ? p.vy / spd : windDirY;
+      var px = -fy;
+      var py = fx;
+
+      var windTail = windStrengthSmooth * Math.min(1.0, Math.max(0.0, (spd - 0.05) * 4.2));
+      var lenHalf = p.sz * (1.0 + 2.35 * windTail);
+      var widHalf = p.sz * (1.0 - 0.12 * windTail);
+
+      var cx = p.x;
+      var cy = p.y;
+      var x0 = cx - fx * lenHalf - px * widHalf;
+      var y0 = cy - fy * lenHalf - py * widHalf;
+      var x1 = cx + fx * lenHalf - px * widHalf;
+      var y1 = cy + fy * lenHalf - py * widHalf;
+      var x2 = cx + fx * lenHalf + px * widHalf;
+      var y2 = cy + fy * lenHalf + py * widHalf;
+      var x3 = cx - fx * lenHalf + px * widHalf;
+      var y3 = cy - fy * lenHalf + py * widHalf;
+
+      // Triangle 1: 0, 1, 2
+      partVerts[ptr++] = x0; partVerts[ptr++] = y0; partVerts[ptr++] = -1; partVerts[ptr++] = -1; partVerts[ptr++] = alpha; partVerts[ptr++] = p.isEmber; partVerts[ptr++] = windTail;
+      partVerts[ptr++] = x1; partVerts[ptr++] = y1; partVerts[ptr++] =  1; partVerts[ptr++] = -1; partVerts[ptr++] = alpha; partVerts[ptr++] = p.isEmber; partVerts[ptr++] = windTail;
+      partVerts[ptr++] = x2; partVerts[ptr++] = y2; partVerts[ptr++] =  1; partVerts[ptr++] =  1; partVerts[ptr++] = alpha; partVerts[ptr++] = p.isEmber; partVerts[ptr++] = windTail;
+      // Triangle 2: 0, 2, 3
+      partVerts[ptr++] = x0; partVerts[ptr++] = y0; partVerts[ptr++] = -1; partVerts[ptr++] = -1; partVerts[ptr++] = alpha; partVerts[ptr++] = p.isEmber; partVerts[ptr++] = windTail;
+      partVerts[ptr++] = x2; partVerts[ptr++] = y2; partVerts[ptr++] =  1; partVerts[ptr++] =  1; partVerts[ptr++] = alpha; partVerts[ptr++] = p.isEmber; partVerts[ptr++] = windTail;
+      partVerts[ptr++] = x3; partVerts[ptr++] = y3; partVerts[ptr++] = -1; partVerts[ptr++] =  1; partVerts[ptr++] = alpha; partVerts[ptr++] = p.isEmber; partVerts[ptr++] = windTail;
+      count++;
+    }
+    if (count === 0) return;
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(progPart);
+    gl.bindBuffer(gl.ARRAY_BUFFER, partBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, partVerts.subarray(0, ptr), gl.DYNAMIC_DRAW);
+
+    var stride = 28;
+    gl.enableVertexAttribArray(aPart.pos);
+    gl.vertexAttribPointer(aPart.pos, 2, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(aPart.local);
+    gl.vertexAttribPointer(aPart.local, 2, gl.FLOAT, false, stride, 8);
+    gl.enableVertexAttribArray(aPart.meta);
+    gl.vertexAttribPointer(aPart.meta, 3, gl.FLOAT, false, stride, 16);
+
+    gl.uniform2f(uPart.res, rtMain.w, rtMain.h);
+    gl.uniform3fv(uPart.left, pal.left);
+    gl.uniform3fv(uPart.right, pal.right);
+    gl.uniform3fv(uPart.core, pal.core);
+    gl.uniform3fv(uPart.ember, pal.ember);
+
+    gl.drawArrays(gl.TRIANGLES, 0, count * 6);
+    gl.disableVertexAttribArray(aPart.local);
+    gl.disableVertexAttribArray(aPart.meta);
+    gl.disable(gl.BLEND);
   }
 
   if (isPreview) {
-    injectPreviewAudio(0.4);
-    drawFrame(0.4, 0.016);
+    for (var pre = 0; pre < 45; pre++) {
+      simTime += 0.04;
+      updateParticles(0.04, 0.195 + 0.020 * bassSmooth + 0.014 * beatPulse);
+    }
   }
-  startLoop();
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (isPaused && renderedCount >= 2) { lastTickMs = now; return; }
+
+    var minInterval = 1000 / Math.max(15, Math.min(144, cfg.fps || 60));
+    if (now - lastFrameMs < minInterval * 0.92) return;
+    lastFrameMs = now;
+
+    var dt = Math.min(0.05, Math.max(0.001, (now - lastTickMs) / 1000));
+    lastTickMs = now;
+    simTime += dt;
+
+    if (isPreview) {
+      injectPreviewAudio(simTime);
+    } else if (!audioActive || (now - lastAudioAt) > 1800) {
+      // Gentle living breathing idle state when no music is playing
+      var idleWave = 0.5 + 0.5 * Math.sin(simTime * 1.15);
+      targetLevel = 0.14 + 0.08 * idleWave;
+      targetBass = 0.16 + 0.10 * idleWave;
+      targetMid = 0.12 + 0.06 * Math.cos(simTime * 0.8);
+      targetTreble = 0.10;
+      for (var b = 0; b < BAND_LEN; b++) {
+        smoothBands[b] += ((0.12 + 0.08 * Math.sin(simTime * 1.3 + b * 0.5)) - smoothBands[b]) * 0.08;
+      }
+    }
+
+    var sens = Math.max(0.35, Math.min(2.2, (cfg.sensitivity || 120) / 100));
+    levelSmooth += (Math.min(1.3, targetLevel * sens) - levelSmooth) * 0.18;
+    bassSmooth += (Math.min(1.4, targetBass * sens) - bassSmooth) * 0.22;
+    midSmooth += (Math.min(1.3, targetMid * sens) - midSmooth) * 0.18;
+    trebleSmooth += (Math.min(1.3, targetTreble * sens) - trebleSmooth) * 0.20;
+    beatPulse *= Math.pow(0.05, dt);
+    audioTime += dt * (0.45 + 1.15 * levelSmooth + 0.5 * beatPulse);
+    if (cfg.rainbow || cfg.theme === 'Rainbow RGB') {
+      rainbowHue = (rainbowHue + dt * (0.055 + 0.045 * levelSmooth)) % 1.0;
+    }
+
+    var pal = stepSmoothPalette(dt);
+    var turb = (cfg.turbulence || 80) / 100;
+    var bloomGain = ((cfg.bloom || 85) / 100) * 0.68;
+    var coreR = 0.195 + 0.020 * bassSmooth + 0.014 * beatPulse;
+    updateParticles(dt, coreR);
+
+    // Pass 1: Main HDR Plasma Scene
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rtMain.fbo);
+    gl.viewport(0, 0, rtMain.w, rtMain.h);
+    gl.useProgram(progMain);
+    bindQuad(progMain);
+    gl.uniform2f(uMain.res, rtMain.w, rtMain.h);
+    gl.uniform1f(uMain.time, simTime);
+    gl.uniform1f(uMain.audioTime, audioTime);
+    gl.uniform1f(uMain.level, levelSmooth);
+    gl.uniform1f(uMain.bass, bassSmooth);
+    gl.uniform1f(uMain.mid, midSmooth);
+    gl.uniform1f(uMain.treble, trebleSmooth);
+    gl.uniform1f(uMain.beat, beatPulse);
+    gl.uniform1f(uMain.turb, turb);
+    gl.uniform1fv(uMain.bands, smoothBands);
+    gl.uniform3fv(uMain.left, pal.left);
+    gl.uniform3fv(uMain.right, pal.right);
+    gl.uniform3fv(uMain.core, pal.core);
+    gl.uniform3fv(uMain.ember, pal.ember);
+    gl.uniform3fv(uMain.bg, pal.bg);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // Pass 1b: Fluent Stateful Particles (additive into rtMain before bloom)
+    drawParticles(pal, coreR);
+
+    // Pass 2: Horizontal Bloom
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rtBloomA.fbo);
+    gl.viewport(0, 0, rtBloomA.w, rtBloomA.h);
+    gl.useProgram(progBlur);
+    bindQuad(progBlur);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, rtMain.tex);
+    gl.uniform1i(uBlur.tex, 0);
+    gl.uniform2f(uBlur.dir, 1.8 / rtBloomA.w, 0.0);
+    gl.uniform1f(uBlur.threshold, 0.33);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // Pass 3: Vertical Bloom
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rtBloomB.fbo);
+    gl.viewport(0, 0, rtBloomB.w, rtBloomB.h);
+    gl.bindTexture(gl.TEXTURE_2D, rtBloomA.tex);
+    gl.uniform2f(uBlur.dir, 0.0, 1.8 / rtBloomB.h);
+    gl.uniform1f(uBlur.threshold, 0.0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // Pass 4: Composite to Screen
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cw, ch);
+    gl.useProgram(progComp);
+    bindQuad(progComp);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, rtMain.tex);
+    gl.uniform1i(uComp.scene, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, rtBloomB.tex);
+    gl.uniform1i(uComp.bloom, 1);
+    gl.uniform1f(uComp.bloomGain, bloomGain);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    renderedCount++;
+  }
+
+  requestAnimationFrame(frame);
 })();

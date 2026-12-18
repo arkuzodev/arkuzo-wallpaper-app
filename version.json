@@ -1,11 +1,12 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "date": "2026-12-18",
   "notes": [
-    "Universal Desktop Widgets: add optional Clock, PC Statistics, and Weather Statistics to any wallpaper",
-    "Interactive Adjust Widget Positions mode: drag widgets directly on your live desktop with snap guides",
-    "Per-widget resizing: drag the bottom-right corner or use the scroll wheel in Adjust Mode",
-    "Fixed duplicate clock in Live Weather and improved screen autofit clamping"
+    "10 Desktop Widget Styles with custom artwork & matched fonts (Obsidian Glass, Dark Gothic, Kawaii Pastel, Soft Cloud, Cyberpunk HUD, CRT Terminal, Frutiger Aero, Y2K Chrome, Neo-Brutalist, Retro 95)",
+    "Vector-sharp widget resizing at any scale with magnetic resize snap guides",
+    "Optional AI Agents Monitor widget (disabled by default) with accurate subprocess grouping",
+    "Rhythm v2.0: 3D audio-reactive plasma sphere, full RGB color pickers, Rainbow Cycle & fluent full-screen cosmic stardust with configurable Solar Wind direction and speed",
+    "Fixed instant theme and option switching on the live desktop"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

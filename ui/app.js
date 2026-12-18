@@ -749,7 +749,9 @@
       weatherLocation: '',
       weatherUnits: 'Celsius (°C)',
       glassOpacity: 74,
-      widgetScale: 100
+      widgetScale: 100,
+      widgetStyle: 'Obsidian Glass',
+      showAgents: false
     };
     state.overlay = ov;
 
@@ -886,6 +888,23 @@
     });
     inspWidgets.appendChild(adjBtn);
 
+    // 0. Widget Style Selector (10 distinct themes)
+    var styleGrp = document.createElement('div');
+    styleGrp.className = 'widget-group';
+    addSelect(styleGrp, 'Widget Style', 'widgetStyle', [
+      'Obsidian Glass',
+      'Dark Gothic',
+      'Kawaii Pastel',
+      'Soft Cloud',
+      'Cyberpunk HUD',
+      'CRT Terminal',
+      'Frutiger Aero',
+      'Y2K Chrome',
+      'Neo-Brutalist',
+      'Retro 95'
+    ]);
+    inspWidgets.appendChild(styleGrp);
+
     // 1. Clock group
     var clkGrp = document.createElement('div');
     clkGrp.className = 'widget-group';
@@ -987,7 +1006,13 @@
     }
     inspWidgets.appendChild(wGrp);
 
-    // 4. Shared Glass & Scale
+    // 4. AI Agents group (disabled by default)
+    var agGrp = document.createElement('div');
+    agGrp.className = 'widget-group';
+    addToggle(agGrp, 'Show AI Agents', 'showAgents', false);
+    inspWidgets.appendChild(agGrp);
+
+    // 5. Shared Glass & Scale
     addSlider(inspWidgets, 'Widget Glass Opacity', 'glassOpacity', 20, 100, 2);
     addSlider(inspWidgets, 'Widget Autofit Scale', 'widgetScale', 75, 125, 5);
   }

@@ -36,6 +36,7 @@ $args = @(
   "/reference:System.Web.Extensions.dll",
   "/reference:System.IO.Compression.dll",
   "/reference:System.IO.Compression.FileSystem.dll",
+  "/reference:System.Management.dll",
   "/reference:$wv2Core"
 ) + $srcs
 

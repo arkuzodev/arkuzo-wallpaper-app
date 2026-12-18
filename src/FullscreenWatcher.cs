@@ -63,6 +63,9 @@ namespace Arkuzo
         private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
         [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+
+        [DllImport("user32.dll")]
         private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
 
         [DllImport("dwmapi.dll")]
@@ -78,6 +81,7 @@ namespace Arkuzo
         private const int SW_RESTORE = 9;
         private const int QUNS_BUSY = 2;
         private const int QUNS_RUNNING_D3D_FULL_SCREEN = 3;
+        private const uint GW_OWNER = 4;
         private const uint IdleThresholdMs = 20000;
 
         private readonly Timer _timer;
@@ -85,6 +89,8 @@ namespace Arkuzo
         private bool _covered;
         private bool _idle;
         private bool _sessionLocked;
+        private int _liveEditUntilTick;
+        private bool _hasLiveEditPulse;
 
         public bool Enabled { get; set; }
         public bool SuppressPause { get; set; }
@@ -105,6 +111,17 @@ namespace Arkuzo
         {
             CheckNow();
             _timer.Start();
+        }
+
+        public void PulseLiveEdit(int durationMs = 3500)
+        {
+            _liveEditUntilTick = unchecked(Environment.TickCount + durationMs);
+            _hasLiveEditPulse = true;
+            if (_covered)
+            {
+                _covered = false;
+                if (CoverStateChanged != null) CoverStateChanged(false);
+            }
         }
 
         private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
@@ -168,6 +185,11 @@ namespace Arkuzo
         private bool IsDesktopCovered()
         {
             if (_sessionLocked) return true;
+            if (_hasLiveEditPulse)
+            {
+                if (unchecked(_liveEditUntilTick - Environment.TickCount) > 0) return false;
+                _hasLiveEditPulse = false;
+            }
 
             Rectangle work = Screen.PrimaryScreen.WorkingArea;
             Rectangle full = Screen.PrimaryScreen.Bounds;
@@ -182,6 +204,13 @@ namespace Arkuzo
                 if ((int)fgPid == _ownPid && !IsZoomed(fg))
                 {
                     return false;
+                }
+                IntPtr owner = GetWindow(fg, GW_OWNER);
+                if (owner != IntPtr.Zero)
+                {
+                    uint ownerPid;
+                    GetWindowThreadProcessId(owner, out ownerPid);
+                    if ((int)ownerPid == _ownPid) return false;
                 }
             }
 

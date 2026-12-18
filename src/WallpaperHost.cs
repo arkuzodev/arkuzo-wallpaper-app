@@ -36,17 +36,26 @@ namespace Arkuzo
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
 
+        [DllImport("user32.dll")]
+        private static extern bool RedrawWindow(IntPtr hWnd, IntPtr lprcUpdate, IntPtr hrgnUpdate, uint flags);
+
         private const uint SPI_SETDESKWALLPAPER = 0x0014;
         private const uint SPIF_SENDCHANGE = 0x0002;
+        private const uint RDW_INVALIDATE = 0x0001;
+        private const uint RDW_UPDATENOW = 0x0100;
+        private const uint RDW_ALLCHILDREN = 0x0080;
+        private const uint RDW_FRAME = 0x0400;
 
         private readonly WallpaperStore _store;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly Form _hostForm;
         private readonly System.Windows.Forms.Timer _suspendTimer;
+        private readonly System.Windows.Forms.Timer _repaintTimer;
 
         private CoreWebView2Environment _env;
         private CoreWebView2Controller _controller;
         private CoreWebView2 _webView;
+        private IntPtr _workerW;
         private bool _paused;
         private bool _suspended;
         private bool _hideOnSuspend;
@@ -77,6 +86,9 @@ namespace Arkuzo
             _suspendTimer = new System.Windows.Forms.Timer();
             _suspendTimer.Interval = 350;
             _suspendTimer.Tick += OnSuspendTimerTick;
+            _repaintTimer = new System.Windows.Forms.Timer();
+            _repaintTimer.Interval = 150;
+            _repaintTimer.Tick += OnRepaintTimerTick;
             LatestWidgetBounds = new Dictionary<string, Rectangle>(StringComparer.OrdinalIgnoreCase);
         }
 
@@ -109,6 +121,11 @@ namespace Arkuzo
             if (Directory.Exists(_store.BuiltInRoot))
             {
                 _webView.SetVirtualHostNameToFolderMapping("arkuzo.local", _store.BuiltInRoot, CoreWebView2HostResourceAccessKind.Allow);
+            }
+            string uiDir = Path.Combine(_store.AppDir, "ui");
+            if (Directory.Exists(uiDir))
+            {
+                _webView.SetVirtualHostNameToFolderMapping("arkuzo-ui.local", uiDir, CoreWebView2HostResourceAccessKind.Allow);
             }
 
             await _webView.AddScriptToExecuteOnDocumentCreatedAsync(BuildBridgeScript());
@@ -161,11 +178,13 @@ namespace Arkuzo
             Rectangle bounds = Screen.PrimaryScreen.Bounds;
             if (workerw != IntPtr.Zero)
             {
+                _workerW = workerw;
                 SetParent(_hostForm.Handle, workerw);
                 MoveWindow(_hostForm.Handle, 0, 0, bounds.Width, bounds.Height, true);
             }
             else if (progman != IntPtr.Zero)
             {
+                _workerW = progman;
                 SetParent(_hostForm.Handle, progman);
                 MoveWindow(_hostForm.Handle, 0, 0, bounds.Width, bounds.Height, true);
             }
@@ -330,6 +349,19 @@ namespace Arkuzo
                 _idle = false;
                 PostMessage(new Dictionary<string, object> { { "type", "idle" }, { "idle", false } });
             }
+            ForceDesktopRepaint();
+        }
+
+        private static string GetFolderHostName(string folderPath)
+        {
+            string norm = (folderPath ?? "").Trim().ToLowerInvariant();
+            uint hash = 2166136261u;
+            for (int i = 0; i < norm.Length; i++)
+            {
+                hash ^= norm[i];
+                hash *= 16777619u;
+            }
+            return "wp-" + hash.ToString("x8") + ".arkuzo.local";
         }
 
         public void NavigateTo(WallpaperItem item)
@@ -339,16 +371,18 @@ namespace Arkuzo
             if (_webView == null) return;
 
             WakeForLiveEdit();
+            string bust = "?v=" + unchecked((uint)Environment.TickCount).ToString();
 
             if (item.IsBuiltIn)
             {
-                string url = "https://arkuzo.local/" + Uri.EscapeDataString(item.Id) + "/" + item.EntryFile;
+                string url = "https://arkuzo.local/" + Uri.EscapeDataString(item.Id) + "/" + item.EntryFile + bust;
                 _webView.Navigate(url);
             }
             else
             {
-                _webView.SetVirtualHostNameToFolderMapping("custom.arkuzo.local", item.FolderPath, CoreWebView2HostResourceAccessKind.Allow);
-                string url = "https://custom.arkuzo.local/" + item.EntryFile;
+                string hostName = GetFolderHostName(item.FolderPath);
+                _webView.SetVirtualHostNameToFolderMapping(hostName, item.FolderPath, CoreWebView2HostResourceAccessKind.Allow);
+                string url = "https://" + hostName + "/" + item.EntryFile + bust;
                 _webView.Navigate(url);
             }
         }
@@ -364,6 +398,9 @@ namespace Arkuzo
             }
             PostMessage(new Dictionary<string, object> { { "type", "pause" }, { "paused", _paused } });
             PostMessage(new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
+            ForceDesktopRepaint();
+            _repaintTimer.Stop();
+            _repaintTimer.Start();
         }
 
         public void SendAllOptions(WallpaperItem item)
@@ -428,7 +465,7 @@ namespace Arkuzo
                 if (rawBounds == null) return;
 
                 Dictionary<string, Rectangle> parsed = new Dictionary<string, Rectangle>(StringComparer.OrdinalIgnoreCase);
-                string[] keys = new string[] { "clock", "pc", "weather" };
+                string[] keys = new string[] { "clock", "pc", "weather", "agents" };
                 for (int i = 0; i < keys.Length; i++)
                 {
                     string k = keys[i];
@@ -456,6 +493,7 @@ namespace Arkuzo
         public void SendOverlayConfig(Dictionary<string, object> overlay)
         {
             if (_webView == null || overlay == null) return;
+            WakeForLiveEdit();
             Dictionary<string, object> msg = new Dictionary<string, object>();
             msg["type"] = "overlay";
             msg["data"] = overlay;
@@ -531,6 +569,35 @@ namespace Arkuzo
             _suspendTimer.Stop();
         }
 
+        private void OnRepaintTimerTick(object sender, EventArgs e)
+        {
+            _repaintTimer.Stop();
+            ForceDesktopRepaint();
+        }
+
+        private void ForceDesktopRepaint()
+        {
+            try
+            {
+                if (_controller != null)
+                {
+                    if (!_controller.IsVisible) _controller.IsVisible = true;
+                    _controller.NotifyParentWindowPositionChanged();
+                }
+                if (_hostForm != null && !_hostForm.IsDisposed)
+                {
+                    _hostForm.Invalidate(true);
+                    _hostForm.Update();
+                    RedrawWindow(_hostForm.Handle, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_FRAME);
+                }
+                if (_workerW != IntPtr.Zero)
+                {
+                    RedrawWindow(_workerW, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+                }
+            }
+            catch { }
+        }
+
         private void PostMessage(object payload)
         {
             if (_webView == null) return;
@@ -550,6 +617,8 @@ namespace Arkuzo
         {
             _suspendTimer.Stop();
             _suspendTimer.Dispose();
+            _repaintTimer.Stop();
+            _repaintTimer.Dispose();
             try
             {
                 if (_controller != null) _controller.Close();

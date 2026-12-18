@@ -84,12 +84,16 @@ namespace Arkuzo
         private Rectangle _resizeStartRect;
         private double _resizeStartScale;
 
+        private const int EdgePad = 24;
+        private const int SnapDist = 12;
+
         private int _lastEmitTick;
         private int? _snapX;
         private int? _snapY;
 
         public event Action<string, double, double> PositionChanged;
         public event Action<string, double> ScaleChanged;
+        public event Action<string, double, double, double> TransformChanged;
         public event Action ResetRequested;
 
         public LayoutOverlayForm(Dictionary<string, Rectangle> bounds, Dictionary<string, double> scales)
@@ -171,6 +175,7 @@ namespace Arkuzo
             AddIfPresent(bounds, "clock", "Clock");
             AddIfPresent(bounds, "pc", "PC Statistics");
             AddIfPresent(bounds, "weather", "Weather");
+            AddIfPresent(bounds, "agents", "AI Agents");
         }
 
         private void AddIfPresent(Dictionary<string, Rectangle> bounds, string key, string label)
@@ -256,30 +261,143 @@ namespace Arkuzo
             base.OnMouseMove(e);
             if (_resizing != null)
             {
+                int vw = Math.Max(1, Width);
+                int vh = Math.Max(1, Height);
                 double baseW = Math.Max(40.0, _resizeStartRect.Width);
                 double baseH = Math.Max(40.0, _resizeStartRect.Height);
                 int dx = e.X - _resizeStartMouse.X;
                 int dy = e.Y - _resizeStartMouse.Y;
 
-                double factor = Math.Max((baseW + dx) / baseW, (baseH + dy) / baseH);
-                double newScale = Math.Max(0.55, Math.Min(1.80, _resizeStartScale * factor));
-                double relRatio = newScale / _resizeStartScale;
+                // Diagonal vector projection for smooth symmetric grow/shrink
+                double dot = (baseW + dx) * baseW + (baseH + dy) * baseH;
+                double denom = baseW * baseW + baseH * baseH;
+                double factor = denom > 1.0 ? (dot / denom) : 1.0;
 
-                int maxW = Math.Max(40, Width - _resizeStartRect.X - 14);
-                int maxH = Math.Max(40, Height - _resizeStartRect.Y - 14);
-                int newW = Math.Max(36, Math.Min(maxW, (int)Math.Round(baseW * relRatio)));
-                int newH = Math.Max(28, Math.Min(maxH, (int)Math.Round(baseH * relRatio)));
+                double newScale = ClampScale(_resizeStartScale * factor);
+                double ratio = newScale / _resizeStartScale;
+                double candW = Math.Max(36.0, baseW * ratio);
+                double candH = Math.Max(28.0, baseH * ratio);
+
+                int candX = ClampCoord(_resizeStartRect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - (int)Math.Round(candW)));
+                int candY = ClampCoord(_resizeStartRect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - (int)Math.Round(candH)));
+
+                // Collect magnetic snapline targets (screen edges, centers, sibling widget edges)
+                List<int> xTargets = new List<int>();
+                xTargets.Add(EdgePad);
+                xTargets.Add(vw - EdgePad);
+                xTargets.Add(vw / 2);
+                List<int> yTargets = new List<int>();
+                yTargets.Add(EdgePad);
+                yTargets.Add(vh - EdgePad);
+                yTargets.Add(vh / 2);
+                for (int i = 0; i < _items.Count; i++)
+                {
+                    DragItem other = _items[i];
+                    if (other == _resizing) continue;
+                    xTargets.Add(other.Rect.X);
+                    xTargets.Add(other.Rect.Right);
+                    yTargets.Add(other.Rect.Y);
+                    yTargets.Add(other.Rect.Bottom);
+                }
+
+                // Evaluate closest snap on X and Y
+                double bestDelta = SnapDist + 0.01;
+                double snappedScale = newScale;
+                bool hasSnap = false;
+
+                bool rightClamped = candX < _resizeStartRect.X;
+                for (int i = 0; i < xTargets.Count; i++)
+                {
+                    int tx = xTargets[i];
+                    double edgeX = rightClamped ? candX : (candX + candW);
+                    double dist = Math.Abs(edgeX - tx);
+                    if (dist <= SnapDist && dist < bestDelta)
+                    {
+                        double targetW = rightClamped ? ((vw - EdgePad) - tx) : (tx - candX);
+                        if (targetW >= 36.0)
+                        {
+                            double sc = ClampScale(_resizeStartScale * (targetW / baseW));
+                            double actualW = baseW * (sc / _resizeStartScale);
+                            int actualX = rightClamped
+                                ? ClampCoord(_resizeStartRect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - (int)Math.Round(actualW)))
+                                : candX;
+                            double actualEdge = rightClamped ? actualX : (actualX + actualW);
+                            if (Math.Abs(actualEdge - tx) <= 2.5)
+                            {
+                                bestDelta = dist;
+                                snappedScale = sc;
+                                hasSnap = true;
+                            }
+                        }
+                    }
+                }
+
+                bool bottomClamped = candY < _resizeStartRect.Y;
+                for (int i = 0; i < yTargets.Count; i++)
+                {
+                    int ty = yTargets[i];
+                    double edgeY = bottomClamped ? candY : (candY + candH);
+                    double dist = Math.Abs(edgeY - ty);
+                    if (dist <= SnapDist && dist < bestDelta)
+                    {
+                        double targetH = bottomClamped ? ((vh - EdgePad) - ty) : (ty - candY);
+                        if (targetH >= 28.0)
+                        {
+                            double sc = ClampScale(_resizeStartScale * (targetH / baseH));
+                            double actualH = baseH * (sc / _resizeStartScale);
+                            int actualY = bottomClamped
+                                ? ClampCoord(_resizeStartRect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - (int)Math.Round(actualH)))
+                                : candY;
+                            double actualEdge = bottomClamped ? actualY : (actualY + actualH);
+                            if (Math.Abs(actualEdge - ty) <= 2.5)
+                            {
+                                bestDelta = dist;
+                                snappedScale = sc;
+                                hasSnap = true;
+                            }
+                        }
+                    }
+                }
+
+                if (hasSnap) newScale = snappedScale;
+
+                double finalRatio = newScale / _resizeStartScale;
+                int newW = Math.Max(36, Math.Min(Math.Max(36, vw - EdgePad * 2), (int)Math.Round(baseW * finalRatio)));
+                int newH = Math.Max(28, Math.Min(Math.Max(28, vh - EdgePad * 2), (int)Math.Round(baseH * finalRatio)));
+                int newX = ClampCoord(_resizeStartRect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - newW));
+                int newY = ClampCoord(_resizeStartRect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - newH));
+
+                _snapX = null;
+                _snapY = null;
+                for (int i = 0; i < xTargets.Count; i++)
+                {
+                    int tx = xTargets[i];
+                    if (Math.Abs(newX - tx) <= 2 || Math.Abs((newX + newW) - tx) <= 2)
+                    {
+                        _snapX = tx;
+                        break;
+                    }
+                }
+                for (int i = 0; i < yTargets.Count; i++)
+                {
+                    int ty = yTargets[i];
+                    if (Math.Abs(newY - ty) <= 2 || Math.Abs((newY + newH) - ty) <= 2)
+                    {
+                        _snapY = ty;
+                        break;
+                    }
+                }
 
                 _resizing.Scale = newScale;
                 _scales[_resizing.Key] = newScale;
-                _resizing.Rect = new Rectangle(_resizeStartRect.X, _resizeStartRect.Y, newW, newH);
+                _resizing.Rect = new Rectangle(newX, newY, newW, newH);
                 RedrawLayered();
 
                 int now = Environment.TickCount;
                 if (unchecked(now - _lastEmitTick) >= 16)
                 {
                     _lastEmitTick = now;
-                    EmitScale(_resizing);
+                    EmitTransform(_resizing);
                 }
                 return;
             }
@@ -291,32 +409,35 @@ namespace Arkuzo
                 int nx = e.X - _dragOffset.X;
                 int ny = e.Y - _dragOffset.Y;
 
-                nx = Math.Max(14, Math.Min(Math.Max(14, vw - _dragging.Rect.Width - 14), nx));
-                ny = Math.Max(14, Math.Min(Math.Max(14, vh - _dragging.Rect.Height - 14), ny));
+                nx = ClampCoord(nx, EdgePad, Math.Max(EdgePad, vw - _dragging.Rect.Width - EdgePad));
+                ny = ClampCoord(ny, EdgePad, Math.Max(EdgePad, vh - _dragging.Rect.Height - EdgePad));
 
                 _snapX = null;
                 _snapY = null;
-                const int snapDist = 12;
 
                 int centerTargetX = (vw - _dragging.Rect.Width) / 2;
                 int centerTargetY = (vh - _dragging.Rect.Height) / 2;
-                if (Math.Abs(nx - 28) <= snapDist) { nx = 28; _snapX = 28; }
-                else if (Math.Abs((nx + _dragging.Rect.Width) - (vw - 34)) <= snapDist) { nx = vw - 34 - _dragging.Rect.Width; _snapX = vw - 34; }
-                else if (Math.Abs(nx - centerTargetX) <= snapDist) { nx = centerTargetX; _snapX = vw / 2; }
+                if (Math.Abs(nx - EdgePad) <= SnapDist) { nx = EdgePad; _snapX = EdgePad; }
+                else if (Math.Abs((nx + _dragging.Rect.Width) - (vw - EdgePad)) <= SnapDist) { nx = vw - EdgePad - _dragging.Rect.Width; _snapX = vw - EdgePad; }
+                else if (Math.Abs(nx - centerTargetX) <= SnapDist) { nx = centerTargetX; _snapX = vw / 2; }
 
-                if (Math.Abs(ny - 28) <= snapDist) { ny = 28; _snapY = 28; }
-                else if (Math.Abs((ny + _dragging.Rect.Height) - (vh - 28)) <= snapDist) { ny = vh - 28 - _dragging.Rect.Height; _snapY = vh - 28; }
-                else if (Math.Abs(ny - centerTargetY) <= snapDist) { ny = centerTargetY; _snapY = vh / 2; }
+                if (Math.Abs(ny - EdgePad) <= SnapDist) { ny = EdgePad; _snapY = EdgePad; }
+                else if (Math.Abs((ny + _dragging.Rect.Height) - (vh - EdgePad)) <= SnapDist) { ny = vh - EdgePad - _dragging.Rect.Height; _snapY = vh - EdgePad; }
+                else if (Math.Abs(ny - centerTargetY) <= SnapDist) { ny = centerTargetY; _snapY = vh / 2; }
 
                 for (int i = 0; i < _items.Count; i++)
                 {
                     DragItem other = _items[i];
                     if (other == _dragging) continue;
-                    if (Math.Abs(nx - other.Rect.X) <= snapDist) { nx = other.Rect.X; _snapX = other.Rect.X; }
-                    else if (Math.Abs((nx + _dragging.Rect.Width) - other.Rect.Right) <= snapDist) { nx = other.Rect.Right - _dragging.Rect.Width; _snapX = other.Rect.Right; }
+                    if (Math.Abs(nx - other.Rect.X) <= SnapDist) { nx = other.Rect.X; _snapX = other.Rect.X; }
+                    else if (Math.Abs(nx - other.Rect.Right) <= SnapDist) { nx = other.Rect.Right; _snapX = other.Rect.Right; }
+                    else if (Math.Abs((nx + _dragging.Rect.Width) - other.Rect.Right) <= SnapDist) { nx = other.Rect.Right - _dragging.Rect.Width; _snapX = other.Rect.Right; }
+                    else if (Math.Abs((nx + _dragging.Rect.Width) - other.Rect.X) <= SnapDist) { nx = other.Rect.X - _dragging.Rect.Width; _snapX = other.Rect.X; }
 
-                    if (Math.Abs(ny - other.Rect.Y) <= snapDist) { ny = other.Rect.Y; _snapY = other.Rect.Y; }
-                    else if (Math.Abs((ny + _dragging.Rect.Height) - other.Rect.Bottom) <= snapDist) { ny = other.Rect.Bottom - _dragging.Rect.Height; _snapY = other.Rect.Bottom; }
+                    if (Math.Abs(ny - other.Rect.Y) <= SnapDist) { ny = other.Rect.Y; _snapY = other.Rect.Y; }
+                    else if (Math.Abs(ny - other.Rect.Bottom) <= SnapDist) { ny = other.Rect.Bottom; _snapY = other.Rect.Bottom; }
+                    else if (Math.Abs((ny + _dragging.Rect.Height) - other.Rect.Bottom) <= SnapDist) { ny = other.Rect.Bottom - _dragging.Rect.Height; _snapY = other.Rect.Bottom; }
+                    else if (Math.Abs((ny + _dragging.Rect.Height) - other.Rect.Y) <= SnapDist) { ny = other.Rect.Y - _dragging.Rect.Height; _snapY = other.Rect.Y; }
                 }
 
                 _dragging.Rect = new Rectangle(nx, ny, _dragging.Rect.Width, _dragging.Rect.Height);
@@ -375,18 +496,22 @@ namespace Arkuzo
             base.OnMouseUp(e);
             if (_resizing != null)
             {
-                EmitScale(_resizing);
+                DragItem finished = _resizing;
                 _resizing = null;
+                _snapX = null;
+                _snapY = null;
                 Capture = false;
+                EmitTransform(finished);
                 RedrawLayered();
             }
             else if (_dragging != null)
             {
-                EmitPosition(_dragging);
+                DragItem finished = _dragging;
                 _dragging = null;
                 _snapX = null;
                 _snapY = null;
                 Capture = false;
+                EmitPosition(finished);
                 RedrawLayered();
             }
         }
@@ -395,22 +520,41 @@ namespace Arkuzo
         {
             base.OnMouseWheel(e);
             if (_dragging != null || _resizing != null) return;
+            int vw = Math.Max(1, Width);
+            int vh = Math.Max(1, Height);
             for (int i = _items.Count - 1; i >= 0; i--)
             {
                 DragItem it = _items[i];
                 if (Rectangle.Inflate(it.Rect, 6, 6).Contains(e.Location))
                 {
                     double oldSc = it.Scale > 0.1 ? it.Scale : 1.0;
-                    double nextSc = Math.Max(0.55, Math.Min(1.80, oldSc + (e.Delta > 0 ? 0.05 : -0.05)));
+                    double nextSc = ClampScale(oldSc + (e.Delta > 0 ? 0.05 : -0.05));
                     double ratio = nextSc / oldSc;
+                    int newW = Math.Max(36, Math.Min(Math.Max(36, vw - EdgePad * 2), (int)Math.Round(it.Rect.Width * ratio)));
+                    int newH = Math.Max(28, Math.Min(Math.Max(28, vh - EdgePad * 2), (int)Math.Round(it.Rect.Height * ratio)));
+                    int newX = ClampCoord(it.Rect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - newW));
+                    int newY = ClampCoord(it.Rect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - newH));
                     it.Scale = nextSc;
                     _scales[it.Key] = nextSc;
-                    it.Rect = new Rectangle(it.Rect.X, it.Rect.Y, Math.Max(36, (int)Math.Round(it.Rect.Width * ratio)), Math.Max(28, (int)Math.Round(it.Rect.Height * ratio)));
-                    EmitScale(it);
+                    it.Rect = new Rectangle(newX, newY, newW, newH);
+                    EmitTransform(it);
                     RedrawLayered();
                     return;
                 }
             }
+        }
+
+        private static double ClampScale(double v)
+        {
+            return Math.Max(0.55, Math.Min(1.80, v));
+        }
+
+        private static int ClampCoord(int v, int lo, int hi)
+        {
+            if (hi < lo) return lo;
+            if (v < lo) return lo;
+            if (v > hi) return hi;
+            return v;
         }
 
         private void EmitPosition(DragItem it)
@@ -419,6 +563,22 @@ namespace Arkuzo
             double nx = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.X / Math.Max(1, Width)));
             double ny = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.Y / Math.Max(1, Height)));
             PositionChanged(it.Key, Math.Round(nx, 4), Math.Round(ny, 4));
+        }
+
+        private void EmitTransform(DragItem it)
+        {
+            if (it == null) return;
+            double nx = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.X / Math.Max(1, Width)));
+            double ny = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.Y / Math.Max(1, Height)));
+            double sc = Math.Round(it.Scale, 3);
+            if (TransformChanged != null)
+            {
+                TransformChanged(it.Key, Math.Round(nx, 4), Math.Round(ny, 4), sc);
+            }
+            else if (ScaleChanged != null)
+            {
+                ScaleChanged(it.Key, sc);
+            }
         }
 
         private void EmitScale(DragItem it)

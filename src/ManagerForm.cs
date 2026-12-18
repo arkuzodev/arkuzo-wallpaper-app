@@ -306,6 +306,7 @@ namespace Arkuzo
                     WallpaperItem target = FindWallpaper(id);
                     if (target != null)
                     {
+                        _watcher.PulseLiveEdit(3500);
                         _store.SelectedId = target.Id;
                         _store.SaveConfig();
                         _host.NavigateTo(target);
@@ -320,6 +321,7 @@ namespace Arkuzo
                     {
                         string oid = Convert.ToString(msg["id"]);
                         object oval = msg.ContainsKey("value") ? msg["value"] : null;
+                        _watcher.PulseLiveEdit(3500);
                         _store.SetOptionValue(cur.Id, oid, oval);
                         _host.SendSingleOption(oid, oval);
                     }
@@ -328,6 +330,7 @@ namespace Arkuzo
                 {
                     string oid = Convert.ToString(msg["id"]);
                     object oval = msg.ContainsKey("value") ? msg["value"] : null;
+                    _watcher.PulseLiveEdit(3500);
                     _store.SetOverlayOption(oid, oval);
                     _host.SendOverlayConfig(_store.Overlay);
                     SyncTelemetryState();
@@ -561,6 +564,7 @@ namespace Arkuzo
             bool showClock = _store.Overlay.ContainsKey("showClock") && Convert.ToBoolean(_store.Overlay["showClock"]);
             bool showPc = _store.Overlay.ContainsKey("showPc") && Convert.ToBoolean(_store.Overlay["showPc"]);
             bool showWeather = _store.Overlay.ContainsKey("showWeather") && Convert.ToBoolean(_store.Overlay["showWeather"]);
+            bool showAgents = _store.Overlay.ContainsKey("showAgents") && Convert.ToBoolean(_store.Overlay["showAgents"]);
 
             if (showClock && !initial.ContainsKey("clock"))
             {
@@ -580,11 +584,18 @@ namespace Arkuzo
                 double wy = _store.Overlay.ContainsKey("weatherY") ? Convert.ToDouble(_store.Overlay["weatherY"]) : 0.74;
                 initial["weather"] = new Rectangle((int)(wx * scr.Width), (int)(wy * scr.Height), 274, 175);
             }
+            if (showAgents && !initial.ContainsKey("agents"))
+            {
+                double ax = _store.Overlay.ContainsKey("agentsX") ? Convert.ToDouble(_store.Overlay["agentsX"]) : 0.03;
+                double ay = _store.Overlay.ContainsKey("agentsY") ? Convert.ToDouble(_store.Overlay["agentsY"]) : 0.04;
+                initial["agents"] = new Rectangle((int)(ax * scr.Width), (int)(ay * scr.Height), 296, 190);
+            }
 
             Dictionary<string, double> scales = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             scales["clock"] = _store.Overlay.ContainsKey("clockScale") ? Convert.ToDouble(_store.Overlay["clockScale"]) : 1.0;
             scales["pc"] = _store.Overlay.ContainsKey("pcScale") ? Convert.ToDouble(_store.Overlay["pcScale"]) : 1.0;
             scales["weather"] = _store.Overlay.ContainsKey("weatherScale") ? Convert.ToDouble(_store.Overlay["weatherScale"]) : 1.0;
+            scales["agents"] = _store.Overlay.ContainsKey("agentsScale") ? Convert.ToDouble(_store.Overlay["agentsScale"]) : 1.0;
 
             LayoutOverlayForm layoutForm = new LayoutOverlayForm(initial, scales);
             Action<Dictionary<string, Rectangle>> boundsHandler = delegate(Dictionary<string, Rectangle> b)
@@ -607,6 +618,13 @@ namespace Arkuzo
                 _store.Overlay[key + "Scale"] = sc;
                 _host.SendOverlayConfig(_store.Overlay);
             };
+            layoutForm.TransformChanged += delegate(string key, double x, double y, double sc)
+            {
+                _store.Overlay[key + "X"] = x;
+                _store.Overlay[key + "Y"] = y;
+                _store.Overlay[key + "Scale"] = sc;
+                _host.SendOverlayConfig(_store.Overlay);
+            };
             layoutForm.ResetRequested += delegate
             {
                 _store.ResetOverlayPositions();
@@ -614,6 +632,7 @@ namespace Arkuzo
                 resetSc["clock"] = 1.0;
                 resetSc["pc"] = 1.0;
                 resetSc["weather"] = 1.0;
+                resetSc["agents"] = 1.0;
                 layoutForm.UpdateScales(resetSc);
                 _host.SendOverlayConfig(_store.Overlay);
                 _host.RequestWidgetBounds();
@@ -633,7 +652,9 @@ namespace Arkuzo
 
         private void SyncTelemetryState()
         {
-            bool shouldRun = !_host.IsPaused && _store.IsPcOverlayEnabled();
+            bool agentsOn = _store.IsAgentsOverlayEnabled();
+            bool shouldRun = !_host.IsPaused && (_store.IsPcOverlayEnabled() || agentsOn);
+            _telemetry.SetAgentsEnabled(agentsOn);
             _telemetry.SetPaused(!shouldRun);
         }
 
@@ -818,6 +839,7 @@ namespace Arkuzo
             _store.RefreshWallpapers();
             if (wasSelected && _store.GetSelected() != null)
             {
+                _watcher.PulseLiveEdit(3500);
                 _host.NavigateTo(_store.GetSelected());
             }
             SyncAudioCaptureState();

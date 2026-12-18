@@ -1,23 +1,55 @@
 {
   "name": "Rhythm",
   "author": "Arkuzo",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "audio": true,
-  "description": "Audio-reactive heartbeat wave on pure obsidian black that springs to life with your music.",
+  "description": "Luminous dual-spectrum plasma portal with harmonic smoke waves and sparks driven live by your music.",
   "entry": "index.html",
   "image": "image.png",
   "options": {
     "theme": {
       "type": "select",
-      "label": "Wave Palette",
-      "options": ["Pulse White", "Crimson Heartbeat", "Cyber Cyan", "Ultraviolet", "Emerald Vital"],
-      "value": "Pulse White"
+      "label": "Plasma Palette",
+      "options": [
+        "Aether (Cyan & Violet)",
+        "Solar Rift",
+        "Crimson Pulse",
+        "Emerald Nova",
+        "Astral Silver",
+        "Rainbow RGB",
+        "Custom RGB"
+      ],
+      "value": "Aether (Cyan & Violet)"
     },
-    "waveStyle": {
-      "type": "select",
-      "label": "Wave Style",
-      "options": ["Heartbeat Silk", "EKG Monitor", "Pure Oscilloscope"],
-      "value": "Heartbeat Silk"
+    "colorLeft": {
+      "type": "color",
+      "label": "Left Plasma RGB",
+      "value": "#29b8ff"
+    },
+    "colorRight": {
+      "type": "color",
+      "label": "Right Plasma RGB",
+      "value": "#a857ff"
+    },
+    "colorCore": {
+      "type": "color",
+      "label": "Core Ring RGB",
+      "value": "#e0f5ff"
+    },
+    "colorEmber": {
+      "type": "color",
+      "label": "Sparks RGB",
+      "value": "#ffa35c"
+    },
+    "colorBg": {
+      "type": "color",
+      "label": "Background RGB",
+      "value": "#050a18"
+    },
+    "rainbow": {
+      "type": "checkbox",
+      "label": "Rainbow Cycle",
+      "value": false
     },
     "sensitivity": {
       "type": "range",
@@ -25,33 +57,60 @@
       "min": 40,
       "max": 200,
       "step": 5,
-      "value": 115
+      "value": 120
     },
-    "glow": {
+    "bloom": {
       "type": "range",
-      "label": "Neon Glow",
+      "label": "Bloom Intensity",
+      "min": 20,
+      "max": 120,
+      "step": 5,
+      "value": 85
+    },
+    "turbulence": {
+      "type": "range",
+      "label": "Smoke Turbulence",
+      "min": 20,
+      "max": 120,
+      "step": 5,
+      "value": 80
+    },
+    "sparks": {
+      "type": "range",
+      "label": "Spark Density",
       "min": 0,
       "max": 100,
       "step": 5,
       "value": 75
     },
-    "echoLayers": {
-      "type": "range",
-      "label": "Harmonic Echoes",
-      "min": 1,
-      "max": 5,
-      "step": 1,
-      "value": 4
-    },
-    "idlePulse": {
+    "solarWind": {
       "type": "checkbox",
-      "label": "Idle Heartbeat",
+      "label": "Solar Wind",
       "value": true
     },
-    "showMirrorBars": {
-      "type": "checkbox",
-      "label": "Spectrum Horizon",
-      "value": false
+    "windAngle": {
+      "type": "range",
+      "label": "Wind Direction (°)",
+      "min": 0,
+      "max": 360,
+      "step": 5,
+      "value": 25
+    },
+    "windSpeed": {
+      "type": "range",
+      "label": "Solar Wind Speed",
+      "min": 10,
+      "max": 200,
+      "step": 5,
+      "value": 80
+    },
+    "fps": {
+      "type": "range",
+      "label": "Max FPS",
+      "min": 30,
+      "max": 144,
+      "step": 6,
+      "value": 60
     }
   }
 }

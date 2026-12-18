@@ -60,6 +60,10 @@ namespace Arkuzo
         private Dictionary<string, object> _cachedGpu;
         private List<Dictionary<string, object>> _cachedDisks = new List<Dictionary<string, object>>();
         private List<Dictionary<string, object>> _cachedTop = new List<Dictionary<string, object>>();
+        private List<Dictionary<string, object>> _cachedAgents = new List<Dictionary<string, object>>();
+        private Dictionary<int, double> _lastProcCpuPct = new Dictionary<int, double>();
+        private readonly AgentDetector _agents = new AgentDetector();
+        private bool _agentsEnabled;
         private bool _paused;
         private int _running;
 
@@ -84,6 +88,20 @@ namespace Arkuzo
             _paused = paused;
         }
 
+        public void SetAgentsEnabled(bool enabled)
+        {
+            if (_agentsEnabled == enabled) return;
+            _agentsEnabled = enabled;
+            if (!enabled)
+            {
+                _cachedAgents = new List<Dictionary<string, object>>();
+            }
+            else
+            {
+                _tickCount = 0;
+            }
+        }
+
         private void OnTick(object state)
         {
             if (_paused) return;
@@ -100,6 +118,14 @@ namespace Arkuzo
                 {
                     _cachedGpu = ReadGpu();
                     _cachedTop = ReadTopProcesses();
+                    if (_agentsEnabled)
+                    {
+                        _cachedAgents = _agents.Scan(_lastProcCpuPct);
+                    }
+                    else if (_cachedAgents.Count > 0)
+                    {
+                        _cachedAgents = new List<Dictionary<string, object>>();
+                    }
                 }
                 if (_tickCount % 12 == 1)
                 {
@@ -118,6 +144,7 @@ namespace Arkuzo
                 payload["up"] = net[1];
                 payload["uptime"] = (long)(GetTickCount64() / 1000UL);
                 payload["top"] = _cachedTop;
+                payload["agents"] = _cachedAgents;
 
                 string json = _json.Serialize(payload);
                 if (TelemetryReady != null) TelemetryReady(json);
@@ -289,6 +316,7 @@ namespace Arkuzo
             DateTime now = DateTime.UtcNow;
             double wallMs = _prevProcAt != DateTime.MinValue ? (now - _prevProcAt).TotalMilliseconds : 0;
             Dictionary<int, TimeSpan> nextMap = new Dictionary<int, TimeSpan>();
+            Dictionary<int, double> nextPct = new Dictionary<int, double>();
 
             try
             {
@@ -309,6 +337,7 @@ namespace Arkuzo
                             double deltaMs = (cpu - prevCpu).TotalMilliseconds;
                             pct = Math.Max(0, Math.Min(100, deltaMs / (wallMs * _procCount) * 100.0));
                         }
+                        nextPct[p.Id] = pct;
 
                         long memMb = p.WorkingSet64 / 1048576L;
                         Dictionary<string, object> row = new Dictionary<string, object>();
@@ -324,6 +353,7 @@ namespace Arkuzo
             catch { }
 
             _prevProcCpu = nextMap;
+            _lastProcCpuPct = nextPct;
             _prevProcAt = now;
 
             list.Sort(delegate(Dictionary<string, object> a, Dictionary<string, object> b)

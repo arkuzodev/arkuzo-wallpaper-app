@@ -5,8 +5,7 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #000000;
-  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  background: #02050b;
   user-select: none;
 }
 
@@ -15,33 +14,3 @@ html, body {
   width: 100%;
   height: 100%;
 }
-
-.rhythm-clock {
-  position: fixed;
-  top: 16%;
-  left: 50%;
-  transform: translateX(-50%);
-  text-align: center;
-  pointer-events: none;
-  color: rgba(248, 250, 255, 0.9);
-  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.9);
-}
-
-.clock-time {
-  font-size: clamp(36px, 5.2vw, 72px);
-  font-weight: 200;
-  letter-spacing: 0.06em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.clock-date {
-  margin-top: 8px;
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: rgba(203, 213, 225, 0.58);
-}
-
-[hidden] { display: none !important; }
