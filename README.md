@@ -1,25 +1,196 @@
-# Arkuzo Wallpaper App
+<div align="center">
+  <img src="assets/logo.png" width="88" alt="Arkuzo Logo" />
+  <h1>Arkuzo</h1>
+  <p><strong>Lightweight native Windows wallpaper engine — single 193 KB EXE, shared WebView2, live desktop widgets, and ~0.02% GPU in games.</strong></p>
 
-Lightweight native Windows wallpaper engine powered by a single shared WebView2 environment, pure C# system telemetry, automatic fullscreen pause (`TrySuspendAsync`), and a frameless obsidian glass Manager UI.
+  <p>
+    <img src="https://img.shields.io/badge/version-1.3.0-38bdf8?style=for-the-badge" alt="Version 1.3.0" />
+    <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0f172a?style=for-the-badge&logo=windows" alt="Windows 10/11" />
+    <img src="https://img.shields.io/badge/.NET%204.8-WebView2-0f172a?style=for-the-badge" alt=".NET 4.8 + WebView2" />
+    <img src="https://img.shields.io/badge/fullscreen%20GPU-~0.02%25-34d399?style=for-the-badge" alt="0.02% GPU when fullscreen" />
+  </p>
 
-## Features
-- **Arkuzo Space (Pre-installed)**: Gravitationally lensed black hole with turbulent plasma filaments, directional backlit nebula cliffs, multi-pass GPU bloom, clock, and native PC telemetry (CPU, RAM, GPU, network, disks, top processes).
-- **Online Workshop**: Optional one-click installable themes from GitHub (`Live Weather`, `Rhythm`), plus local HTML/WebGL/Octos folder import.
-- **Lightweight Architecture**: Single shared `CoreWebView2Environment`; the Manager UI disposes its WebView2 controller when hidden to the system tray, and the desktop renderer automatically suspends when fullscreen or maximized apps cover the screen.
-- **Built-in Auto-Updater & Single-EXE Bootstrap**: Runs standalone from just `Arkuzo.exe` (automatically fetches WebView2 DLLs and latest repo assets on first launch), checks GitHub (`arkuzodev/arkuzo-wallpaper-app`) on launch, displays a changelog popup when a new version is available, and downloads, installs, and restarts automatically.
+  <p>
+    <a href="#highlights">Highlights</a> •
+    <a href="#showcase">Showcase</a> •
+    <a href="#quick-start">Quick Start</a> •
+    <a href="#desktop-widgets--adjust-mode">Desktop Widgets</a> •
+    <a href="#online-workshop">Online Workshop</a> •
+    <a href="#creating-custom-themes">Custom Themes</a> •
+    <a href="#building-from-source">Build</a>
+  </p>
+</div>
 
-## Build
-Requires Windows 10/11 with .NET Framework 4.8 (`csc.exe` built into Windows) and the Edge WebView2 Runtime:
+<p align="center">
+  <img src="docs/hero-space.png" alt="Arkuzo Space gravitationally lensed black hole with live Clock, PC Statistics, and Weather widgets" width="100%" />
+</p>
 
-```powershell
-.\build.ps1
+---
+
+## Highlights
+
+| Feature | How Arkuzo Does It |
+|---|---|
+| **Single-EXE Bootstrap** | `Arkuzo.exe` (~193 KB) automatically downloads `WebView2Loader.dll`, `Microsoft.Web.WebView2.Core.dll`, and repo assets on first launch — zero installer required. |
+| **Zero-Lag Gaming** | Universal `requestAnimationFrame` freeze gate pauses animations when fullscreen games, borderless fullscreen apps, or maximized windows cover the screen (~0.02% 3D GPU) while keeping the static wallpaper visible. |
+| **Single Shared WebView2** | One shared `CoreWebView2Environment`; the Manager UI disposes its WebView2 controller when hidden to the system tray. |
+| **Universal Desktop Widgets** | Toggle **Clock**, **PC Statistics** (CPU, RAM, GPU, Network, Disks, Top Processes), and **Weather Statistics** on *any* wallpaper via an isolated Shadow DOM overlay (`ui/overlay.js`). |
+| **Interactive Adjust Mode** | Drag widgets directly on your live desktop with snap guides and resize per widget via corner handle or scroll wheel (`LayoutOverlayForm`). |
+| **Online Workshop** | One-click install/uninstall for optional themes (`Live Weather`, `Rhythm`) straight from GitHub `workshop/`, plus local HTML/WebGL/Octos folder import. |
+| **Real-Time Auto-Updater** | Low-resource 2-minute ETag polling (`If-None-Match` → `304 Not Modified`), top update banner, `CHANGELOG.md` modal, and tray notifications. |
+
+---
+
+## Showcase
+
+### Frameless Obsidian Manager UI
+Instant theme switching, live per-wallpaper shader/option controls, and universal Desktop Widgets inspector.
+
+<p align="center">
+  <img src="docs/manager-library.png" alt="Arkuzo Manager UI Library and Inspector" width="92%" />
+</p>
+
+### Online Workshop
+Browse and install optional themes directly from `workshop/` on GitHub, or import any local HTML/WebGL/Octos folder.
+
+<p align="center">
+  <img src="docs/manager-workshop.png" alt="Arkuzo Online Workshop Tab" width="92%" />
+</p>
+
+### Workshop Themes: Live Weather & Rhythm
+**Live Weather** renders volumetric 3D raymarched clouds synced to real-time Open-Meteo conditions (30-min cache) with native Windows GPS or city search. **Rhythm** captures system audio via zero-dependency Windows WASAPI loopback FFT (`src/AudioCapture.cs`) and drives a glowing heartbeat wave on pure obsidian black.
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/weather-sunset.png" alt="Live Weather — Golden Sunset" />
+      <p align="center"><sub><b>Live Weather</b> — Golden Sunset (Volumetric 3D Clouds)</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/weather-rain.png" alt="Live Weather — Heavy Rain" />
+      <p align="center"><sub><b>Live Weather</b> — Heavy Rain</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/rhythm-wave.png" alt="Rhythm — Audio-Reactive Heartbeat" />
+      <p align="center"><sub><b>Rhythm</b> — Cyber Cyan Heartbeat Silk + Spectrum Horizon</sub></p>
+    </td>
+    <td width="50%">
+      <img src="docs/brag-poster.jpg" alt="Arkuzo v1.3.0 Overview" />
+      <p align="center"><sub><b>Arkuzo v1.3.0</b> — Desktop Engine + Live Manager Controls</sub></p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Quick Start
+
+1. Download **`Arkuzo.exe`** from the [latest release](https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest) (or copy it into any folder).
+2. Double-click **`Arkuzo.exe`**.
+   - On first run from a standalone EXE, `Bootstrap.cs` fetches the WebView2 runtime DLLs and latest `ui/` + `wallpapers/` assets from `main`.
+3. **Arkuzo Space** launches behind your desktop icons immediately, and Arkuzo sits quietly in your system tray.
+
+> **Requirements:** Windows 10/11, .NET Framework 4.8 (built into Windows), and Microsoft Edge WebView2 Runtime (pre-installed on Windows 11).
+
+---
+
+## Desktop Widgets & Adjust Mode
+
+Every wallpaper in Arkuzo—pre-installed, Workshop, or imported—supports optional **Desktop Widgets**:
+
+- **Clock**: Clean time & date typography with automatic left/center/right alignment based on screen position.
+- **PC Statistics**: Native C# telemetry for CPU, RAM, GPU load & temperature, Network throughput, Disk free space, and optional Top Processes.
+- **Weather Statistics**: Current temperature, conditions, feels-like, wind, and humidity via Open-Meteo (30-min cache) with a built-in **City Search** and **Device Location** button.
+
+Click **Adjust Widget Positions** in the Inspector to reveal your live desktop wallpaper with interactive drag bounds, snap guides, and per-widget corner/scroll-wheel resizing. Click **Finish Adjusting** to lock your layout.
+
+---
+
+## Real-Time Auto-Updater & Dev Mode
+
+- **Background Checks**: Checks `VERSION` / `version.json` on GitHub every 2 minutes using HTTP `ETag` (`304 Not Modified` costs virtually zero bandwidth).
+- **Update UI**: Shows a persistent top update bar and a modal with `CHANGELOG.md` notes. Dismissing the modal hides it for the current session and re-surfaces it on restart.
+- **Local Development**: Launch with `.\run-dev.bat` (passes `--no-update`) so local edits and unpushed builds are never overwritten by an older GitHub release.
+
+---
+
+## Online Workshop
+
+Optional themes live under [`workshop/`](workshop/) in this repository:
+
+- [`workshop/LiveWeather`](workshop/LiveWeather/) — Volumetric 3D clouds, sunbeams, rain, snow, and thunderstorms synced to local weather.
+- [`workshop/Rhythm`](workshop/Rhythm/) — Audio-reactive heartbeat waveform (`Heartbeat Silk`, `EKG Monitor`, `Pure Oscilloscope`) with 5 color palettes.
+
+To add a new theme to the Workshop, drop a folder containing `index.html`, `octos.json`, and `image.png` into `workshop/` and push to `main`.
+
+---
+
+## Creating Custom Themes
+
+Any HTML, CSS, Canvas, or WebGL folder with an `index.html` and optional `octos.json` can be loaded via **Browse Workshop → + Add Folder**.
+
+### `octos.json` Example
+
+```json
+{
+  "name": "My Theme",
+  "author": "YourName",
+  "version": "1.0.0",
+  "audio": true,
+  "description": "Custom WebGL or Canvas wallpaper.",
+  "entry": "index.html",
+  "image": "image.png",
+  "options": {
+    "accent": { "type": "color", "label": "Accent Color", "value": "#38bdf8" },
+    "speed": { "type": "range", "label": "Speed", "min": 0, "max": 100, "step": 5, "value": 50 }
+  }
+}
 ```
 
-`build.ps1` automatically fetches `Microsoft.Web.WebView2` (`net462` / `win-x64`) from NuGet if not present and compiles `Arkuzo.exe`.
+### `window.arkuzo` JS Bridge API
 
-## Publishing an Update
-To bump the version, rebuild `Arkuzo.exe`, and generate `dist\Arkuzo-win-x64.zip` for a GitHub Release:
+| Method | Payload |
+|---|---|
+| `window.arkuzo.onTelemetry(fn)` | `{ host, cpuName, cpu, memUsed, memTotal, gpu: { name, load, temp, memUsed, memTotal }, disks, down, up, uptime, top }` |
+| `window.arkuzo.onAudio(fn)` | `{ active, bass, mid, treble, peak, bands }` (64 FFT bands, enabled when `"audio": true` in `octos.json`) |
+| `window.arkuzo.onOverlay(fn)` | Universal widget visibility, normalized positions, scales, glass opacity, and weather location |
+| `window.arkuzo.onPause(fn)` | `boolean` — `true` when paused for fullscreen/maximized apps |
+| `window.arkuzo.onIdle(fn)` | `boolean` — `true` during user idle state |
+| `window.arkuzo.getOptions()` | Current `octos.json` option values |
+| `window.octos.UserOptions` | Octos compatibility shim (`on('load' \| 'change', fn)`, `requestOptions()`) |
+
+---
+
+## Building from Source
+
+Requires Windows 10/11 with .NET Framework 4.8 (`csc.exe` built into Windows):
 
 ```powershell
-.\release.ps1 -Version "1.1.0" -Notes @("New feature or fix", "Another improvement")
+# Fetch WebView2 NuGet dependencies (if missing) and compile Arkuzo.exe
+.\build.ps1
+
+# Run locally without auto-updater overwriting dev builds
+.\run-dev.bat
+```
+
+### Publishing a Release
+
+```powershell
+.\release.ps1 -Version "1.3.1" -Notes @("New feature or fix", "Another improvement")
+```
+
+### Project Structure
+
+```text
+arkuzo-wallpaper-app/
+├── src/                    # C# 5.0 native engine (WallpaperHost, ManagerForm, LayoutOverlayForm, Telemetry, AudioCapture, AutoUpdater, WorkshopService, LocationService, Bootstrap)
+├── ui/                     # Frameless obsidian Manager UI (index.html, app.js, style.css) + Shadow DOM widget overlay (overlay.js)
+├── wallpapers/ArkuzoSpace/ # Pre-installed gravitationally lensed black hole theme
+├── workshop/               # Online Workshop themes (LiveWeather, Rhythm)
+├── assets/                 # Silver Arkuzo icon & logo
+├── build.ps1               # Compiles Arkuzo.exe via csc.exe
+├── run-dev.bat             # Launches Arkuzo.exe --no-update
+└── release.ps1             # Bumps VERSION/version.json, builds Arkuzo.exe, packages dist/Arkuzo-win-x64.zip
 ```

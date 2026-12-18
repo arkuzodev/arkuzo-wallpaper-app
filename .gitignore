@@ -6,3 +6,6 @@ dist/
 *.log
 *.bak
 *.tmp
+
+# Local launch video build artifacts
+brag-output/
