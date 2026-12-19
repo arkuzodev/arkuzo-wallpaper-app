@@ -1,12 +1,10 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "date": "2026-12-19",
   "notes": [
-    "Custom Desktop Window Widgets in Adjust Mode: click or drag any open or minimized Windows app (with live app icons) onto your desktop as a frameless, resizable, snap-aligned widget",
-    "All-edge & all-corner resizing with magnetic snaplines, quick × button to unpin & minimize, and clean style restoration on unpin or exit",
-    "Auto-launches pinned desktop apps only when the desktop gains focus and restores them cleanly after Win+D",
-    "New Settings toggle: Hide pinned windows from the Windows taskbar & Alt+Tab (enabled by default)",
-    "Zero-bar frameless layout and reliable minimizing for WinUI3/WhatsApp, SDL2/Steam, Electron & Chromium windows"
+    "Clean frameless clipping for Chromium, Electron, WinUI3/WhatsApp & Steam custom widgets: eliminates white/gray DWM frames, dead bars, and internal top titlebars/window controls",
+    "Event-driven re-enforcement keeps clipped regions and frameless styles intact when apps regain focus or restore (zero polling overhead)",
+    "Fixed custom widgets disappearing or losing saved coordinates on restart (locale-safe config parsing, automatic re-binding on startup/Adjust Mode, and Windows Store/MSIX auto-launch)"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

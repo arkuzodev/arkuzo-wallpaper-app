@@ -602,6 +602,7 @@ namespace Arkuzo
             _host.SetPaused(false);
             _host.RequestWidgetBounds();
             Hide();
+            _winWidgets.BindRunningPinnedWindows();
             List<IntPtr> minimizedWindows = FullscreenWatcher.MinimizeOtherWindows(Process.GetCurrentProcess().Id, delegate(IntPtr h) { return _winWidgets.IsPinnedWindow(h); });
             _winWidgets.SetAdjustMode(true);
 

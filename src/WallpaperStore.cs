@@ -32,6 +32,7 @@ namespace Arkuzo
         public double W;
         public double H;
         public bool AutoLaunch = true;
+        public string Aumid;
     }
 
     internal sealed class WallpaperItem
@@ -427,11 +428,22 @@ namespace Arkuzo
 
         private static double ToDouble(object o, double fallback)
         {
-            double v;
-            if (o != null && double.TryParse(Convert.ToString(o), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out v))
+            if (o == null) return fallback;
+            try
             {
-                return v;
+                if (o is double) return (double)o;
+                if (o is decimal) return (double)(decimal)o;
+                if (o is float) return (float)o;
+                if (o is int) return (int)o;
+                if (o is long) return (long)o;
+                double v;
+                if (double.TryParse(Convert.ToString(o, System.Globalization.CultureInfo.InvariantCulture),
+                    System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v))
+                {
+                    return v;
+                }
             }
+            catch { }
             return fallback;
         }
 
@@ -490,10 +502,28 @@ namespace Arkuzo
                         cfg.ExePath = pw.ContainsKey("exePath") ? Convert.ToString(pw["exePath"]) : "";
                         cfg.ProcessName = pw.ContainsKey("processName") ? Convert.ToString(pw["processName"]) : "";
                         cfg.ClassName = pw.ContainsKey("className") ? Convert.ToString(pw["className"]) : "";
-                        cfg.X = Math.Max(0.0, Math.Min(1.0, pw.ContainsKey("x") ? ToDouble(pw["x"], 0.1) : 0.1));
-                        cfg.Y = Math.Max(0.0, Math.Min(1.0, pw.ContainsKey("y") ? ToDouble(pw["y"], 0.1) : 0.1));
-                        cfg.W = Math.Max(0.05, Math.Min(1.0, pw.ContainsKey("w") ? ToDouble(pw["w"], 0.3) : 0.3));
-                        cfg.H = Math.Max(0.05, Math.Min(1.0, pw.ContainsKey("h") ? ToDouble(pw["h"], 0.3) : 0.3));
+                        cfg.Aumid = pw.ContainsKey("aumid") ? Convert.ToString(pw["aumid"]) : "";
+                        double rx = pw.ContainsKey("x") ? ToDouble(pw["x"], 0.1) : 0.1;
+                        double ry = pw.ContainsKey("y") ? ToDouble(pw["y"], 0.1) : 0.1;
+                        double rw = pw.ContainsKey("w") ? ToDouble(pw["w"], 0.3) : 0.3;
+                        double rh = pw.ContainsKey("h") ? ToDouble(pw["h"], 0.3) : 0.3;
+                        bool corrupted = rx >= 0.92 || ry >= 0.92 || rw < 0.08 || rh < 0.08 ||
+                            (rx >= 0.99 && ry >= 0.99 && rw >= 0.99 && rh >= 0.99);
+                        if (corrupted)
+                        {
+                            int idx = PinnedWindows.Count;
+                            cfg.W = 0.34;
+                            cfg.H = 0.44;
+                            cfg.X = Math.Min(0.55, 0.08 + (idx % 4) * 0.06);
+                            cfg.Y = Math.Min(0.45, 0.10 + (idx % 4) * 0.05);
+                        }
+                        else
+                        {
+                            cfg.W = Math.Max(0.10, Math.Min(0.95, rw));
+                            cfg.H = Math.Max(0.10, Math.Min(0.95, rh));
+                            cfg.X = Math.Max(0.0, Math.Min(Math.Min(0.88, Math.Max(0.0, 1.0 - cfg.W)), rx));
+                            cfg.Y = Math.Max(0.0, Math.Min(Math.Min(0.88, Math.Max(0.0, 1.0 - cfg.H)), ry));
+                        }
                         cfg.AutoLaunch = !pw.ContainsKey("autoLaunch") || Convert.ToBoolean(pw["autoLaunch"]);
                         PinnedWindows.Add(cfg);
                     }
@@ -551,6 +581,7 @@ namespace Arkuzo
                     d["w"] = Math.Round(pw.W, 4);
                     d["h"] = Math.Round(pw.H, 4);
                     d["autoLaunch"] = pw.AutoLaunch;
+                    d["aumid"] = pw.Aumid ?? "";
                     pwList.Add(d);
                 }
                 root["pinnedWindows"] = pwList;
