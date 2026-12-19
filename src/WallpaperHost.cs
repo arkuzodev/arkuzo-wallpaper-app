@@ -79,6 +79,8 @@ namespace Arkuzo
         private readonly Dictionary<string, MonitorSurface> _surfaces = new Dictionary<string, MonitorSurface>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, bool> _autoCovered = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
+        private static readonly string[] WidgetKeys = new string[] { "clock", "pc", "weather", "agents" };
+
         private CoreWebView2Environment _env;
         private IntPtr _workerW;
         private bool _manualPaused;
@@ -272,6 +274,7 @@ namespace Arkuzo
                 }
 
                 ApplyPauseStates();
+                PostOverlay(_store.Overlay);
                 ForceDesktopRepaint();
                 if (DisplayChanged != null) DisplayChanged();
             }
@@ -329,12 +332,15 @@ namespace Arkuzo
             }
 
             await web.AddScriptToExecuteOnDocumentCreatedAsync(BuildBridgeScript());
-            if (surf.IsPrimary && !string.IsNullOrEmpty(_overlayJsCache))
+            if (!string.IsNullOrEmpty(_overlayJsCache))
             {
                 await web.AddScriptToExecuteOnDocumentCreatedAsync(_overlayJsCache);
             }
 
-            web.WebMessageReceived += OnWallpaperWebMessage;
+            web.WebMessageReceived += delegate(object s, CoreWebView2WebMessageReceivedEventArgs e)
+            {
+                OnWallpaperWebMessage(surf, e);
+            };
             web.NavigationCompleted += delegate(object s, CoreWebView2NavigationCompletedEventArgs e)
             {
                 OnSurfaceNavigationCompleted(surf, e);
@@ -357,7 +363,6 @@ namespace Arkuzo
             s.Disposed = true;
             try
             {
-                if (s.WebView != null) s.WebView.WebMessageReceived -= OnWallpaperWebMessage;
                 if (s.Controller != null) s.Controller.Close();
             }
             catch { }
@@ -632,9 +637,9 @@ namespace Arkuzo
             if (!e.IsSuccess || _currentItem == null || s.Disposed) return;
             s.Ready = true;
             SendAllOptionsToSurface(s, _currentItem);
-            if (s.IsPrimary && _store.Overlay != null)
+            if (_store.Overlay != null)
             {
-                PostToSurface(s, new Dictionary<string, object> { { "type", "overlay" }, { "data", _store.Overlay } });
+                PostToSurface(s, new Dictionary<string, object> { { "type", "overlay" }, { "data", OverlayFor(s, _store.Overlay) } });
             }
             if (!string.IsNullOrEmpty(_lastTelemetryJson) && !s.Paused)
             {
@@ -693,10 +698,50 @@ namespace Arkuzo
 
         public void RequestWidgetBounds()
         {
-            MonitorSurface primary = GetPrimarySurface();
-            if (primary != null)
+            PostAll(new Dictionary<string, object> { { "type", "requestBounds" } });
+        }
+
+        public List<MonitorArea> GetMonitorAreas()
+        {
+            List<MonitorArea> areas = MonitorLayout.Current();
+            foreach (MonitorArea a in areas) a.HasWallpaper = _surfaces.ContainsKey(a.Device);
+            return areas;
+        }
+
+        public Rectangle GetWidgetMonitorBounds(string key)
+        {
+            MonitorSurface s = GetWidgetSurface(key);
+            return s != null ? s.Bounds : Screen.PrimaryScreen.Bounds;
+        }
+
+        private MonitorSurface GetWidgetSurface(string key)
+        {
+            object device;
+            MonitorSurface s;
+            if (_store.Overlay.TryGetValue(key + "Monitor", out device) && device != null &&
+                _surfaces.TryGetValue(Convert.ToString(device), out s) && !s.Disposed)
             {
-                PostToSurface(primary, new Dictionary<string, object> { { "type", "requestBounds" } });
+                return s;
+            }
+            return GetPrimarySurface();
+        }
+
+        // Every surface runs the overlay, but each widget is only switched on for the monitor it lives on.
+        private Dictionary<string, object> OverlayFor(MonitorSurface s, Dictionary<string, object> overlay)
+        {
+            Dictionary<string, object> copy = new Dictionary<string, object>(overlay, StringComparer.OrdinalIgnoreCase);
+            foreach (string key in WidgetKeys)
+            {
+                if (GetWidgetSurface(key) != s) copy["show" + char.ToUpperInvariant(key[0]) + key.Substring(1)] = false;
+            }
+            return copy;
+        }
+
+        private void PostOverlay(Dictionary<string, object> overlay)
+        {
+            foreach (MonitorSurface s in _surfaces.Values)
+            {
+                PostToSurface(s, new Dictionary<string, object> { { "type", "overlay" }, { "data", OverlayFor(s, overlay) } });
             }
         }
 
@@ -713,8 +758,9 @@ namespace Arkuzo
             return null;
         }
 
-        private void OnWallpaperWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        private void OnWallpaperWebMessage(MonitorSurface surf, CoreWebView2WebMessageReceivedEventArgs e)
         {
+            if (surf.Disposed) return;
             try
             {
                 Dictionary<string, object> msg = _json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
@@ -726,11 +772,14 @@ namespace Arkuzo
                 Dictionary<string, object> rawBounds = msg.ContainsKey("bounds") ? msg["bounds"] as Dictionary<string, object> : null;
                 if (rawBounds == null) return;
 
-                Dictionary<string, Rectangle> parsed = new Dictionary<string, Rectangle>(StringComparer.OrdinalIgnoreCase);
-                string[] keys = new string[] { "clock", "pc", "weather", "agents" };
-                for (int i = 0; i < keys.Length; i++)
+                // The page reports CSS pixels relative to its own monitor; everything native works in screen pixels.
+                double dpr = msg.ContainsKey("dpr") ? Convert.ToDouble(msg["dpr"]) : 1.0;
+                Dictionary<string, Rectangle> parsed = new Dictionary<string, Rectangle>(LatestWidgetBounds, StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < WidgetKeys.Length; i++)
                 {
-                    string k = keys[i];
+                    string k = WidgetKeys[i];
+                    if (GetWidgetSurface(k) != surf) continue;
+                    parsed.Remove(k);
                     if (!rawBounds.ContainsKey(k)) continue;
                     Dictionary<string, object> r = rawBounds[k] as Dictionary<string, object>;
                     if (r == null) continue;
@@ -742,7 +791,9 @@ namespace Arkuzo
                     int h = r.ContainsKey("h") ? Convert.ToInt32(r["h"]) : 0;
                     if (w > 10 && h > 10)
                     {
-                        parsed[k] = new Rectangle(x, y, w, h);
+                        parsed[k] = new Rectangle(
+                            surf.Bounds.X + (int)Math.Round(x * dpr), surf.Bounds.Y + (int)Math.Round(y * dpr),
+                            (int)Math.Round(w * dpr), (int)Math.Round(h * dpr));
                     }
                 }
 
@@ -756,11 +807,7 @@ namespace Arkuzo
         {
             if (overlay == null) return;
             WakeForLiveEdit();
-            MonitorSurface primary = GetPrimarySurface();
-            if (primary != null)
-            {
-                PostToSurface(primary, new Dictionary<string, object> { { "type", "overlay" }, { "data", overlay } });
-            }
+            PostOverlay(overlay);
         }
 
         public void SendAudioJson(string rawAudioJson)
