@@ -401,7 +401,7 @@ namespace Arkuzo
 
         public static List<IntPtr> MinimizeOtherWindows(int ownPid, Func<IntPtr, bool> skipPredicate = null)
         {
-            Rectangle primaryBounds = Screen.PrimaryScreen.Bounds;
+            Rectangle desktopBounds = SystemInformation.VirtualScreen;
             List<IntPtr> list = new List<IntPtr>();
             EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
             {
@@ -433,7 +433,7 @@ namespace Arkuzo
                 if (GetWindowRect(hwnd, out r))
                 {
                     Rectangle winRect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
-                    if (!winRect.IntersectsWith(primaryBounds)) return true;
+                    if (!winRect.IntersectsWith(desktopBounds)) return true;
                 }
 
                 list.Add(hwnd);
