@@ -1,0 +1,18 @@
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$out = Join-Path $env:TEMP 'arkuzo-tests'
+New-Item -ItemType Directory -Force $out | Out-Null
+Copy-Item (Join-Path $root 'Microsoft.Web.WebView2.Core.dll') $out -Force
+$refs = 'System', 'System.Core', 'System.Drawing', 'System.Device', 'System.Windows.Forms', 'System.Web.Extensions',
+  'System.IO.Compression', 'System.IO.Compression.FileSystem', 'System.Management' | ForEach-Object { "/reference:$_.dll" }
+$failed = 0
+foreach ($test in Get-ChildItem $PSScriptRoot -Filter '*Test.cs') {
+  Write-Output "== $($test.BaseName)"
+  $exe = Join-Path $out "$($test.BaseName).exe"
+  & C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /platform:x64 "/main:Arkuzo.$($test.BaseName)" "/out:$exe" @refs `
+    "/reference:$root\Microsoft.Web.WebView2.Core.dll" "$root\src\*.cs" $test.FullName
+  if ($LASTEXITCODE -ne 0) { throw "$($test.BaseName) does not compile" }
+  & $exe
+  $failed += $LASTEXITCODE
+}
+exit $failed

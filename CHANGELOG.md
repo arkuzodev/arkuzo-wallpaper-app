@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.5.2] - 2026-12-19
+- Choose your update branch in Settings: Main (default) or Beta (For Testing and Early Features), and switch back at any time
+
 ## [1.5.0] - 2026-12-19
 - Custom Desktop Window Widgets in Adjust Mode: click or drag any open or minimized Windows app (with live app icons) onto your desktop as a frameless, resizable, snap-aligned widget
 - All-edge & all-corner resizing with magnetic snaplines, quick × button to unpin & minimize, and clean style restoration on unpin or exit

@@ -282,6 +282,15 @@ namespace Arkuzo
                 {
                     CheckUpdatesManualAsync();
                 }
+                else if (type == "setUpdateChannel")
+                {
+                    _store.UpdateChannel = AutoUpdater.NormalizeChannel(Convert.ToString(msg["value"]));
+                    _store.SaveConfig();
+                    _pendingUpdate = null;
+                    _dismissedPopupVersion = null;
+                    _tray.Text = "Arkuzo";
+                    CheckUpdatesManualAsync();
+                }
                 else if (type == "installUpdate")
                 {
                     InstallPendingUpdateAsync();
@@ -505,6 +514,8 @@ namespace Arkuzo
                 data["startup"] = _store.IsStartupEnabled();
                 data["hidePinnedFromTaskbar"] = _store.HidePinnedFromTaskbar;
                 data["appVersion"] = AutoUpdater.GetEffectiveLocalVersion();
+                data["updateChannel"] = _store.UpdateChannel;
+                data["installedChannel"] = _store.InstalledChannel;
                 data["devMode"] = _noUpdate;
                 data["resolution"] = string.Format("{0}×{1}", b.Width, b.Height);
                 data["options"] = sel != null ? _store.GetEffectiveOptions(sel) : new Dictionary<string, object>();
@@ -824,8 +835,9 @@ namespace Arkuzo
                 {
                     await AutoUpdateWorkshopThemesAsync();
                 }
-                UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync(false);
-                if (info == null) return;
+                string channel = _store.UpdateChannel;
+                UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync(false, channel, _store.InstalledChannel);
+                if (info == null || channel != _store.UpdateChannel) return;
 
                 bool isNewDiscovery = _pendingUpdate == null || !string.Equals(_pendingUpdate.LatestVersion, info.LatestVersion, StringComparison.OrdinalIgnoreCase);
                 _pendingUpdate = info;
@@ -907,7 +919,9 @@ namespace Arkuzo
                 }
                 return;
             }
-            UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync(true);
+            string channel = _store.UpdateChannel;
+            UpdateInfo info = await AutoUpdater.CheckForUpdatesAsync(true, channel, _store.InstalledChannel);
+            if (channel != _store.UpdateChannel) return; // switched again while checking
             if (info != null)
             {
                 _pendingUpdate = info;
@@ -1081,8 +1095,9 @@ namespace Arkuzo
 
         private async void InstallPendingUpdateAsync()
         {
-            if (_pendingUpdate == null) return;
-            bool ok = await AutoUpdater.DownloadAndInstallAsync(_pendingUpdate, _store.AppDir, delegate(int pct, string status)
+            UpdateInfo info = _pendingUpdate;
+            if (info == null) return;
+            bool ok = await AutoUpdater.DownloadAndInstallAsync(info, _store.AppDir, delegate(int pct, string status)
             {
                 if (IsHandleCreated)
                 {
@@ -1104,6 +1119,8 @@ namespace Arkuzo
 
             if (ok)
             {
+                _store.InstalledChannel = info.Channel;
+                _store.SaveConfig();
                 _allowClose = true;
                 Close();
             }

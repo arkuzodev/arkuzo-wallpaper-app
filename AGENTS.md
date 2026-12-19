@@ -30,3 +30,12 @@ Never achieve lower resource usage by degrading visual quality. Achieve it throu
 Before releasing any new wallpaper, shader, widget, or engine change:
 1. Visually inspect 1920×1080 rendered screenshots to confirm full visual fidelity (no banding, tiling, missing elements, or regressions).
 2. Measure real 3D GPU engine utilization, CPU usage, and memory footprint to verify near-zero overhead.
+
+## Branches & Versions
+The app updates itself from the zip of a GitHub branch and compares version numbers only. Users pick the branch under Settings → Update Branch.
+- **`main` (default)**: stable. Only fixes and features the owner has confirmed working. Every push reaches new installs immediately.
+- **`beta`**: testing and early features. Anything new or not yet tested on real hardware goes here first.
+- **Bump the version on every publish** with `release.ps1 -Version x.y.z -Notes ...`, and add a `CHANGELOG.md` entry. Without a higher number, nobody is offered the update.
+- **Beta is always higher than main**: main takes the next patch (1.5.2), beta the next minor (1.6.0). If main catches up, raise beta too.
+- **Plain `x.y.z` only**: the updater ignores suffixes such as `-beta`.
+- **After each main release, merge `main` into `beta`**. To promote a tested beta, merge `beta` into `main` and keep its version number.

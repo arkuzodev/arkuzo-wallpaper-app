@@ -1457,6 +1457,17 @@ html, body {
   color: var(--muted);
 }
 
+.channel-select {
+  flex: none;
+  width: 290px;
+}
+
+/* Last row of the page, so the menu opens upwards */
+.channel-select .select-menu {
+  top: auto;
+  bottom: calc(100% + 5px);
+}
+
 .monitor-list {
   display: grid;
   gap: 10px;

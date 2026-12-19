@@ -54,6 +54,10 @@
   var togHideTaskbar = document.getElementById('tog-hide-taskbar');
   var appVersionEl = document.getElementById('app-version');
   var btnCheckUpdate = document.getElementById('btn-check-update');
+  var channelWrap = document.getElementById('channel-wrap');
+  var btnChannel = document.getElementById('btn-channel');
+  var channelLabel = document.getElementById('channel-label');
+  var channelMenu = document.getElementById('channel-menu');
 
   var updateBanner = document.getElementById('update-banner');
   var ubVer = document.getElementById('ub-ver');
@@ -233,6 +237,35 @@
     btnCheckUpdate.textContent = 'Checking...';
     send({ type: 'checkUpdate' });
   });
+
+  btnChannel.addEventListener('click', function () {
+    channelMenu.hidden = !channelMenu.hidden;
+    channelWrap.classList.toggle('open', !channelMenu.hidden);
+    btnChannel.setAttribute('aria-expanded', String(!channelMenu.hidden));
+  });
+
+  channelMenu.addEventListener('click', function (e) {
+    var item = e.target.closest('.select-item');
+    if (!item) return;
+    channelMenu.hidden = true;
+    channelWrap.classList.remove('open');
+    btnChannel.setAttribute('aria-expanded', 'false');
+    if (isInstallingUpdate || item.dataset.channel === (state.updateChannel || 'main')) return;
+    state.updateChannel = item.dataset.channel;
+    renderChannel();
+    pendingUpdate = null;
+    updateBanner.hidden = true;
+    btnCheckUpdate.textContent = 'Checking...';
+    send({ type: 'setUpdateChannel', value: state.updateChannel });
+  });
+
+  function renderChannel() {
+    channelMenu.querySelectorAll('.select-item').forEach(function (x) {
+      var on = x.dataset.channel === (state.updateChannel || 'main');
+      x.classList.toggle('active', on);
+      if (on) channelLabel.textContent = x.textContent;
+    });
+  }
 
   btnUpdLater.addEventListener('click', dismissUpdateModal);
   btnUpdClose.addEventListener('click', dismissUpdateModal);
@@ -416,10 +449,11 @@
   function renderStatus() {
     statusPill.classList.toggle('paused', !!state.paused);
     statusText.textContent = state.paused ? 'Paused' : ('Active · ' + (state.resolution || '1920×1080'));
-    if (state.appVersion) appVersionEl.textContent = 'v' + state.appVersion + (state.devMode ? ' · Dev' : '');
+    if (state.appVersion) appVersionEl.textContent = 'v' + state.appVersion + (state.installedChannel === 'beta' ? ' · Beta' : '') + (state.devMode ? ' · Dev' : '');
     syncToggle(togAutoPause, state.autoPause);
     syncToggle(togStartup, state.startup);
     if (togHideTaskbar) syncToggle(togHideTaskbar, state.hidePinnedFromTaskbar !== false);
+    renderChannel();
   }
 
   function renderMonitors() {

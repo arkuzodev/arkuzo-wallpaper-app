@@ -1,10 +1,8 @@
 {
-  "version": "1.5.1",
+  "version": "1.5.2",
   "date": "2026-12-19",
   "notes": [
-    "Clean frameless clipping for Chromium, Electron, WinUI3/WhatsApp & Steam custom widgets: eliminates white/gray DWM frames, dead bars, and internal top titlebars/window controls",
-    "Event-driven re-enforcement keeps clipped regions and frameless styles intact when apps regain focus or restore (zero polling overhead)",
-    "Fixed custom widgets disappearing or losing saved coordinates on restart (locale-safe config parsing, automatic re-binding on startup/Adjust Mode, and Windows Store/MSIX auto-launch)"
+    "Choose your update branch in Settings: Main (default) or Beta (For Testing and Early Features), and switch back at any time"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

@@ -187,6 +187,24 @@
                 </div>
                 <button type="button" id="btn-check-update" class="ver-btn">Check for updates</button>
               </div>
+
+              <div class="settings-row">
+                <div class="settings-copy">
+                  <span class="opt-label">Update Branch</span>
+                  <span class="settings-sub">Beta gets new features first and may be unstable. You can switch back to Main at any time.</span>
+                </div>
+                <div id="channel-wrap" class="select-wrap channel-select">
+                  <button type="button" id="btn-channel" class="select-btn" aria-haspopup="true" aria-expanded="false" aria-label="Update branch">
+                    <i class="select-dot"></i>
+                    <span id="channel-label">Main (default)</span>
+                    <svg class="select-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+                  </button>
+                  <div id="channel-menu" class="select-menu" hidden>
+                    <button type="button" class="select-item" data-channel="main">Main (default)</button>
+                    <button type="button" class="select-item" data-channel="beta">Beta (For Testing and Early Features)</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

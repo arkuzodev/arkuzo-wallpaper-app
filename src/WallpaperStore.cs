@@ -63,6 +63,8 @@ namespace Arkuzo
         public string SelectedId { get; set; }
         public bool AutoPause { get; set; }
         public string SkippedVersion { get; set; }
+        public string UpdateChannel { get; set; }
+        public string InstalledChannel { get; set; }
         public List<string> CustomFolders { get; private set; }
         public List<string> Favorites { get; private set; }
         public List<string> DisabledMonitors { get; private set; }
@@ -93,6 +95,8 @@ namespace Arkuzo
             Overlay = CreateDefaultOverlay();
             AutoPause = true;
             SkippedVersion = "";
+            UpdateChannel = AutoUpdater.MainChannel;
+            InstalledChannel = AutoUpdater.MainChannel;
             SelectedId = "ArkuzoSpace";
         }
 
@@ -486,6 +490,10 @@ namespace Arkuzo
                         if (!string.IsNullOrEmpty(s) && IsMonitorEnabled(s)) DisabledMonitors.Add(s);
                     }
                 }
+                if (root.ContainsKey("updateChannel"))
+                    UpdateChannel = AutoUpdater.NormalizeChannel(Convert.ToString(root["updateChannel"]));
+                if (root.ContainsKey("installedChannel"))
+                    InstalledChannel = AutoUpdater.NormalizeChannel(Convert.ToString(root["installedChannel"]));
                 if (root.ContainsKey("hidePinnedFromTaskbar"))
                     HidePinnedFromTaskbar = Convert.ToBoolean(root["hidePinnedFromTaskbar"]);
                 if (root.ContainsKey("pinnedWindows") && root["pinnedWindows"] is ArrayList)
@@ -561,6 +569,8 @@ namespace Arkuzo
                 root["selectedId"] = SelectedId;
                 root["autoPause"] = AutoPause;
                 root["skippedVersion"] = SkippedVersion ?? "";
+                root["updateChannel"] = UpdateChannel;
+                root["installedChannel"] = InstalledChannel;
                 root["customFolders"] = CustomFolders;
                 root["favorites"] = Favorites;
                 root["disabledMonitors"] = DisabledMonitors;

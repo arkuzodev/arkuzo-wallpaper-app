@@ -14,6 +14,7 @@ namespace Arkuzo
 {
     internal sealed class UpdateInfo
     {
+        public string Channel;
         public string CurrentVersion;
         public string LatestVersion;
         public string Title;
@@ -25,9 +26,13 @@ namespace Arkuzo
 
     internal static class AutoUpdater
     {
-        public const string CurrentVersion = "1.5.1";
+        public const string CurrentVersion = "1.5.2";
         public const string RepoOwner = "arkuzodev";
         public const string RepoName = "arkuzo-wallpaper-app";
+
+        // Update channels are named after the GitHub branch they download from.
+        public const string MainChannel = "main";
+        public const string BetaChannel = "beta";
 
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         private static readonly object CacheLock = new object();
@@ -79,12 +84,24 @@ namespace Arkuzo
             return best;
         }
 
-        public static Task<UpdateInfo> CheckForUpdatesAsync()
+        public static string NormalizeChannel(string channel)
         {
-            return CheckForUpdatesAsync(false);
+            return string.Equals(channel, BetaChannel, StringComparison.OrdinalIgnoreCase) ? BetaChannel : MainChannel;
         }
 
-        public static Task<UpdateInfo> CheckForUpdatesAsync(bool forceRefresh)
+        private static string ArchiveUrl(string channel)
+        {
+            return string.Format("https://github.com/{0}/{1}/archive/refs/heads/{2}.zip", RepoOwner, RepoName, channel);
+        }
+
+        // Leaving beta has to offer main even though its version is usually lower.
+        internal static bool ShouldOffer(string latest, string local, string channel, string installedChannel)
+        {
+            bool leavingBeta = channel == MainChannel && installedChannel == BetaChannel;
+            return IsNewer(latest, local) || (leavingBeta && IsNewer(local, latest));
+        }
+
+        public static Task<UpdateInfo> CheckForUpdatesAsync(bool forceRefresh, string channel, string installedChannel)
         {
             return Task.Run(delegate
             {
@@ -107,8 +124,9 @@ namespace Arkuzo
                     }
                 }
 
-                UpdateInfo versionInfo = TryCheckVersionJson(forceRefresh);
-                UpdateInfo releaseInfo = TryCheckReleasesApi(forceRefresh);
+                UpdateInfo versionInfo = TryCheckVersionJson(channel);
+                // GitHub's "latest release" never includes pre-releases, so it only speaks for main.
+                UpdateInfo releaseInfo = channel == MainChannel ? TryCheckReleasesApi(forceRefresh) : null;
                 UpdateInfo info = null;
 
                 if (versionInfo != null && releaseInfo != null)
@@ -121,12 +139,12 @@ namespace Arkuzo
                 }
 
                 string localVer = GetEffectiveLocalVersion();
-                if (info != null && IsNewer(info.LatestVersion, localVer))
+                if (info != null && ShouldOffer(info.LatestVersion, localVer, channel, installedChannel))
                 {
                     info.CurrentVersion = localVer;
                     if (info.Notes == null || info.Notes.Count == 0)
                     {
-                        List<string> changelogNotes = TryFetchChangelogNotes(info.LatestVersion, forceRefresh);
+                        List<string> changelogNotes = TryFetchChangelogNotes(info.LatestVersion, forceRefresh, channel);
                         if (changelogNotes != null && changelogNotes.Count > 0)
                         {
                             info.Notes = changelogNotes;
@@ -138,7 +156,7 @@ namespace Arkuzo
             });
         }
 
-        private static List<string> TryFetchChangelogNotes(string targetVersion, bool forceRefresh)
+        private static List<string> TryFetchChangelogNotes(string targetVersion, bool forceRefresh, string channel)
         {
             try
             {
@@ -154,7 +172,7 @@ namespace Arkuzo
                     cachedMd = _cachedChangelogMd;
                 }
 
-                string url = string.Format("https://api.github.com/repos/{0}/{1}/contents/CHANGELOG.md?ref=main", RepoOwner, RepoName);
+                string url = string.Format("https://api.github.com/repos/{0}/{1}/contents/CHANGELOG.md?ref={2}", RepoOwner, RepoName, channel);
                 bool notModified;
                 int statusCode;
                 string md = HttpGetConditional(url, "application/vnd.github.raw+json", ref etag, out notModified, out statusCode);
@@ -293,6 +311,7 @@ namespace Arkuzo
                 if (string.IsNullOrEmpty(tag)) return null;
 
                 UpdateInfo info = new UpdateInfo();
+                info.Channel = MainChannel;
                 info.CurrentVersion = CurrentVersion;
                 info.LatestVersion = tag;
                 info.Title = root.ContainsKey("name") && root["name"] != null ? Convert.ToString(root["name"]) : ("Arkuzo v" + tag);
@@ -316,7 +335,7 @@ namespace Arkuzo
                 }
                 if (string.IsNullOrEmpty(info.DownloadUrl))
                 {
-                    info.DownloadUrl = string.Format("https://github.com/{0}/{1}/archive/refs/heads/main.zip", RepoOwner, RepoName);
+                    info.DownloadUrl = ArchiveUrl(MainChannel);
                 }
 
                 lock (CacheLock)
@@ -333,7 +352,7 @@ namespace Arkuzo
             }
         }
 
-        private static UpdateInfo TryCheckVersionJson(bool forceRefresh)
+        private static UpdateInfo TryCheckVersionJson(string channel)
         {
             try
             {
@@ -348,8 +367,11 @@ namespace Arkuzo
                     rawEtag = _rawEtag;
                     cachedRaw = _cachedRawInfo;
                 }
+                // An ETag from the other channel must not turn into a "not modified" hit for this one.
+                if (cachedContents == null || cachedContents.Channel != channel) contentsEtag = null;
+                if (cachedRaw == null || cachedRaw.Channel != channel) rawEtag = null;
 
-                string apiUrl = string.Format("https://api.github.com/repos/{0}/{1}/contents/version.json?ref=main", RepoOwner, RepoName);
+                string apiUrl = string.Format("https://api.github.com/repos/{0}/{1}/contents/version.json?ref={2}", RepoOwner, RepoName, channel);
                 bool notModified;
                 int statusCode;
                 string raw = HttpGetConditional(apiUrl, "application/vnd.github.raw+json", ref contentsEtag, out notModified, out statusCode);
@@ -359,7 +381,7 @@ namespace Arkuzo
                 }
                 if (!string.IsNullOrEmpty(raw))
                 {
-                    UpdateInfo parsed = ParseVersionJson(raw);
+                    UpdateInfo parsed = ParseVersionJson(raw, channel);
                     if (parsed != null)
                     {
                         lock (CacheLock)
@@ -371,7 +393,7 @@ namespace Arkuzo
                     }
                 }
 
-                string rawUrl = string.Format("https://raw.githubusercontent.com/{0}/{1}/main/version.json", RepoOwner, RepoName);
+                string rawUrl = string.Format("https://raw.githubusercontent.com/{0}/{1}/{2}/version.json", RepoOwner, RepoName, channel);
                 bool rawNotModified;
                 int rawStatus;
                 string rawBody = HttpGetConditional(rawUrl, "application/json", ref rawEtag, out rawNotModified, out rawStatus);
@@ -381,7 +403,7 @@ namespace Arkuzo
                 }
                 if (!string.IsNullOrEmpty(rawBody))
                 {
-                    UpdateInfo parsedRaw = ParseVersionJson(rawBody);
+                    UpdateInfo parsedRaw = ParseVersionJson(rawBody, channel);
                     if (parsedRaw != null)
                     {
                         lock (CacheLock)
@@ -400,7 +422,7 @@ namespace Arkuzo
             }
         }
 
-        private static UpdateInfo ParseVersionJson(string raw)
+        internal static UpdateInfo ParseVersionJson(string raw, string channel)
         {
             Dictionary<string, object> root = Json.Deserialize<Dictionary<string, object>>(raw);
             if (root == null || !root.ContainsKey("version")) return null;
@@ -410,12 +432,14 @@ namespace Arkuzo
             if (string.IsNullOrEmpty(ver)) return null;
 
             UpdateInfo info = new UpdateInfo();
+            info.Channel = channel;
             info.CurrentVersion = CurrentVersion;
             info.LatestVersion = ver;
             info.Title = "Arkuzo v" + ver;
             info.PublishedAt = root.ContainsKey("date") ? Convert.ToString(root["date"] ?? "") : "";
             info.ReleaseUrl = root.ContainsKey("releaseUrl") ? Convert.ToString(root["releaseUrl"]) : ("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/latest");
-            info.DownloadUrl = root.ContainsKey("downloadUrl") ? Convert.ToString(root["downloadUrl"]) : string.Format("https://github.com/{0}/{1}/archive/refs/heads/main.zip", RepoOwner, RepoName);
+            // release.ps1 always writes the main.zip link, so beta builds its own.
+            info.DownloadUrl = channel == MainChannel && root.ContainsKey("downloadUrl") ? Convert.ToString(root["downloadUrl"]) : ArchiveUrl(channel);
 
             if (root.ContainsKey("notes") && root["notes"] is ArrayList)
             {
@@ -530,7 +554,7 @@ namespace Arkuzo
                     if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true);
                     Directory.CreateDirectory(tempRoot);
 
-                    string repoArchiveUrl = string.Format("https://github.com/{0}/{1}/archive/refs/heads/main.zip", RepoOwner, RepoName);
+                    string repoArchiveUrl = ArchiveUrl(info.Channel);
                     string targetUrl = string.IsNullOrEmpty(info.DownloadUrl) ? repoArchiveUrl : info.DownloadUrl;
                     bool isZip = targetUrl.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
                     string pkgPath = Path.Combine(tempRoot, isZip ? "update.zip" : "Arkuzo.exe");
@@ -549,7 +573,7 @@ namespace Arkuzo
                         }
                         isZip = true;
                         pkgPath = Path.Combine(tempRoot, "update.zip");
-                        if (onProgress != null) onProgress(5, "Downloading latest files from main...");
+                        if (onProgress != null) onProgress(5, "Downloading latest files from " + info.Channel + "...");
                         DownloadPackage(repoArchiveUrl, pkgPath, onProgress);
                     }
 
