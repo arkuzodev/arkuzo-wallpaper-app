@@ -20,6 +20,20 @@ namespace Arkuzo
         public List<string> Choices = new List<string>();
     }
 
+    internal sealed class PinnedWindowConfig
+    {
+        public string Id;
+        public string Title;
+        public string ExePath;
+        public string ProcessName;
+        public string ClassName;
+        public double X;
+        public double Y;
+        public double W;
+        public double H;
+        public bool AutoLaunch = true;
+    }
+
     internal sealed class WallpaperItem
     {
         public string Id;
@@ -51,12 +65,15 @@ namespace Arkuzo
         public List<string> CustomFolders { get; private set; }
         public List<string> Favorites { get; private set; }
         public List<string> DisabledMonitors { get; private set; }
+        public bool HidePinnedFromTaskbar { get; set; }
+        public List<PinnedWindowConfig> PinnedWindows { get; private set; }
         public Dictionary<string, Dictionary<string, object>> OptionValues { get; private set; }
         public Dictionary<string, object> Overlay { get; private set; }
 
         public string BuiltInRoot { get { return _builtInRoot; } }
         public string WorkshopRoot { get { return _workshopRoot; } }
         public string AppDir { get { return _appDir; } }
+        public string DataDir { get { return _dataDir; } }
 
         public WallpaperStore()
         {
@@ -69,6 +86,8 @@ namespace Arkuzo
             CustomFolders = new List<string>();
             Favorites = new List<string>();
             DisabledMonitors = new List<string>();
+            HidePinnedFromTaskbar = true;
+            PinnedWindows = new List<PinnedWindowConfig>();
             OptionValues = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
             Overlay = CreateDefaultOverlay();
             AutoPause = true;
@@ -455,6 +474,30 @@ namespace Arkuzo
                         if (!string.IsNullOrEmpty(s) && IsMonitorEnabled(s)) DisabledMonitors.Add(s);
                     }
                 }
+                if (root.ContainsKey("hidePinnedFromTaskbar"))
+                    HidePinnedFromTaskbar = Convert.ToBoolean(root["hidePinnedFromTaskbar"]);
+                if (root.ContainsKey("pinnedWindows") && root["pinnedWindows"] is ArrayList)
+                {
+                    foreach (object itemObj in (ArrayList)root["pinnedWindows"])
+                    {
+                        Dictionary<string, object> pw = itemObj as Dictionary<string, object>;
+                        if (pw == null) continue;
+                        string id = pw.ContainsKey("id") ? Convert.ToString(pw["id"]) : "";
+                        if (string.IsNullOrEmpty(id)) continue;
+                        PinnedWindowConfig cfg = new PinnedWindowConfig();
+                        cfg.Id = id;
+                        cfg.Title = pw.ContainsKey("title") ? Convert.ToString(pw["title"]) : "";
+                        cfg.ExePath = pw.ContainsKey("exePath") ? Convert.ToString(pw["exePath"]) : "";
+                        cfg.ProcessName = pw.ContainsKey("processName") ? Convert.ToString(pw["processName"]) : "";
+                        cfg.ClassName = pw.ContainsKey("className") ? Convert.ToString(pw["className"]) : "";
+                        cfg.X = Math.Max(0.0, Math.Min(1.0, pw.ContainsKey("x") ? ToDouble(pw["x"], 0.1) : 0.1));
+                        cfg.Y = Math.Max(0.0, Math.Min(1.0, pw.ContainsKey("y") ? ToDouble(pw["y"], 0.1) : 0.1));
+                        cfg.W = Math.Max(0.05, Math.Min(1.0, pw.ContainsKey("w") ? ToDouble(pw["w"], 0.3) : 0.3));
+                        cfg.H = Math.Max(0.05, Math.Min(1.0, pw.ContainsKey("h") ? ToDouble(pw["h"], 0.3) : 0.3));
+                        cfg.AutoLaunch = !pw.ContainsKey("autoLaunch") || Convert.ToBoolean(pw["autoLaunch"]);
+                        PinnedWindows.Add(cfg);
+                    }
+                }
                 if (root.ContainsKey("optionValues") && root["optionValues"] is Dictionary<string, object>)
                 {
                     Dictionary<string, object> map = (Dictionary<string, object>)root["optionValues"];
@@ -491,6 +534,26 @@ namespace Arkuzo
                 root["customFolders"] = CustomFolders;
                 root["favorites"] = Favorites;
                 root["disabledMonitors"] = DisabledMonitors;
+                root["hidePinnedFromTaskbar"] = HidePinnedFromTaskbar;
+                List<Dictionary<string, object>> pwList = new List<Dictionary<string, object>>();
+                for (int i = 0; i < PinnedWindows.Count; i++)
+                {
+                    PinnedWindowConfig pw = PinnedWindows[i];
+                    if (pw == null || string.IsNullOrEmpty(pw.Id)) continue;
+                    Dictionary<string, object> d = new Dictionary<string, object>();
+                    d["id"] = pw.Id;
+                    d["title"] = pw.Title ?? "";
+                    d["exePath"] = pw.ExePath ?? "";
+                    d["processName"] = pw.ProcessName ?? "";
+                    d["className"] = pw.ClassName ?? "";
+                    d["x"] = Math.Round(pw.X, 4);
+                    d["y"] = Math.Round(pw.Y, 4);
+                    d["w"] = Math.Round(pw.W, 4);
+                    d["h"] = Math.Round(pw.H, 4);
+                    d["autoLaunch"] = pw.AutoLaunch;
+                    pwList.Add(d);
+                }
+                root["pinnedWindows"] = pwList;
                 root["optionValues"] = OptionValues;
                 root["overlay"] = Overlay;
                 File.WriteAllText(_configPath, _json.Serialize(root), Encoding.UTF8);

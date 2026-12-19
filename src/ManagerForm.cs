@@ -43,6 +43,7 @@ namespace Arkuzo
         private readonly SystemTelemetry _telemetry;
         private readonly AudioCapture _audio;
         private readonly FullscreenWatcher _watcher;
+        private readonly WindowWidgetManager _winWidgets;
         private readonly NotifyIcon _tray;
         private readonly ContextMenuStrip _trayMenu;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
@@ -84,6 +85,8 @@ namespace Arkuzo
             _audio = new AudioCapture();
             _watcher = new FullscreenWatcher();
             _watcher.Enabled = _store.AutoPause;
+            _winWidgets = new WindowWidgetManager(_store, this);
+            _watcher.IgnoreWindowPredicate = delegate(IntPtr h) { return _winWidgets.IsPinnedWindow(h); };
 
             _telemetry.TelemetryReady += delegate(string json) { _host.SendTelemetryJson(json); };
             _audio.AudioReady += delegate(string json) { _host.SendAudioJson(json); };
@@ -187,6 +190,7 @@ namespace Arkuzo
             try
             {
                 await _host.InitializeAsync();
+                _winWidgets.Start();
                 _watcher.Start();
                 if (!_startMinimized && !_manualPause)
                 {
@@ -384,6 +388,13 @@ namespace Arkuzo
                 {
                     _store.SetStartupEnabled(Convert.ToBoolean(msg["value"]));
                 }
+                else if (type == "setHidePinnedFromTaskbar")
+                {
+                    bool hide = Convert.ToBoolean(msg["value"]);
+                    _store.HidePinnedFromTaskbar = hide;
+                    _store.SaveConfig();
+                    _winWidgets.SetHideFromTaskbar(hide);
+                }
                 else if (type == "toggleFavorite")
                 {
                     _store.ToggleFavorite(Convert.ToString(msg["id"]));
@@ -492,6 +503,7 @@ namespace Arkuzo
                 data["paused"] = _host.IsPaused;
                 data["autoPause"] = _store.AutoPause;
                 data["startup"] = _store.IsStartupEnabled();
+                data["hidePinnedFromTaskbar"] = _store.HidePinnedFromTaskbar;
                 data["appVersion"] = AutoUpdater.GetEffectiveLocalVersion();
                 data["devMode"] = _noUpdate;
                 data["resolution"] = string.Format("{0}×{1}", b.Width, b.Height);
@@ -570,6 +582,7 @@ namespace Arkuzo
             _updateTimer.Dispose();
             _tray.Visible = false;
             _tray.Dispose();
+            _winWidgets.Dispose();
             _watcher.Dispose();
             _audio.Dispose();
             _telemetry.Dispose();
@@ -589,7 +602,8 @@ namespace Arkuzo
             _host.SetPaused(false);
             _host.RequestWidgetBounds();
             Hide();
-            List<IntPtr> minimizedWindows = FullscreenWatcher.MinimizeOtherWindows(Process.GetCurrentProcess().Id);
+            List<IntPtr> minimizedWindows = FullscreenWatcher.MinimizeOtherWindows(Process.GetCurrentProcess().Id, delegate(IntPtr h) { return _winWidgets.IsPinnedWindow(h); });
+            _winWidgets.SetAdjustMode(true);
 
             Dictionary<string, Rectangle> initial = new Dictionary<string, Rectangle>(_host.LatestWidgetBounds, StringComparer.OrdinalIgnoreCase);
             Rectangle scr = Screen.PrimaryScreen.Bounds;
@@ -631,6 +645,15 @@ namespace Arkuzo
             scales["agents"] = _store.Overlay.ContainsKey("agentsScale") ? Convert.ToDouble(_store.Overlay["agentsScale"]) : 1.0;
 
             LayoutOverlayForm layoutForm = new LayoutOverlayForm(initial, scales);
+            Dictionary<string, Rectangle> winRects = _winWidgets.GetPinnedRects();
+            Dictionary<string, string> winLabels = _winWidgets.GetPinnedLabels();
+            foreach (KeyValuePair<string, Rectangle> kv in winRects)
+            {
+                string lbl = winLabels.ContainsKey(kv.Key) ? winLabels[kv.Key] : "Window";
+                layoutForm.AddWindowItem(kv.Key, lbl, kv.Value);
+            }
+            layoutForm.SetCandidateWindows(_winWidgets.GetCandidateWindows(minimizedWindows));
+
             Action<Dictionary<string, Rectangle>> boundsHandler = delegate(Dictionary<string, Rectangle> b)
             {
                 if (layoutForm.IsHandleCreated && !layoutForm.IsDisposed)
@@ -639,6 +662,64 @@ namespace Arkuzo
                 }
             };
             _host.WidgetBoundsUpdated += boundsHandler;
+
+            Action<PinnedWindowConfig, Rectangle> extDropHandler = delegate(PinnedWindowConfig cfg, Rectangle dropRect)
+            {
+                if (layoutForm.IsHandleCreated && !layoutForm.IsDisposed)
+                {
+                    layoutForm.BeginInvoke(new Action(delegate
+                    {
+                        string lbl = !string.IsNullOrEmpty(cfg.ProcessName) ? cfg.ProcessName : (cfg.Title ?? "Window");
+                        layoutForm.AddWindowItem(cfg.Id, lbl, dropRect);
+                        layoutForm.SetCandidateWindows(_winWidgets.GetCandidateWindows(minimizedWindows));
+                    }));
+                }
+            };
+            _winWidgets.ExternalWindowDropped += extDropHandler;
+
+            Action<string> extClosedHandler = delegate(string closedId)
+            {
+                if (layoutForm.IsHandleCreated && !layoutForm.IsDisposed)
+                {
+                    layoutForm.BeginInvoke(new Action(delegate
+                    {
+                        layoutForm.RemoveWindowItem(closedId);
+                    }));
+                }
+            };
+            _winWidgets.PinnedWindowClosed += extClosedHandler;
+
+            layoutForm.RefreshCandidatesRequested += delegate
+            {
+                layoutForm.SetCandidateWindows(_winWidgets.GetCandidateWindows(minimizedWindows));
+            };
+            layoutForm.WindowPinRequested += delegate(IntPtr hwnd, Rectangle targetRect)
+            {
+                minimizedWindows.Remove(hwnd);
+                PinnedWindowConfig cfg = _winWidgets.PinWindow(hwnd, targetRect);
+                if (cfg != null)
+                {
+                    Dictionary<string, Rectangle> liveRects = _winWidgets.GetPinnedRects();
+                    Rectangle actual = liveRects.ContainsKey(cfg.Id) ? liveRects[cfg.Id] : targetRect;
+                    string lbl = !string.IsNullOrEmpty(cfg.ProcessName) ? cfg.ProcessName : (cfg.Title ?? "Window");
+                    layoutForm.AddWindowItem(cfg.Id, lbl, actual);
+                }
+                layoutForm.SetCandidateWindows(_winWidgets.GetCandidateWindows(minimizedWindows));
+            };
+            layoutForm.WindowRectChanged += delegate(string id, Rectangle rect)
+            {
+                Rectangle actual = _winWidgets.UpdateWindowSlot(id, rect);
+                if (actual != rect)
+                {
+                    layoutForm.UpdateWindowRect(id, actual);
+                }
+            };
+            layoutForm.WindowRemoveRequested += delegate(string id)
+            {
+                _winWidgets.UnpinWindow(id, true);
+                layoutForm.RemoveWindowItem(id);
+                layoutForm.SetCandidateWindows(_winWidgets.GetCandidateWindows(minimizedWindows));
+            };
 
             layoutForm.PositionChanged += delegate(string key, double x, double y)
             {
@@ -673,6 +754,9 @@ namespace Arkuzo
             layoutForm.FormClosed += delegate
             {
                 _host.WidgetBoundsUpdated -= boundsHandler;
+                _winWidgets.ExternalWindowDropped -= extDropHandler;
+                _winWidgets.PinnedWindowClosed -= extClosedHandler;
+                _winWidgets.SetAdjustMode(false);
                 _watcher.SuppressPause = false;
                 _store.SaveConfig();
                 layoutForm.Dispose();

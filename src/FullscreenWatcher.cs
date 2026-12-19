@@ -51,6 +51,12 @@ namespace Arkuzo
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
         [DllImport("user32.dll")]
+        private static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
         private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -89,6 +95,8 @@ namespace Arkuzo
         private const uint LWA_ALPHA = 0x00000002;
         private const int SW_MINIMIZE = 6;
         private const int SW_RESTORE = 9;
+        private const uint WM_SYSCOMMAND = 0x0112;
+        private const int SC_MINIMIZE = 0xF020;
         private const int QUNS_RUNNING_D3D_FULL_SCREEN = 3;
         private const uint GW_OWNER = 4;
         private const uint IdleThresholdMs = 20000;
@@ -103,6 +111,7 @@ namespace Arkuzo
 
         public bool Enabled { get; set; }
         public bool SuppressPause { get; set; }
+        public Func<IntPtr, bool> IgnoreWindowPredicate { get; set; }
         public event Action<Dictionary<string, bool>> MonitorCoverStatesChanged;
         public event Action<bool> IdleStateChanged;
 
@@ -329,6 +338,7 @@ namespace Arkuzo
                 uint pid;
                 GetWindowThreadProcessId(hwnd, out pid);
                 if ((int)pid == _ownPid) return true;
+                if (IgnoreWindowPredicate != null && IgnoreWindowPredicate(hwnd)) return true;
 
                 int cloaked = 0;
                 if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out cloaked, sizeof(int)) == 0 && cloaked != 0)
@@ -389,7 +399,7 @@ namespace Arkuzo
             return states;
         }
 
-        public static List<IntPtr> MinimizeOtherWindows(int ownPid)
+        public static List<IntPtr> MinimizeOtherWindows(int ownPid, Func<IntPtr, bool> skipPredicate = null)
         {
             Rectangle primaryBounds = Screen.PrimaryScreen.Bounds;
             List<IntPtr> list = new List<IntPtr>();
@@ -400,6 +410,7 @@ namespace Arkuzo
                 uint pid;
                 GetWindowThreadProcessId(hwnd, out pid);
                 if ((int)pid == ownPid) return true;
+                if (skipPredicate != null && skipPredicate(hwnd)) return true;
 
                 int cloaked = 0;
                 if (DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out cloaked, sizeof(int)) == 0 && cloaked != 0)
@@ -432,6 +443,11 @@ namespace Arkuzo
             for (int i = list.Count - 1; i >= 0; i--)
             {
                 ShowWindow(list[i], SW_MINIMIZE);
+                if (!IsIconic(list[i]))
+                {
+                    ShowWindowAsync(list[i], SW_MINIMIZE);
+                    PostMessage(list[i], WM_SYSCOMMAND, new IntPtr(SC_MINIMIZE), IntPtr.Zero);
+                }
             }
             return list;
         }

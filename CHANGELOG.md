@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0] - 2026-12-19
+- Custom Desktop Window Widgets in Adjust Mode: click or drag any open or minimized Windows app (with live app icons) onto your desktop as a frameless, resizable, snap-aligned widget
+- All-edge & all-corner resizing with magnetic snaplines, quick × button to unpin & minimize, and clean style restoration on unpin or exit
+- Auto-launches pinned desktop apps only when the desktop gains focus and restores them cleanly after Win+D
+- New Settings toggle: Hide pinned windows from the Windows taskbar & Alt+Tab (enabled by default)
+- Zero-bar frameless layout and reliable minimizing for WinUI3/WhatsApp, SDL2/Steam, Electron & Chromium windows
+
 ## [1.4.4] - 2026-12-19
 - Major GPU optimization: cut active GPU usage by over 50% with zero visual quality loss
 - Live Weather v2.0.1: hardware-filtered 3D cloud noise texture, pre-baked weather sprites, batched raindrop transforms & clear-sky FX skip (~64% lower GPU in storms)

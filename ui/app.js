@@ -7,6 +7,7 @@
     favorites: [],
     paused: false,
     autoPause: true,
+    hidePinnedFromTaskbar: true,
     startup: false,
     resolution: '1920×1080',
     monitors: [],
@@ -50,6 +51,7 @@
   var inspWidgets = document.getElementById('insp-widgets');
   var togAutoPause = document.getElementById('tog-autopause');
   var togStartup = document.getElementById('tog-startup');
+  var togHideTaskbar = document.getElementById('tog-hide-taskbar');
   var appVersionEl = document.getElementById('app-version');
   var btnCheckUpdate = document.getElementById('btn-check-update');
 
@@ -218,6 +220,14 @@
     syncToggle(togStartup, state.startup);
     send({ type: 'setStartup', value: state.startup });
   });
+
+  if (togHideTaskbar) {
+    togHideTaskbar.addEventListener('click', function () {
+      state.hidePinnedFromTaskbar = !state.hidePinnedFromTaskbar;
+      syncToggle(togHideTaskbar, state.hidePinnedFromTaskbar);
+      send({ type: 'setHidePinnedFromTaskbar', value: state.hidePinnedFromTaskbar });
+    });
+  }
 
   btnCheckUpdate.addEventListener('click', function () {
     btnCheckUpdate.textContent = 'Checking...';
@@ -409,6 +419,7 @@
     if (state.appVersion) appVersionEl.textContent = 'v' + state.appVersion + (state.devMode ? ' · Dev' : '');
     syncToggle(togAutoPause, state.autoPause);
     syncToggle(togStartup, state.startup);
+    if (togHideTaskbar) syncToggle(togHideTaskbar, state.hidePinnedFromTaskbar !== false);
   }
 
   function renderMonitors() {

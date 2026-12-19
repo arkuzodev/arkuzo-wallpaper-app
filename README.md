@@ -4,7 +4,7 @@
   <p><strong>Lightweight native Windows wallpaper engine — single 193 KB EXE, shared WebView2, live desktop widgets, and ~0.02% GPU in games.</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/version-1.4.4-38bdf8?style=for-the-badge" alt="Version 1.4.4" />
+    <img src="https://img.shields.io/badge/version-1.5.0-38bdf8?style=for-the-badge" alt="Version 1.5.0" />
     <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0f172a?style=for-the-badge&logo=windows" alt="Windows 10/11" />
     <img src="https://img.shields.io/badge/.NET%204.8-WebView2-0f172a?style=for-the-badge" alt=".NET 4.8 + WebView2" />
     <img src="https://img.shields.io/badge/fullscreen%20GPU-~0.02%25-34d399?style=for-the-badge" alt="0.02% GPU when fullscreen" />

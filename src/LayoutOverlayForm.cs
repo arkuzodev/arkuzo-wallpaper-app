@@ -57,32 +57,56 @@ namespace Arkuzo
         private const byte AC_SRC_OVER = 0x00;
         private const byte AC_SRC_ALPHA = 0x01;
 
+        private enum ResizeMode { None, SE, E, S, W, N, NE, SW, NW }
+
         private sealed class DragItem
         {
             public string Key;
             public string Label;
             public Rectangle Rect;
             public double Scale;
+            public bool IsWindowWidget;
+        }
+
+        private sealed class DrawerChip
+        {
+            public WindowCandidate Candidate;
+            public Rectangle Rect;
         }
 
         private readonly List<DragItem> _items = new List<DragItem>();
         private readonly Dictionary<string, double> _scales = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<WindowCandidate> _candidates = new List<WindowCandidate>();
+        private readonly List<DrawerChip> _chips = new List<DrawerChip>();
         private Rectangle _toolbarRect;
+        private Rectangle _addWinBtnRect;
         private Rectangle _resetBtnRect;
         private Rectangle _finishBtnRect;
+        private Rectangle _drawerRect;
 
+        private bool _drawerOpen;
         private string _hoverKey;
         private bool _hoverResize;
+        private ResizeMode _hoverResizeMode;
+        private bool _hoverClose;
+        private bool _hoverAddWin;
         private bool _hoverReset;
         private bool _hoverFinish;
+        private int _hoverChipIdx = -1;
 
         private DragItem _dragging;
         private Point _dragOffset;
 
         private DragItem _resizing;
+        private ResizeMode _resizeMode;
         private Point _resizeStartMouse;
         private Rectangle _resizeStartRect;
         private double _resizeStartScale;
+
+        private WindowCandidate _chipDragging;
+        private Point _chipDragStart;
+        private bool _chipDraggedOut;
+        private Rectangle _chipPreviewRect;
 
         private const int EdgePad = 24;
         private const int SnapDist = 12;
@@ -95,6 +119,10 @@ namespace Arkuzo
         public event Action<string, double> ScaleChanged;
         public event Action<string, double, double, double> TransformChanged;
         public event Action ResetRequested;
+        public event Action<IntPtr, Rectangle> WindowPinRequested;
+        public event Action<string, Rectangle> WindowRectChanged;
+        public event Action<string> WindowRemoveRequested;
+        public event Action RefreshCandidatesRequested;
 
         public LayoutOverlayForm(Dictionary<string, Rectangle> bounds, Dictionary<string, double> scales)
         {
@@ -108,11 +136,12 @@ namespace Arkuzo
             Rectangle scr = Screen.PrimaryScreen.Bounds;
             Bounds = scr;
 
-            int tbW = 500;
+            int tbW = 620;
             int tbH = 48;
             int tbX = (scr.Width - tbW) / 2;
             int tbY = 22;
             _toolbarRect = new Rectangle(tbX, tbY, tbW, tbH);
+            _addWinBtnRect = new Rectangle(tbX + tbW - 294, tbY + 9, 108, 30);
             _resetBtnRect = new Rectangle(tbX + tbW - 178, tbY + 9, 76, 30);
             _finishBtnRect = new Rectangle(tbX + tbW - 94, tbY + 9, 82, 30);
 
@@ -168,14 +197,138 @@ namespace Arkuzo
             if (IsHandleCreated && Visible && _resizing == null) RedrawLayered();
         }
 
+        public void SetCandidateWindows(List<WindowCandidate> candidates)
+        {
+            for (int i = 0; i < _candidates.Count; i++)
+            {
+                if (_candidates[i] != null && _candidates[i].IconBitmap != null)
+                {
+                    try { _candidates[i].IconBitmap.Dispose(); } catch { }
+                    _candidates[i].IconBitmap = null;
+                }
+            }
+            _candidates.Clear();
+            if (candidates != null) _candidates.AddRange(candidates);
+            RebuildDrawerLayout();
+            if (IsHandleCreated && Visible && _drawerOpen) RedrawLayered();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                for (int i = 0; i < _candidates.Count; i++)
+                {
+                    if (_candidates[i] != null && _candidates[i].IconBitmap != null)
+                    {
+                        try { _candidates[i].IconBitmap.Dispose(); } catch { }
+                        _candidates[i].IconBitmap = null;
+                    }
+                }
+                _candidates.Clear();
+            }
+            base.Dispose(disposing);
+        }
+
+        public void SetDrawerOpen(bool open)
+        {
+            _drawerOpen = open;
+            RebuildDrawerLayout();
+            if (IsHandleCreated && Visible) RedrawLayered();
+        }
+
+        public void AddWindowItem(string id, string label, Rectangle rect)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            for (int i = 0; i < _items.Count; i++)
+            {
+                if (string.Equals(_items[i].Key, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    _items[i].Label = label;
+                    _items[i].Rect = rect;
+                    if (IsHandleCreated && Visible) RedrawLayered();
+                    return;
+                }
+            }
+            DragItem it = new DragItem();
+            it.Key = id;
+            it.Label = string.IsNullOrEmpty(label) ? "Window" : label;
+            it.Rect = rect;
+            it.Scale = 1.0;
+            it.IsWindowWidget = true;
+            _items.Add(it);
+            if (IsHandleCreated && Visible) RedrawLayered();
+        }
+
+        public void RemoveWindowItem(string id)
+        {
+            for (int i = _items.Count - 1; i >= 0; i--)
+            {
+                if (_items[i].IsWindowWidget && string.Equals(_items[i].Key, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    _items.RemoveAt(i);
+                }
+            }
+            if (IsHandleCreated && Visible) RedrawLayered();
+        }
+
+        public void UpdateWindowRect(string id, Rectangle actualRect)
+        {
+            if (_resizing != null || _dragging != null) return;
+            for (int i = 0; i < _items.Count; i++)
+            {
+                if (_items[i].IsWindowWidget && string.Equals(_items[i].Key, id, StringComparison.OrdinalIgnoreCase))
+                {
+                    _items[i].Rect = actualRect;
+                    break;
+                }
+            }
+            if (IsHandleCreated && Visible) RedrawLayered();
+        }
+
+        private void RebuildDrawerLayout()
+        {
+            _chips.Clear();
+            int cols = 2;
+            int chipW = 282;
+            int chipH = 38;
+            int gap = 8;
+            int pad = 14;
+            int shown = Math.Min(10, _candidates.Count);
+            int rows = shown > 0 ? (int)Math.Ceiling(shown / (double)cols) : 1;
+            int dw = _toolbarRect.Width;
+            int dh = pad * 2 + rows * chipH + Math.Max(0, rows - 1) * gap + 26;
+            _drawerRect = new Rectangle(_toolbarRect.X, _toolbarRect.Bottom + 8, dw, dh);
+
+            for (int i = 0; i < shown; i++)
+            {
+                int col = i % cols;
+                int row = i / cols;
+                int cx = _drawerRect.X + pad + col * (chipW + gap);
+                int cy = _drawerRect.Y + pad + row * (chipH + gap);
+                DrawerChip chip = new DrawerChip();
+                chip.Candidate = _candidates[i];
+                chip.Rect = new Rectangle(cx, cy, chipW, chipH);
+                _chips.Add(chip);
+            }
+        }
+
         private void LoadItems(Dictionary<string, Rectangle> bounds)
         {
+            List<DragItem> preservedWindows = new List<DragItem>();
+            for (int i = 0; i < _items.Count; i++)
+            {
+                if (_items[i].IsWindowWidget) preservedWindows.Add(_items[i]);
+            }
             _items.Clear();
-            if (bounds == null) return;
-            AddIfPresent(bounds, "clock", "Clock");
-            AddIfPresent(bounds, "pc", "PC Statistics");
-            AddIfPresent(bounds, "weather", "Weather");
-            AddIfPresent(bounds, "agents", "AI Agents");
+            if (bounds != null)
+            {
+                AddIfPresent(bounds, "clock", "Clock");
+                AddIfPresent(bounds, "pc", "PC Statistics");
+                AddIfPresent(bounds, "weather", "Weather");
+                AddIfPresent(bounds, "agents", "AI Agents");
+            }
+            _items.AddRange(preservedWindows);
         }
 
         private void AddIfPresent(Dictionary<string, Rectangle> bounds, string key, string label)
@@ -193,9 +346,42 @@ namespace Arkuzo
             }
         }
 
-        private static Rectangle GetResizeHandleHitRect(Rectangle box)
+        private Rectangle GetResizeHandleHitRect(Rectangle box)
         {
-            return new Rectangle(box.Right - 10, box.Bottom - 10, 22, 22);
+            int vw = Math.Max(40, Width);
+            int vh = Math.Max(40, Height);
+            int rx = Math.Min(vw - 24, box.Right - 14);
+            int ry = Math.Min(vh - 24, box.Bottom - 14);
+            return new Rectangle(rx, ry, 26, 26);
+        }
+
+        private ResizeMode HitTestResizeMode(DragItem it, Point pt)
+        {
+            Rectangle box = Rectangle.Inflate(it.Rect, 4, 4);
+            if (GetResizeHandleHitRect(box).Contains(pt)) return ResizeMode.SE;
+            if (!it.IsWindowWidget) return ResizeMode.None;
+
+            if (new Rectangle(box.Left - 8, box.Top - 8, 20, 20).Contains(pt)) return ResizeMode.NW;
+            if (new Rectangle(box.Right - 12, box.Top - 8, 20, 20).Contains(pt)) return ResizeMode.NE;
+            if (new Rectangle(box.Left - 8, box.Bottom - 12, 20, 20).Contains(pt)) return ResizeMode.SW;
+
+            if (!Rectangle.Inflate(box, 8, 8).Contains(pt)) return ResizeMode.None;
+            bool nearL = Math.Abs(pt.X - box.Left) <= 10;
+            bool nearR = Math.Abs(pt.X - box.Right) <= 10;
+            bool nearT = Math.Abs(pt.Y - box.Top) <= 10;
+            bool nearB = Math.Abs(pt.Y - box.Bottom) <= 10;
+            if (nearR) return ResizeMode.E;
+            if (nearB) return ResizeMode.S;
+            if (nearL) return ResizeMode.W;
+            if (nearT) return ResizeMode.N;
+            return ResizeMode.None;
+        }
+
+        private static Rectangle GetCloseBtnRect(Rectangle box)
+        {
+            int y = box.Y - 26;
+            if (y < 6) y = box.Y + 4;
+            return new Rectangle(box.Right - 22, y, 22, 22);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -222,15 +408,60 @@ namespace Arkuzo
                 if (ResetRequested != null) ResetRequested();
                 return;
             }
+            if (_addWinBtnRect.Contains(e.Location))
+            {
+                _drawerOpen = !_drawerOpen;
+                if (_drawerOpen && RefreshCandidatesRequested != null) RefreshCandidatesRequested();
+                RebuildDrawerLayout();
+                RedrawLayered();
+                return;
+            }
 
-            // 1. Check bottom-right resize handles first
+            if (_drawerOpen && _drawerRect.Contains(e.Location))
+            {
+                for (int i = 0; i < _chips.Count; i++)
+                {
+                    if (_chips[i].Rect.Contains(e.Location))
+                    {
+                        _chipDragging = _chips[i].Candidate;
+                        _chipDragStart = e.Location;
+                        _chipDraggedOut = false;
+                        Capture = true;
+                        RedrawLayered();
+                        return;
+                    }
+                }
+                return;
+            }
+
+            if (_drawerOpen)
+            {
+                _drawerOpen = false;
+                RedrawLayered();
+            }
+
+            // 1. Check close (X) buttons on custom window widgets first
             for (int i = _items.Count - 1; i >= 0; i--)
             {
                 DragItem it = _items[i];
+                if (!it.IsWindowWidget) continue;
                 Rectangle box = Rectangle.Inflate(it.Rect, 4, 4);
-                if (GetResizeHandleHitRect(box).Contains(e.Location))
+                if (GetCloseBtnRect(box).Contains(e.Location))
+                {
+                    if (WindowRemoveRequested != null) WindowRemoveRequested(it.Key);
+                    return;
+                }
+            }
+
+            // 2. Check resize handles / edges
+            for (int i = _items.Count - 1; i >= 0; i--)
+            {
+                DragItem it = _items[i];
+                ResizeMode rm = HitTestResizeMode(it, e.Location);
+                if (rm != ResizeMode.None)
                 {
                     _resizing = it;
+                    _resizeMode = rm;
                     _resizeStartMouse = e.Location;
                     _resizeStartRect = it.Rect;
                     _resizeStartScale = it.Scale > 0.1 ? it.Scale : 1.0;
@@ -240,7 +471,7 @@ namespace Arkuzo
                 }
             }
 
-            // 2. Check widget move hit boxes
+            // 3. Check widget move hit boxes
             for (int i = _items.Count - 1; i >= 0; i--)
             {
                 DragItem it = _items[i];
@@ -259,14 +490,126 @@ namespace Arkuzo
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (_chipDragging != null)
+            {
+                int vw = Math.Max(1, Width);
+                int vh = Math.Max(1, Height);
+                int distMoved = Math.Abs(e.X - _chipDragStart.X) + Math.Abs(e.Y - _chipDragStart.Y);
+                if (distMoved > 8)
+                {
+                    _chipDraggedOut = true;
+                    int pw = Math.Min(560, Math.Max(300, vw / 3));
+                    int ph = Math.Min(380, Math.Max(220, vh / 3));
+                    int px = ClampCoord(e.X - pw / 2, EdgePad, Math.Max(EdgePad, vw - pw - EdgePad));
+                    int py = ClampCoord(e.Y - 24, EdgePad, Math.Max(EdgePad, vh - ph - EdgePad));
+
+                    _snapX = null;
+                    _snapY = null;
+                    if (Math.Abs(px - EdgePad) <= SnapDist) { px = EdgePad; _snapX = EdgePad; }
+                    else if (Math.Abs((px + pw) - (vw - EdgePad)) <= SnapDist) { px = vw - EdgePad - pw; _snapX = vw - EdgePad; }
+                    if (Math.Abs(py - EdgePad) <= SnapDist) { py = EdgePad; _snapY = EdgePad; }
+                    else if (Math.Abs((py + ph) - (vh - EdgePad)) <= SnapDist) { py = vh - EdgePad - ph; _snapY = vh - EdgePad; }
+                    for (int i = 0; i < _items.Count; i++)
+                    {
+                        DragItem other = _items[i];
+                        if (Math.Abs(px - other.Rect.X) <= SnapDist) { px = other.Rect.X; _snapX = other.Rect.X; }
+                        else if (Math.Abs(px - other.Rect.Right) <= SnapDist) { px = other.Rect.Right; _snapX = other.Rect.Right; }
+                        if (Math.Abs(py - other.Rect.Y) <= SnapDist) { py = other.Rect.Y; _snapY = other.Rect.Y; }
+                        else if (Math.Abs(py - other.Rect.Bottom) <= SnapDist) { py = other.Rect.Bottom; _snapY = other.Rect.Bottom; }
+                    }
+
+                    _chipPreviewRect = new Rectangle(px, py, pw, ph);
+                    RedrawLayered();
+                }
+                return;
+            }
+
             if (_resizing != null)
             {
                 int vw = Math.Max(1, Width);
                 int vh = Math.Max(1, Height);
-                double baseW = Math.Max(40.0, _resizeStartRect.Width);
-                double baseH = Math.Max(40.0, _resizeStartRect.Height);
                 int dx = e.X - _resizeStartMouse.X;
                 int dy = e.Y - _resizeStartMouse.Y;
+
+                if (_resizing.IsWindowWidget)
+                {
+                    int minW = 200;
+                    int minH = 140;
+                    int left = _resizeStartRect.Left;
+                    int top = _resizeStartRect.Top;
+                    int right = _resizeStartRect.Right;
+                    int bottom = _resizeStartRect.Bottom;
+
+                    bool moveL = _resizeMode == ResizeMode.W || _resizeMode == ResizeMode.NW || _resizeMode == ResizeMode.SW;
+                    bool moveR = _resizeMode == ResizeMode.E || _resizeMode == ResizeMode.NE || _resizeMode == ResizeMode.SE;
+                    bool moveT = _resizeMode == ResizeMode.N || _resizeMode == ResizeMode.NW || _resizeMode == ResizeMode.NE;
+                    bool moveB = _resizeMode == ResizeMode.S || _resizeMode == ResizeMode.SW || _resizeMode == ResizeMode.SE;
+
+                    if (moveL) left = Math.Max(EdgePad, Math.Min(right - minW, left + dx));
+                    if (moveR) right = Math.Min(vw - EdgePad, Math.Max(left + minW, right + dx));
+                    if (moveT) top = Math.Max(EdgePad, Math.Min(bottom - minH, top + dy));
+                    if (moveB) bottom = Math.Min(vh - EdgePad, Math.Max(top + minH, bottom + dy));
+
+                    List<int> winXTargets = new List<int> { EdgePad, vw - EdgePad, vw / 2 };
+                    List<int> winYTargets = new List<int> { EdgePad, vh - EdgePad, vh / 2 };
+                    for (int i = 0; i < _items.Count; i++)
+                    {
+                        DragItem other = _items[i];
+                        if (other == _resizing) continue;
+                        winXTargets.Add(other.Rect.X);
+                        winXTargets.Add(other.Rect.Right);
+                        winYTargets.Add(other.Rect.Y);
+                        winYTargets.Add(other.Rect.Bottom);
+                    }
+
+                    _snapX = null;
+                    _snapY = null;
+                    for (int i = 0; i < winXTargets.Count; i++)
+                    {
+                        int tx = winXTargets[i];
+                        if (moveR && Math.Abs(right - tx) <= SnapDist && (tx - left) >= minW)
+                        {
+                            right = tx;
+                            _snapX = tx;
+                            break;
+                        }
+                        if (moveL && Math.Abs(left - tx) <= SnapDist && (right - tx) >= minW)
+                        {
+                            left = tx;
+                            _snapX = tx;
+                            break;
+                        }
+                    }
+                    for (int i = 0; i < winYTargets.Count; i++)
+                    {
+                        int ty = winYTargets[i];
+                        if (moveB && Math.Abs(bottom - ty) <= SnapDist && (ty - top) >= minH)
+                        {
+                            bottom = ty;
+                            _snapY = ty;
+                            break;
+                        }
+                        if (moveT && Math.Abs(top - ty) <= SnapDist && (bottom - ty) >= minH)
+                        {
+                            top = ty;
+                            _snapY = ty;
+                            break;
+                        }
+                    }
+
+                    _resizing.Rect = Rectangle.FromLTRB(left, top, right, bottom);
+                    RedrawLayered();
+                    int nowWin = Environment.TickCount;
+                    if (unchecked(nowWin - _lastEmitTick) >= 24)
+                    {
+                        _lastEmitTick = nowWin;
+                        if (WindowRectChanged != null) WindowRectChanged(_resizing.Key, _resizing.Rect);
+                    }
+                    return;
+                }
+
+                double baseW = Math.Max(40.0, _resizeStartRect.Width);
+                double baseH = Math.Max(40.0, _resizeStartRect.Height);
 
                 // Diagonal vector projection for smooth symmetric grow/shrink
                 double dot = (baseW + dx) * baseW + (baseH + dy) * baseH;
@@ -454,23 +797,50 @@ namespace Arkuzo
 
             string prevHover = _hoverKey;
             bool prevResize = _hoverResize;
+            ResizeMode prevRm = _hoverResizeMode;
+            bool prevClose = _hoverClose;
+            bool prevAddWin = _hoverAddWin;
             bool prevReset = _hoverReset;
             bool prevFinish = _hoverFinish;
+            int prevChip = _hoverChipIdx;
 
+            _hoverAddWin = _addWinBtnRect.Contains(e.Location);
             _hoverReset = _resetBtnRect.Contains(e.Location);
             _hoverFinish = _finishBtnRect.Contains(e.Location);
             _hoverKey = null;
             _hoverResize = false;
+            _hoverResizeMode = ResizeMode.None;
+            _hoverClose = false;
+            _hoverChipIdx = -1;
 
-            if (!_hoverReset && !_hoverFinish)
+            if (_drawerOpen && _drawerRect.Contains(e.Location))
+            {
+                for (int i = 0; i < _chips.Count; i++)
+                {
+                    if (_chips[i].Rect.Contains(e.Location))
+                    {
+                        _hoverChipIdx = i;
+                        break;
+                    }
+                }
+            }
+            else if (!_hoverAddWin && !_hoverReset && !_hoverFinish)
             {
                 for (int i = _items.Count - 1; i >= 0; i--)
                 {
                     Rectangle box = Rectangle.Inflate(_items[i].Rect, 4, 4);
-                    if (GetResizeHandleHitRect(box).Contains(e.Location))
+                    if (_items[i].IsWindowWidget && GetCloseBtnRect(box).Contains(e.Location))
+                    {
+                        _hoverKey = _items[i].Key;
+                        _hoverClose = true;
+                        break;
+                    }
+                    ResizeMode rm = HitTestResizeMode(_items[i], e.Location);
+                    if (rm != ResizeMode.None)
                     {
                         _hoverKey = _items[i].Key;
                         _hoverResize = true;
+                        _hoverResizeMode = rm;
                         break;
                     }
                     if (Rectangle.Inflate(_items[i].Rect, 6, 6).Contains(e.Location))
@@ -481,11 +851,14 @@ namespace Arkuzo
                 }
             }
 
-            Cursor = _hoverResize ? Cursors.SizeNWSE
-                : (_hoverKey != null ? Cursors.SizeAll
-                : ((_hoverReset || _hoverFinish) ? Cursors.Hand : Cursors.Default));
+            Cursor = (_hoverClose || _hoverAddWin || _hoverReset || _hoverFinish || _hoverChipIdx >= 0) ? Cursors.Hand
+                : (_hoverResize ? ((_hoverResizeMode == ResizeMode.NE || _hoverResizeMode == ResizeMode.SW) ? Cursors.SizeNESW
+                    : ((_hoverResizeMode == ResizeMode.E || _hoverResizeMode == ResizeMode.W) ? Cursors.SizeWE
+                    : ((_hoverResizeMode == ResizeMode.N || _hoverResizeMode == ResizeMode.S) ? Cursors.SizeNS : Cursors.SizeNWSE)))
+                : (_hoverKey != null ? Cursors.SizeAll : Cursors.Default));
 
-            if (prevHover != _hoverKey || prevResize != _hoverResize || prevReset != _hoverReset || prevFinish != _hoverFinish)
+            if (prevHover != _hoverKey || prevResize != _hoverResize || prevRm != _hoverResizeMode || prevClose != _hoverClose ||
+                prevAddWin != _hoverAddWin || prevReset != _hoverReset || prevFinish != _hoverFinish || prevChip != _hoverChipIdx)
             {
                 RedrawLayered();
             }
@@ -494,10 +867,40 @@ namespace Arkuzo
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            if (_chipDragging != null)
+            {
+                WindowCandidate cand = _chipDragging;
+                bool dragged = _chipDraggedOut;
+                Rectangle dropRect = _chipPreviewRect;
+                _chipDragging = null;
+                _chipDraggedOut = false;
+                _snapX = null;
+                _snapY = null;
+                Capture = false;
+
+                if (!dragged)
+                {
+                    int vw = Math.Max(1, Width);
+                    int vh = Math.Max(1, Height);
+                    int pw = Math.Min(560, Math.Max(300, vw / 3));
+                    int ph = Math.Min(380, Math.Max(220, vh / 3));
+                    int offset = (_items.Count % 5) * 28;
+                    dropRect = new Rectangle(
+                        ClampCoord(60 + offset, EdgePad, Math.Max(EdgePad, vw - pw - EdgePad)),
+                        ClampCoord(96 + offset, EdgePad, Math.Max(EdgePad, vh - ph - EdgePad)),
+                        pw, ph);
+                }
+
+                _drawerOpen = false;
+                if (WindowPinRequested != null) WindowPinRequested(cand.Hwnd, dropRect);
+                RedrawLayered();
+                return;
+            }
             if (_resizing != null)
             {
                 DragItem finished = _resizing;
                 _resizing = null;
+                _resizeMode = ResizeMode.None;
                 _snapX = null;
                 _snapY = null;
                 Capture = false;
@@ -527,16 +930,28 @@ namespace Arkuzo
                 DragItem it = _items[i];
                 if (Rectangle.Inflate(it.Rect, 6, 6).Contains(e.Location))
                 {
+                    if (it.IsWindowWidget)
+                    {
+                        double factor = e.Delta > 0 ? 1.06 : 0.94;
+                        int newW = Math.Max(200, Math.Min(Math.Max(200, vw - EdgePad * 2), (int)Math.Round(it.Rect.Width * factor)));
+                        int newH = Math.Max(140, Math.Min(Math.Max(140, vh - EdgePad * 2), (int)Math.Round(it.Rect.Height * factor)));
+                        int newX = ClampCoord(it.Rect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - newW));
+                        int newY = ClampCoord(it.Rect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - newH));
+                        it.Rect = new Rectangle(newX, newY, newW, newH);
+                        EmitTransform(it);
+                        RedrawLayered();
+                        return;
+                    }
                     double oldSc = it.Scale > 0.1 ? it.Scale : 1.0;
                     double nextSc = ClampScale(oldSc + (e.Delta > 0 ? 0.05 : -0.05));
                     double ratio = nextSc / oldSc;
-                    int newW = Math.Max(36, Math.Min(Math.Max(36, vw - EdgePad * 2), (int)Math.Round(it.Rect.Width * ratio)));
-                    int newH = Math.Max(28, Math.Min(Math.Max(28, vh - EdgePad * 2), (int)Math.Round(it.Rect.Height * ratio)));
-                    int newX = ClampCoord(it.Rect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - newW));
-                    int newY = ClampCoord(it.Rect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - newH));
+                    int nw = Math.Max(36, Math.Min(Math.Max(36, vw - EdgePad * 2), (int)Math.Round(it.Rect.Width * ratio)));
+                    int nh = Math.Max(28, Math.Min(Math.Max(28, vh - EdgePad * 2), (int)Math.Round(it.Rect.Height * ratio)));
+                    int nx = ClampCoord(it.Rect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - nw));
+                    int ny = ClampCoord(it.Rect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - nh));
                     it.Scale = nextSc;
                     _scales[it.Key] = nextSc;
-                    it.Rect = new Rectangle(newX, newY, newW, newH);
+                    it.Rect = new Rectangle(nx, ny, nw, nh);
                     EmitTransform(it);
                     RedrawLayered();
                     return;
@@ -559,7 +974,13 @@ namespace Arkuzo
 
         private void EmitPosition(DragItem it)
         {
-            if (it == null || PositionChanged == null) return;
+            if (it == null) return;
+            if (it.IsWindowWidget)
+            {
+                if (WindowRectChanged != null) WindowRectChanged(it.Key, it.Rect);
+                return;
+            }
+            if (PositionChanged == null) return;
             double nx = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.X / Math.Max(1, Width)));
             double ny = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.Y / Math.Max(1, Height)));
             PositionChanged(it.Key, Math.Round(nx, 4), Math.Round(ny, 4));
@@ -568,6 +989,11 @@ namespace Arkuzo
         private void EmitTransform(DragItem it)
         {
             if (it == null) return;
+            if (it.IsWindowWidget)
+            {
+                if (WindowRectChanged != null) WindowRectChanged(it.Key, it.Rect);
+                return;
+            }
             double nx = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.X / Math.Max(1, Width)));
             double ny = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.Y / Math.Max(1, Height)));
             double sc = Math.Round(it.Scale, 3);
@@ -587,130 +1013,20 @@ namespace Arkuzo
             ScaleChanged(it.Key, Math.Round(it.Scale, 3));
         }
 
+        internal Bitmap RenderPreviewBitmap()
+        {
+            Bitmap bmp = new Bitmap(Math.Max(1, Width), Math.Max(1, Height), PixelFormat.Format32bppPArgb);
+            RenderToBitmap(bmp);
+            return bmp;
+        }
+
         private void RedrawLayered()
         {
             if (!IsHandleCreated || Width <= 0 || Height <= 0) return;
 
             using (Bitmap bmp = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb))
             {
-                using (Graphics g = Graphics.FromImage(bmp))
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-
-                    g.Clear(Color.FromArgb(20, 6, 10, 18));
-
-                    if (_snapX.HasValue)
-                    {
-                        using (Pen sp = new Pen(Color.FromArgb(180, 56, 189, 248), 1.5f))
-                        {
-                            sp.DashStyle = DashStyle.Dash;
-                            g.DrawLine(sp, _snapX.Value, 0, _snapX.Value, Height);
-                        }
-                    }
-                    if (_snapY.HasValue)
-                    {
-                        using (Pen sp = new Pen(Color.FromArgb(180, 56, 189, 248), 1.5f))
-                        {
-                            sp.DashStyle = DashStyle.Dash;
-                            g.DrawLine(sp, 0, _snapY.Value, Width, _snapY.Value);
-                        }
-                    }
-
-                    using (Font tagFont = new Font("Segoe UI", 9.5f, FontStyle.Bold))
-                    {
-                        for (int i = 0; i < _items.Count; i++)
-                        {
-                            DragItem it = _items[i];
-                            bool active = (_dragging == it) || (_resizing == it) || (_hoverKey == it.Key);
-                            bool resizingThis = (_resizing == it) || (_hoverKey == it.Key && _hoverResize);
-                            Rectangle box = Rectangle.Inflate(it.Rect, 4, 4);
-
-                            using (GraphicsPath path = RoundedRect(box, 14))
-                            {
-                                using (SolidBrush fill = new SolidBrush(Color.FromArgb(active ? 26 : 10, 56, 189, 248)))
-                                {
-                                    g.FillPath(fill, path);
-                                }
-                                using (Pen pen = new Pen(Color.FromArgb(active ? 245 : 155, 56, 189, 248), active ? 2.2f : 1.4f))
-                                {
-                                    if (!active) pen.DashPattern = new float[] { 5f, 4f };
-                                    g.DrawPath(pen, path);
-                                }
-                            }
-
-                            // Bottom-right resize grip handle
-                            Rectangle grip = new Rectangle(box.Right - 7, box.Bottom - 7, 14, 14);
-                            using (GraphicsPath gp = RoundedRect(grip, 4))
-                            using (SolidBrush gbg = new SolidBrush(resizingThis ? Color.FromArgb(255, 125, 211, 252) : Color.FromArgb(235, 56, 189, 248)))
-                            using (Pen gbd = new Pen(Color.FromArgb(255, 6, 19, 31), 1.4f))
-                            {
-                                g.FillPath(gbg, gp);
-                                g.DrawPath(gbd, gp);
-                            }
-
-                            string tagText = string.Format("{0} · {1}%", it.Label, Math.Round(it.Scale * 100));
-                            SizeF ts = g.MeasureString(tagText, tagFont);
-                            int pillW = (int)Math.Ceiling(ts.Width) + 16;
-                            int pillH = 22;
-                            int pillY = box.Y - pillH - 4;
-                            if (pillY < 8) pillY = box.Y + 6;
-                            Rectangle pill = new Rectangle(box.X, pillY, pillW, pillH);
-
-                            using (GraphicsPath pp = RoundedRect(pill, 7))
-                            using (SolidBrush pbg = new SolidBrush(Color.FromArgb(235, 16, 22, 34)))
-                            using (Pen pbd = new Pen(Color.FromArgb(active ? 240 : 140, 56, 189, 248), 1f))
-                            {
-                                g.FillPath(pbg, pp);
-                                g.DrawPath(pbd, pp);
-                            }
-                            using (SolidBrush tb = new SolidBrush(Color.FromArgb(245, 224, 242, 254)))
-                            {
-                                g.DrawString(tagText, tagFont, tb, pill.X + 8, pill.Y + 3);
-                            }
-                        }
-                    }
-
-                    using (GraphicsPath tbPath = RoundedRect(_toolbarRect, 14))
-                    using (SolidBrush tbBg = new SolidBrush(Color.FromArgb(242, 17, 22, 33)))
-                    using (Pen tbBorder = new Pen(Color.FromArgb(140, 56, 189, 248), 1.2f))
-                    {
-                        g.FillPath(tbBg, tbPath);
-                        g.DrawPath(tbBorder, tbPath);
-                    }
-
-                    using (Font msgFont = new Font("Segoe UI", 9.8f, FontStyle.Regular))
-                    using (SolidBrush msgBrush = new SolidBrush(Color.FromArgb(235, 232, 240, 250)))
-                    {
-                        g.DrawString("Drag to move · drag corner to resize", msgFont, msgBrush, _toolbarRect.X + 18, _toolbarRect.Y + 14);
-                    }
-
-                    using (GraphicsPath rp = RoundedRect(_resetBtnRect, 8))
-                    using (SolidBrush rbg = new SolidBrush(_hoverReset ? Color.FromArgb(255, 42, 52, 72) : Color.FromArgb(255, 28, 35, 49)))
-                    using (Pen rbd = new Pen(Color.FromArgb(110, 255, 255, 255), 1f))
-                    {
-                        g.FillPath(rbg, rp);
-                        g.DrawPath(rbd, rp);
-                    }
-                    using (Font btnFont = new Font("Segoe UI", 9.5f, FontStyle.Bold))
-                    using (SolidBrush rtb = new SolidBrush(Color.FromArgb(245, 220, 230, 245)))
-                    {
-                        StringFormat sf = new StringFormat();
-                        sf.Alignment = StringAlignment.Center;
-                        sf.LineAlignment = StringAlignment.Center;
-                        g.DrawString("Reset", btnFont, rtb, _resetBtnRect, sf);
-
-                        using (GraphicsPath fp = RoundedRect(_finishBtnRect, 8))
-                        using (SolidBrush fbg = new SolidBrush(_hoverFinish ? Color.FromArgb(255, 102, 207, 252) : Color.FromArgb(255, 56, 189, 248)))
-                        {
-                            g.FillPath(fbg, fp);
-                        }
-                        using (SolidBrush ftb = new SolidBrush(Color.FromArgb(255, 6, 19, 31)))
-                        {
-                            g.DrawString("Finish", btnFont, ftb, _finishBtnRect, sf);
-                        }
-                    }
-                }
+                RenderToBitmap(bmp);
 
                 IntPtr screenDc = GetDC(IntPtr.Zero);
                 IntPtr memDc = CreateCompatibleDC(screenDc);
@@ -738,6 +1054,240 @@ namespace Arkuzo
                     if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
                     DeleteDC(memDc);
                     ReleaseDC(IntPtr.Zero, screenDc);
+                }
+            }
+        }
+
+        private void RenderToBitmap(Bitmap bmp)
+        {
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+
+                g.Clear(Color.FromArgb(20, 6, 10, 18));
+
+                if (_snapX.HasValue)
+                {
+                    using (Pen sp = new Pen(Color.FromArgb(180, 56, 189, 248), 1.5f))
+                    {
+                        sp.DashStyle = DashStyle.Dash;
+                        g.DrawLine(sp, _snapX.Value, 0, _snapX.Value, bmp.Height);
+                    }
+                }
+                if (_snapY.HasValue)
+                {
+                    using (Pen sp = new Pen(Color.FromArgb(180, 56, 189, 248), 1.5f))
+                    {
+                        sp.DashStyle = DashStyle.Dash;
+                        g.DrawLine(sp, 0, _snapY.Value, bmp.Width, _snapY.Value);
+                    }
+                }
+
+                using (Font tagFont = new Font("Segoe UI", 9.5f, FontStyle.Bold))
+                {
+                    for (int i = 0; i < _items.Count; i++)
+                    {
+                        DragItem it = _items[i];
+                        bool active = (_dragging == it) || (_resizing == it) || (_hoverKey == it.Key);
+                        bool resizingThis = (_resizing == it) || (_hoverKey == it.Key && _hoverResize);
+                        bool closingThis = it.IsWindowWidget && (_hoverKey == it.Key && _hoverClose);
+                        Rectangle box = Rectangle.Inflate(it.Rect, 4, 4);
+
+                        using (GraphicsPath path = RoundedRect(box, 14))
+                        {
+                            using (SolidBrush fill = new SolidBrush(Color.FromArgb(active ? 26 : 10, 56, 189, 248)))
+                            {
+                                g.FillPath(fill, path);
+                            }
+                            using (Pen pen = new Pen(Color.FromArgb(active ? 245 : 155, 56, 189, 248), active ? 2.2f : 1.4f))
+                            {
+                                if (!active) pen.DashPattern = new float[] { 5f, 4f };
+                                g.DrawPath(pen, path);
+                            }
+                        }
+
+                        // Bottom-right resize grip handle
+                        Rectangle grip = new Rectangle(box.Right - 7, box.Bottom - 7, 14, 14);
+                        using (GraphicsPath gp = RoundedRect(grip, 4))
+                        using (SolidBrush gbg = new SolidBrush(resizingThis ? Color.FromArgb(255, 125, 211, 252) : Color.FromArgb(235, 56, 189, 248)))
+                        using (Pen gbd = new Pen(Color.FromArgb(255, 6, 19, 31), 1.4f))
+                        {
+                            g.FillPath(gbg, gp);
+                            g.DrawPath(gbd, gp);
+                        }
+
+                        // Close (X) button for custom window widgets
+                        if (it.IsWindowWidget)
+                        {
+                            Rectangle closeRect = GetCloseBtnRect(box);
+                            using (GraphicsPath cp = RoundedRect(closeRect, 6))
+                            using (SolidBrush cbg = new SolidBrush(closingThis ? Color.FromArgb(255, 239, 68, 68) : Color.FromArgb(235, 22, 28, 42)))
+                            using (Pen cbd = new Pen(Color.FromArgb(closingThis ? 255 : 170, 248, 113, 113), 1.1f))
+                            {
+                                g.FillPath(cbg, cp);
+                                g.DrawPath(cbd, cp);
+                            }
+                            using (Pen xp = new Pen(Color.FromArgb(255, 255, 255, 255), 1.8f))
+                            {
+                                xp.StartCap = LineCap.Round;
+                                xp.EndCap = LineCap.Round;
+                                g.DrawLine(xp, closeRect.X + 7, closeRect.Y + 7, closeRect.Right - 7, closeRect.Bottom - 7);
+                                g.DrawLine(xp, closeRect.Right - 7, closeRect.Y + 7, closeRect.X + 7, closeRect.Bottom - 7);
+                            }
+                        }
+
+                        string tagText = it.IsWindowWidget
+                            ? string.Format("{0} · {1}×{2}", it.Label, it.Rect.Width, it.Rect.Height)
+                            : string.Format("{0} · {1}%", it.Label, Math.Round(it.Scale * 100));
+                        SizeF ts = g.MeasureString(tagText, tagFont);
+                        int pillW = (int)Math.Ceiling(ts.Width) + 16;
+                        int pillH = 22;
+                        int pillY = box.Y - pillH - 4;
+                        if (pillY < 8) pillY = box.Y + 6;
+                        Rectangle pill = new Rectangle(box.X, pillY, pillW, pillH);
+
+                        using (GraphicsPath pp = RoundedRect(pill, 7))
+                        using (SolidBrush pbg = new SolidBrush(Color.FromArgb(235, 16, 22, 34)))
+                        using (Pen pbd = new Pen(Color.FromArgb(active ? 240 : 140, 56, 189, 248), 1f))
+                        {
+                            g.FillPath(pbg, pp);
+                            g.DrawPath(pbd, pp);
+                        }
+                        using (SolidBrush tb = new SolidBrush(Color.FromArgb(245, 224, 242, 254)))
+                        {
+                            g.DrawString(tagText, tagFont, tb, pill.X + 8, pill.Y + 3);
+                        }
+                    }
+
+                    if (_chipDragging != null && _chipDraggedOut)
+                    {
+                        using (GraphicsPath dpp = RoundedRect(_chipPreviewRect, 14))
+                        using (SolidBrush dpFill = new SolidBrush(Color.FromArgb(34, 56, 189, 248)))
+                        using (Pen dpPen = new Pen(Color.FromArgb(240, 125, 211, 252), 2.2f))
+                        {
+                            dpPen.DashStyle = DashStyle.Dash;
+                            g.FillPath(dpFill, dpp);
+                            g.DrawPath(dpPen, dpp);
+                        }
+                    }
+                }
+
+                using (GraphicsPath tbPath = RoundedRect(_toolbarRect, 14))
+                using (SolidBrush tbBg = new SolidBrush(Color.FromArgb(242, 17, 22, 33)))
+                using (Pen tbBorder = new Pen(Color.FromArgb(140, 56, 189, 248), 1.2f))
+                {
+                    g.FillPath(tbBg, tbPath);
+                    g.DrawPath(tbBorder, tbPath);
+                }
+
+                using (Font msgFont = new Font("Segoe UI", 9.6f, FontStyle.Regular))
+                using (SolidBrush msgBrush = new SolidBrush(Color.FromArgb(235, 232, 240, 250)))
+                {
+                    g.DrawString("Drag widgets · corner to resize", msgFont, msgBrush, _toolbarRect.X + 18, _toolbarRect.Y + 14);
+                }
+
+                using (Font btnFont = new Font("Segoe UI", 9.3f, FontStyle.Bold))
+                using (SolidBrush rtb = new SolidBrush(Color.FromArgb(245, 220, 230, 245)))
+                {
+                    StringFormat sf = new StringFormat();
+                    sf.Alignment = StringAlignment.Center;
+                    sf.LineAlignment = StringAlignment.Center;
+
+                    using (GraphicsPath ap = RoundedRect(_addWinBtnRect, 8))
+                    using (SolidBrush abg = new SolidBrush(_drawerOpen || _hoverAddWin ? Color.FromArgb(255, 34, 52, 78) : Color.FromArgb(255, 24, 34, 50)))
+                    using (Pen abd = new Pen(Color.FromArgb(_drawerOpen ? 235 : 130, 56, 189, 248), 1.1f))
+                    {
+                        g.FillPath(abg, ap);
+                        g.DrawPath(abd, ap);
+                    }
+                    using (SolidBrush atb = new SolidBrush(Color.FromArgb(255, 186, 230, 253)))
+                    {
+                        g.DrawString("+ Add Window", btnFont, atb, _addWinBtnRect, sf);
+                    }
+
+                    using (GraphicsPath rp = RoundedRect(_resetBtnRect, 8))
+                    using (SolidBrush rbg = new SolidBrush(_hoverReset ? Color.FromArgb(255, 42, 52, 72) : Color.FromArgb(255, 28, 35, 49)))
+                    using (Pen rbd = new Pen(Color.FromArgb(110, 255, 255, 255), 1f))
+                    {
+                        g.FillPath(rbg, rp);
+                        g.DrawPath(rbd, rp);
+                    }
+                    g.DrawString("Reset", btnFont, rtb, _resetBtnRect, sf);
+
+                    using (GraphicsPath fp = RoundedRect(_finishBtnRect, 8))
+                    using (SolidBrush fbg = new SolidBrush(_hoverFinish ? Color.FromArgb(255, 102, 207, 252) : Color.FromArgb(255, 56, 189, 248)))
+                    {
+                        g.FillPath(fbg, fp);
+                    }
+                    using (SolidBrush ftb = new SolidBrush(Color.FromArgb(255, 6, 19, 31)))
+                    {
+                        g.DrawString("Finish", btnFont, ftb, _finishBtnRect, sf);
+                    }
+                }
+
+                if (_drawerOpen)
+                {
+                    using (GraphicsPath drPath = RoundedRect(_drawerRect, 14))
+                    using (SolidBrush drBg = new SolidBrush(Color.FromArgb(244, 15, 20, 30)))
+                    using (Pen drBorder = new Pen(Color.FromArgb(140, 56, 189, 248), 1.1f))
+                    {
+                        g.FillPath(drBg, drPath);
+                        g.DrawPath(drBorder, drPath);
+                    }
+
+                    using (Font chipTitleFont = new Font("Segoe UI", 9.2f, FontStyle.Bold))
+                    using (Font chipSubFont = new Font("Segoe UI", 8.2f, FontStyle.Regular))
+                    using (SolidBrush titleBrush = new SolidBrush(Color.FromArgb(245, 232, 242, 255)))
+                    using (SolidBrush subBrush = new SolidBrush(Color.FromArgb(210, 148, 163, 184)))
+                    {
+                        if (_chips.Count == 0)
+                        {
+                            StringFormat csf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                            g.DrawString("No eligible open windows found — open an app and reopen this menu", chipSubFont, subBrush, _drawerRect, csf);
+                        }
+                        else
+                        {
+                            for (int i = 0; i < _chips.Count; i++)
+                            {
+                                DrawerChip chip = _chips[i];
+                                bool hov = (_hoverChipIdx == i);
+                                using (GraphicsPath cp = RoundedRect(chip.Rect, 9))
+                                using (SolidBrush cbg = new SolidBrush(hov ? Color.FromArgb(255, 34, 46, 66) : Color.FromArgb(255, 24, 31, 46)))
+                                using (Pen cbd = new Pen(Color.FromArgb(hov ? 220 : 85, 56, 189, 248), 1f))
+                                {
+                                    g.FillPath(cbg, cp);
+                                    g.DrawPath(cbd, cp);
+                                }
+                                string lbl = string.IsNullOrEmpty(chip.Candidate.ProcessName) ? "App" : chip.Candidate.ProcessName;
+                                string ttl = chip.Candidate.Title ?? "";
+                                if (ttl.Length > 24) ttl = ttl.Substring(0, 23) + "…";
+                                Rectangle iconRect = new Rectangle(chip.Rect.X + 9, chip.Rect.Y + 8, 22, 22);
+                                if (chip.Candidate.IconBitmap != null)
+                                {
+                                    InterpolationMode prevInterp = g.InterpolationMode;
+                                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                                    g.DrawImage(chip.Candidate.IconBitmap, iconRect);
+                                    g.InterpolationMode = prevInterp;
+                                }
+                                else
+                                {
+                                    using (GraphicsPath ip = RoundedRect(iconRect, 5))
+                                    using (SolidBrush ibg = new SolidBrush(Color.FromArgb(45, 56, 189, 248)))
+                                    using (Pen ibd = new Pen(Color.FromArgb(140, 56, 189, 248), 1f))
+                                    {
+                                        g.FillPath(ibg, ip);
+                                        g.DrawPath(ibd, ip);
+                                    }
+                                    StringFormat isf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                                    g.DrawString(lbl.Substring(0, 1).ToUpperInvariant(), chipTitleFont, titleBrush, iconRect, isf);
+                                }
+                                g.DrawString(lbl, chipTitleFont, titleBrush, chip.Rect.X + 38, chip.Rect.Y + 4);
+                                g.DrawString(ttl, chipSubFont, subBrush, chip.Rect.X + 38, chip.Rect.Y + 20);
+                            }
+                            g.DrawString("Drag a window chip onto the desktop or click to pin framelessly", chipSubFont, subBrush, _drawerRect.X + 16, _drawerRect.Bottom - 22);
+                        }
+                    }
                 }
             }
         }

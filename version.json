@@ -1,12 +1,12 @@
 {
-  "version": "1.4.4",
+  "version": "1.5.0",
   "date": "2026-12-19",
   "notes": [
-    "Major GPU optimization: cut active GPU usage by over 50% with zero visual quality loss",
-    "Live Weather v2.0.1: hardware-filtered 3D cloud noise texture, pre-baked weather sprites, batched raindrop transforms & clear-sky FX skip (~64% lower GPU in storms)",
-    "Arkuzo Space: WebGL pinpoint stars & meteors (removed redundant 1080p 2D canvas), hardware bilinear plasma noise texture & mediump bloom passes",
-    "Rhythm v2.0.1: 16x1 linear spectrum texture, shader branch guards, 5-tap bilinear bloom, FBO/buffer reuse & 24 FPS silent-idle throttling",
-    "Vsync-aligned frame scheduler across all wallpapers (eliminates wasted 144Hz/240Hz compositor wakeups) & zero-reflow desktop widget overlay"
+    "Custom Desktop Window Widgets in Adjust Mode: click or drag any open or minimized Windows app (with live app icons) onto your desktop as a frameless, resizable, snap-aligned widget",
+    "All-edge & all-corner resizing with magnetic snaplines, quick × button to unpin & minimize, and clean style restoration on unpin or exit",
+    "Auto-launches pinned desktop apps only when the desktop gains focus and restores them cleanly after Win+D",
+    "New Settings toggle: Hide pinned windows from the Windows taskbar & Alt+Tab (enabled by default)",
+    "Zero-bar frameless layout and reliable minimizing for WinUI3/WhatsApp, SDL2/Steam, Electron & Chromium windows"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
