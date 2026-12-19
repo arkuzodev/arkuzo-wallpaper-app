@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.6.2] - 2026-12-19 (Beta)
+- Pinned windows stay locked in place after Adjust Mode and can no longer be dragged by their title bar
+- The blue frame, snapping and outline in Adjust Mode now fit the visible window exactly
+- Removed the extra ring and shadow Windows 11 drew around pinned windows
+
 ## [1.6.1] - 2026-12-19 (Beta)
 - Pinned windows show their full title bar again instead of having the top cut off
 - Drag a pinned window by its own title bar: the outline follows and the window stays where you drop it

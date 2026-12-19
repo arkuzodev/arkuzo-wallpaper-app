@@ -19,6 +19,30 @@ namespace Arkuzo
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
 
         private const uint EVENT_SYSTEM_MOVESIZEEND = 0x000B;
+
+        // Chromium apps keep an empty 7 px border inside their window once the frame is gone.
+        private sealed class ChromiumLikeForm : Form
+        {
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == 0x0083 && m.WParam != IntPtr.Zero)
+                {
+                    RECT r = (RECT)Marshal.PtrToStructure(m.LParam, typeof(RECT));
+                    r.Left += 7; r.Right -= 7; r.Bottom -= 7;
+                    Marshal.StructureToPtr(r, m.LParam, false);
+                    return;
+                }
+                base.WndProc(ref m);
+            }
+        }
+
+        private static Rectangle VisibleOf(IntPtr h)
+        {
+            RECT b;
+            GetWindowRgnBox(h, out b);
+            Rectangle o = RectOf(h);
+            return Rectangle.FromLTRB(o.X + b.Left, o.Y + b.Top, o.X + b.Right, o.Y + b.Bottom);
+        }
         private static int _failed;
 
         private static void Check(string name, object expected, object actual)
@@ -64,15 +88,54 @@ namespace Arkuzo
                 Check("top of the window is not cut off", 0, box.Top);
                 Check("slot shown in Adjust Mode includes the bar", target, mgr.GetPinnedRects()[cfg.Id]);
 
-                // What dragging the window by its own bar does.
+                // Dragged by its own bar: outside Adjust Mode it has to go back.
                 SetWindowPos(f.Handle, IntPtr.Zero, 320, 260, 0, 0, 0x0001 | 0x0004 | 0x0010);
                 typeof(WindowWidgetManager).GetMethod("OnWinEvent", priv).Invoke(mgr,
                     new object[] { IntPtr.Zero, EVENT_SYSTEM_MOVESIZEEND, f.Handle, 0, 0, 0u, 0u });
                 Rectangle outline = RectOf(mgr.GetContourHandleForTest(cfg.Id));
-                Check("outline follows a dragged window", new Point(317, 257), outline.Location);
-                mgr.RepositionPinned();
-                Rectangle kept = RectOf(f.Handle);
-                Check("dragged window keeps its new place", true, Math.Abs(kept.X - 320) <= 1 && Math.Abs(kept.Y - 260) <= 1);
+                Check("dragged window goes back to its slot", target, RectOf(f.Handle));
+                Check("outline stays with it", new Point(197, 147), outline.Location);
+
+                // An app that moves itself sends no drag event, only a position change.
+                SetWindowPos(f.Handle, IntPtr.Zero, 320, 260, 0, 0, 0x0001 | 0x0004 | 0x0010);
+                mgr.ReenforceAllPinned();
+                Check("window that moves itself goes back", target, RectOf(f.Handle));
+
+                mgr.SetAdjustMode(true);
+                Rectangle moved = new Rectangle(320, 260, 700, 500);
+                Check("Adjust Mode still moves it", moved, mgr.UpdateWindowSlot(cfg.Id, moved));
+            }
+
+            store.PinnedWindows.Clear();
+            using (Form f = new ChromiumLikeForm())
+            using (WindowWidgetManager mgr = new WindowWidgetManager(store, f))
+            {
+                f.ShowInTaskbar = false;
+                f.Show();
+                Rectangle target = new Rectangle(200, 150, 700, 500);
+                PinnedWindowConfig cfg = mgr.PinWindow(f.Handle, target);
+                Check("bordered app: visible part fills the slot", target, VisibleOf(f.Handle));
+                Check("bordered app: frame matches the visible part", VisibleOf(f.Handle), mgr.GetPinnedRects()[cfg.Id]);
+
+                mgr.SetAdjustMode(true);
+                Check("entering Adjust Mode moves nothing", target, VisibleOf(f.Handle));
+                Rectangle bigger = new Rectangle(240, 180, 820, 560);
+                Check("resizing reports the visible size", bigger, mgr.UpdateWindowSlot(cfg.Id, bigger));
+                Check("resizing sets the visible size", bigger, VisibleOf(f.Handle));
+                mgr.SetAdjustMode(false);
+                Rectangle left = VisibleOf(f.Handle);
+                Check("leaving Adjust Mode keeps it (1 px rounding)", true, Math.Abs(left.X - bigger.X) <= 1 && Math.Abs(left.Y - bigger.Y) <= 1
+                    && Math.Abs(left.Width - bigger.Width) <= 1 && Math.Abs(left.Height - bigger.Height) <= 1);
+                Check("outline sits on the visible edge", Rectangle.Inflate(left, 3, 3), RectOf(mgr.GetContourHandleForTest(cfg.Id)));
+
+                Rectangle outer = RectOf(f.Handle);
+                SetWindowPos(f.Handle, IntPtr.Zero, outer.X + 50, outer.Y + 40, 0, 0, 0x0001 | 0x0004 | 0x0010);
+                typeof(WindowWidgetManager).GetMethod("OnWinEvent", priv).Invoke(mgr,
+                    new object[] { IntPtr.Zero, EVENT_SYSTEM_MOVESIZEEND, f.Handle, 0, 0, 0u, 0u });
+                for (int i = 0; i < 5; i++) mgr.RepositionPinned();
+                Rectangle after = VisibleOf(f.Handle);
+                Check("bordered app goes back without drifting", true, Math.Abs(after.X - left.X) <= 1 && Math.Abs(after.Y - left.Y) <= 1
+                    && Math.Abs(after.Width - left.Width) <= 1 && Math.Abs(after.Height - left.Height) <= 1);
             }
 
             Console.WriteLine(_failed == 0 ? "ALL PASSED" : _failed + " FAILED");

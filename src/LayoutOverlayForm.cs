@@ -1134,7 +1134,8 @@ namespace Arkuzo
                         bool closingThis = it.IsWindowWidget && (_hoverKey == it.Key && _hoverClose);
                         Rectangle box = Rectangle.Inflate(it.Rect, 4, 4);
 
-                        using (GraphicsPath path = RoundedRect(box, 14))
+                        // Pinned windows have rounded corners (radius 16): draw the frame right on their edge.
+                        using (GraphicsPath path = it.IsWindowWidget ? RoundedRect(new Rectangle(it.Rect.X - 1, it.Rect.Y - 1, it.Rect.Width + 1, it.Rect.Height + 1), 17) : RoundedRect(box, 14))
                         {
                             using (SolidBrush fill = new SolidBrush(Color.FromArgb(active ? 26 : 10, 56, 189, 248)))
                             {
