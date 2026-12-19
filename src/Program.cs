@@ -38,8 +38,22 @@ namespace Arkuzo
                 try { SetProcessDPIAware(); } catch { }
             }
 
+            foreach (string arg in args)
+            {
+                int pid;
+                if (arg.StartsWith(Elevation.WaitArg) && int.TryParse(arg.Substring(Elevation.WaitArg.Length), out pid)) Elevation.WaitForPrevious(pid);
+            }
+
             bool createdNew = false;
-            Mutex mutex = new Mutex(true, "Local\\ArkuzoWallpaperHost", out createdNew);
+            Mutex mutex = null;
+            try
+            {
+                mutex = new Mutex(true, "Local\\ArkuzoWallpaperHost", out createdNew);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Arkuzo already runs with administrator rights.
+            }
             if (!createdNew)
             {
                 IntPtr existing = FindWindow(null, "Arkuzo");
@@ -103,6 +117,12 @@ namespace Arkuzo
 
             RunApp(startMinimized, noUpdate);
 
+            if (Elevation.RestartNormally)
+            {
+                mutex.Dispose();
+                Elevation.WaitForWebView();
+                Elevation.OpenAsUser(Application.ExecutablePath);
+            }
             GC.KeepAlive(mutex);
         }
 
@@ -111,6 +131,14 @@ namespace Arkuzo
         {
             WallpaperStore store = new WallpaperStore();
             store.Load();
+
+            if (store.RunAsAdmin && !Elevation.IsAdmin)
+            {
+                if (Elevation.RestartAsAdmin(startMinimized, noUpdate)) return;
+                // Declined: carry on normally instead of asking again at every start.
+                store.RunAsAdmin = false;
+                store.SaveConfig();
+            }
 
             using (ManagerForm form = new ManagerForm(store, startMinimized, noUpdate))
             {

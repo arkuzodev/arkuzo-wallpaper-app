@@ -37,6 +37,10 @@ namespace Arkuzo
         private const int WM_NCLBUTTONDOWN = 0x00A1;
         private const int HTCAPTION = 0x0002;
         private const uint WM_SHOW_ARKUZO = 0x8001;
+        private const uint MSGFLT_ALLOW = 1;
+
+        [DllImport("user32.dll")]
+        private static extern bool ChangeWindowMessageFilterEx(IntPtr hWnd, uint message, uint action, IntPtr changeInfo);
 
         private readonly WallpaperStore _store;
         private readonly WallpaperHost _host;
@@ -154,6 +158,8 @@ namespace Arkuzo
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            // Lets a second, normal start bring up this window while it runs as administrator.
+            ChangeWindowMessageFilterEx(Handle, WM_SHOW_ARKUZO, MSGFLT_ALLOW, IntPtr.Zero);
             try
             {
                 int dark = 1;
@@ -308,7 +314,7 @@ namespace Arkuzo
                     string url = Convert.ToString(msg["url"] ?? "");
                     if (url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
                     {
-                        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                        try { Elevation.OpenAsUser(url); } catch { }
                     }
                 }
                 else if (type == "windowDrag")
@@ -404,6 +410,12 @@ namespace Arkuzo
                     _store.HidePinnedFromTaskbar = hide;
                     _store.SaveConfig();
                     _winWidgets.SetHideFromTaskbar(hide);
+                }
+                else if (type == "setRunAsAdmin")
+                {
+                    bool admin = Convert.ToBoolean(msg["value"]);
+                    // Not from inside the page's own message: switching closes the page.
+                    BeginInvoke(new Action(delegate { SetRunAsAdmin(admin); }));
                 }
                 else if (type == "toggleFavorite")
                 {
@@ -514,6 +526,7 @@ namespace Arkuzo
                 data["autoPause"] = _store.AutoPause;
                 data["startup"] = _store.IsStartupEnabled();
                 data["hidePinnedFromTaskbar"] = _store.HidePinnedFromTaskbar;
+                data["runAsAdmin"] = _store.RunAsAdmin;
                 data["appVersion"] = AutoUpdater.GetEffectiveLocalVersion();
                 data["updateChannel"] = _store.UpdateChannel;
                 data["installedChannel"] = _store.InstalledChannel;
@@ -599,6 +612,23 @@ namespace Arkuzo
             _audio.Dispose();
             _telemetry.Dispose();
             _host.Dispose();
+        }
+
+        private void SetRunAsAdmin(bool admin)
+        {
+            _store.RunAsAdmin = admin;
+            _store.SaveConfig();
+            if (admin == Elevation.IsAdmin) return;
+            if (admin && !Elevation.RestartAsAdmin(false, _noUpdate))
+            {
+                _store.RunAsAdmin = false;
+                _store.SaveConfig();
+                PushFullState();
+                return;
+            }
+            Elevation.RestartNormally = !admin;
+            _allowClose = true;
+            Close();
         }
 
         private void SyncAudioCaptureState()
@@ -724,6 +754,11 @@ namespace Arkuzo
                     Rectangle actual = liveRects.ContainsKey(cfg.Id) ? liveRects[cfg.Id] : targetRect;
                     string lbl = !string.IsNullOrEmpty(cfg.ProcessName) ? cfg.ProcessName : (cfg.Title ?? "Window");
                     layoutForm.AddWindowItem(cfg.Id, lbl, actual);
+                }
+                else if (WindowWidgetManager.IsWindow(hwnd))
+                {
+                    MessageBox.Show(layoutForm, "This app runs with administrator rights, so Arkuzo is not allowed to move it.\n\nTurn on \"Grant administrator rights\" in Arkuzo's Settings to pin it.",
+                        "Arkuzo", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 layoutForm.SetCandidateWindows(_winWidgets.GetCandidateWindows(minimizedWindows));
             };

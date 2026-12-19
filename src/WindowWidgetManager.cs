@@ -107,8 +107,12 @@ namespace Arkuzo
         private int _lastH;
         private bool _rendered;
 
-        public PinnedContourOverlay()
+        // Solid background for apps that draw on the Windows 11 material, which is lost without a frame. Empty for all others.
+        internal readonly Color Fill;
+
+        public PinnedContourOverlay(Color fill)
         {
+            Fill = fill;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
@@ -176,7 +180,9 @@ namespace Arkuzo
 
                     using (GraphicsPath collarPath = RoundedRectPath(Pad, Pad, vw, vh, 16.0f))
                     using (Pen collarPen = new Pen(Color.FromArgb(150, 11, 15, 24), 1.8f))
+                    using (Brush fillBrush = new SolidBrush(Fill))
                     {
+                        if (!Fill.IsEmpty) g.FillPath(fillBrush, collarPath);
                         g.DrawPath(collarPen, collarPath);
                     }
 
@@ -275,7 +281,7 @@ namespace Arkuzo
         private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
         [DllImport("user32.dll")]
-        private static extern bool IsWindow(IntPtr hWnd);
+        internal static extern bool IsWindow(IntPtr hWnd);
 
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
@@ -693,7 +699,9 @@ namespace Arkuzo
                     continue;
                 }
 
-                if (!cfg.AutoLaunch) continue;
+                if (!cfg.AutoLaunch || (cfg.NeedsAdmin && !Elevation.IsAdmin)) continue;
+                // Already running, but with administrator rights we lack: starting it again would not help.
+                if (FindMatchingWindow(cfg) != IntPtr.Zero) continue;
 
                 string aumid = ResolveLaunchAumid(cfg);
                 bool hasExe = !string.IsNullOrEmpty(cfg.ExePath) && File.Exists(cfg.ExePath);
@@ -713,18 +721,14 @@ namespace Arkuzo
                 _lastLaunchAttempt[cfg.Id] = now;
                 try
                 {
-                    ProcessStartInfo psi;
                     if (!string.IsNullOrEmpty(aumid))
                     {
-                        psi = new ProcessStartInfo("explorer.exe", "shell:AppsFolder\\" + aumid);
-                        psi.UseShellExecute = true;
+                        Process.Start(new ProcessStartInfo("explorer.exe", "shell:AppsFolder\\" + aumid) { UseShellExecute = true });
                     }
                     else
                     {
-                        psi = new ProcessStartInfo(cfg.ExePath);
-                        psi.UseShellExecute = true;
+                        Elevation.OpenAsUser(cfg.ExePath);
                     }
-                    Process.Start(psi);
                     _pendingAutoBind.Add(cfg.Id);
                     needWatch = true;
                 }
@@ -975,6 +979,7 @@ namespace Arkuzo
             if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return null;
             ActivePinnedWindow already = FindActiveByHwnd(hwnd);
             if (already != null) return already.Config;
+            if (!CanControl(hwnd)) return null;
 
             uint pid;
             GetWindowThreadProcessId(hwnd, out pid);
@@ -1007,6 +1012,7 @@ namespace Arkuzo
             cfg.ClassName = GetWindowClass(hwnd);
             cfg.Aumid = TryGetProcessAumid(pid);
             cfg.AutoLaunch = true;
+            cfg.NeedsAdmin = Elevation.IsAdminProcess(pid);
             ApplyScreenRectToConfig(MonitorLayout.Current(), cfg, targetRect);
 
             ActivePinnedWindow apw = new ActivePinnedWindow();
@@ -1036,9 +1042,15 @@ namespace Arkuzo
             return cfg;
         }
 
+        // Windows refuses even a call that changes nothing when the window belongs to an admin app and we are not one.
+        internal static bool CanControl(IntPtr hwnd)
+        {
+            return SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+
         private void BindExistingWindow(PinnedWindowConfig cfg, IntPtr hwnd)
         {
-            if (cfg == null || hwnd == IntPtr.Zero || !IsWindow(hwnd)) return;
+            if (cfg == null || hwnd == IntPtr.Zero || !IsWindow(hwnd) || !CanControl(hwnd)) return;
             Rectangle origRect = GetNormalWindowRect(hwnd, ToScreenRect(MonitorLayout.Current(), cfg));
             if (IsIconic(hwnd) || IsZoomed(hwnd))
             {
@@ -1518,7 +1530,8 @@ namespace Arkuzo
 
         private void SyncContourForPinned(ActivePinnedWindow apw, Rectangle visibleScreenRect)
         {
-            if (_disposed || _inAdjustMode || apw == null || !IsWindow(apw.Hwnd) || !IsWindowVisible(apw.Hwnd) || IsIconic(apw.Hwnd))
+            bool usesMaterial = apw != null && apw.OrigBackdropType > DWMSBT_NONE;
+            if (_disposed || (_inAdjustMode && !usesMaterial) || apw == null || !IsWindow(apw.Hwnd) || !IsWindowVisible(apw.Hwnd) || IsIconic(apw.Hwnd))
             {
                 if (apw != null && apw.Contour != null) apw.Contour.HideOverlay();
                 return;
@@ -1526,11 +1539,15 @@ namespace Arkuzo
 
             if (apw.Contour == null || apw.Contour.IsDisposed)
             {
-                apw.Contour = new PinnedContourOverlay();
+                apw.Contour = new PinnedContourOverlay(!usesMaterial ? Color.Empty : apw.OrigDarkMode != 0 ? Color.FromArgb(32, 32, 32) : Color.FromArgb(243, 243, 243));
             }
             apw.Contour.UpdateContour(visibleScreenRect);
-            SetWindowPos(apw.Contour.Handle, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-            SetWindowPos(apw.Hwnd, apw.Contour.Handle, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if (_inAdjustMode)
+            {
+                SetWindowPos(apw.Contour.Handle, apw.Hwnd, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                return;
+            }
+            PushToDesktopBottom(apw);
         }
 
         internal IntPtr GetContourHandleForTest(string id)
@@ -1665,8 +1682,10 @@ namespace Arkuzo
             if (apw == null || !IsWindow(apw.Hwnd)) return;
             if (apw.Contour != null && !apw.Contour.IsDisposed && apw.Contour.IsHandleCreated && !_inAdjustMode)
             {
+                // A solid background belongs behind the app, a plain outline on top of it.
+                if (apw.Contour.Fill != Color.Empty) SetWindowPos(apw.Hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 SetWindowPos(apw.Contour.Handle, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-                SetWindowPos(apw.Hwnd, apw.Contour.Handle, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                if (apw.Contour.Fill == Color.Empty) SetWindowPos(apw.Hwnd, apw.Contour.Handle, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
             else
             {

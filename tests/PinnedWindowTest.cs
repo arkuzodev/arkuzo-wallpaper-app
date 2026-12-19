@@ -60,6 +60,21 @@ namespace Arkuzo
         }
 
         [STAThread]
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int size);
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindow(IntPtr h, uint cmd);
+
+        private static IntPtr NextVisible(IntPtr h)
+        {
+            do h = GetWindow(h, 2); while (h != IntPtr.Zero && !IsWindowVisible(h));
+            return h;
+        }
+
         private static int Main()
         {
             // Never write to the real settings: the app may be running.
@@ -136,6 +151,26 @@ namespace Arkuzo
                 Rectangle after = VisibleOf(f.Handle);
                 Check("bordered app goes back without drifting", true, Math.Abs(after.X - left.X) <= 1 && Math.Abs(after.Y - left.Y) <= 1
                     && Math.Abs(after.Width - left.Width) <= 1 && Math.Abs(after.Height - left.Height) <= 1);
+            }
+
+            store.PinnedWindows.Clear();
+            using (Form f = new Form())
+            using (WindowWidgetManager mgr = new WindowWidgetManager(store, f))
+            {
+                f.ShowInTaskbar = false;
+                f.Show();
+                int material = 2; // like Task Manager
+                DwmSetWindowAttribute(f.Handle, 38, ref material, sizeof(int));
+                PinnedWindowConfig cfg = mgr.PinWindow(f.Handle, new Rectangle(200, 150, 700, 500));
+                PinnedContourOverlay back = (PinnedContourOverlay)Control.FromHandle(mgr.GetContourHandleForTest(cfg.Id));
+                Check("app with Windows material gets a solid background", Color.FromArgb(243, 243, 243), back.Fill);
+                Check("background is right behind it", back.Handle, NextVisible(f.Handle));
+                mgr.SetAdjustMode(true);
+                Check("background stays in Adjust Mode", true, IsWindowVisible(back.Handle));
+                Check("and right behind it", back.Handle, NextVisible(f.Handle));
+                mgr.UnpinWindow(cfg.Id);
+                DwmGetWindowAttribute(f.Handle, 38, out material, sizeof(int));
+                Check("unpinning restores the material", 2, material);
             }
 
             Console.WriteLine(_failed == 0 ? "ALL PASSED" : _failed + " FAILED");

@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.7.0] - 2026-12-19 (Beta)
+- New switch in Settings: Grant administrator rights, off by default, so apps that run as administrator, such as Task Manager, can be pinned
+- Pinning an administrator app without it now shows a message that points to the switch
+- Apps that draw on the Windows 11 background material, such as Task Manager, keep a solid background while pinned
+
 ## [1.6.2] - 2026-12-19 (Beta)
 - Pinned windows stay locked in place after Adjust Mode and can no longer be dragged by their title bar
 - The blue frame, snapping and outline in Adjust Mode now fit the visible window exactly

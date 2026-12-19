@@ -34,6 +34,7 @@ namespace Arkuzo
         public double H;
         public bool AutoLaunch = true;
         public string Aumid;
+        public bool NeedsAdmin;
     }
 
     internal sealed class WallpaperItem
@@ -70,6 +71,7 @@ namespace Arkuzo
         public List<string> Favorites { get; private set; }
         public List<string> DisabledMonitors { get; private set; }
         public bool HidePinnedFromTaskbar { get; set; }
+        public bool RunAsAdmin { get; set; }
         public List<PinnedWindowConfig> PinnedWindows { get; private set; }
         public Dictionary<string, Dictionary<string, object>> OptionValues { get; private set; }
         public Dictionary<string, object> Overlay { get; private set; }
@@ -496,6 +498,8 @@ namespace Arkuzo
                     UpdateChannel = AutoUpdater.NormalizeChannel(Convert.ToString(root["updateChannel"]));
                 if (root.ContainsKey("installedChannel"))
                     InstalledChannel = AutoUpdater.NormalizeChannel(Convert.ToString(root["installedChannel"]));
+                if (root.ContainsKey("runAsAdmin"))
+                    RunAsAdmin = Convert.ToBoolean(root["runAsAdmin"]);
                 if (root.ContainsKey("hidePinnedFromTaskbar"))
                     HidePinnedFromTaskbar = Convert.ToBoolean(root["hidePinnedFromTaskbar"]);
                 if (root.ContainsKey("pinnedWindows") && root["pinnedWindows"] is ArrayList)
@@ -513,6 +517,7 @@ namespace Arkuzo
                         cfg.ProcessName = pw.ContainsKey("processName") ? Convert.ToString(pw["processName"]) : "";
                         cfg.ClassName = pw.ContainsKey("className") ? Convert.ToString(pw["className"]) : "";
                         cfg.Aumid = pw.ContainsKey("aumid") ? Convert.ToString(pw["aumid"]) : "";
+                        cfg.NeedsAdmin = pw.ContainsKey("needsAdmin") && Convert.ToBoolean(pw["needsAdmin"]);
                         cfg.Monitor = pw.ContainsKey("monitor") ? Convert.ToString(pw["monitor"]) : "";
                         double rx = pw.ContainsKey("x") ? ToDouble(pw["x"], 0.1) : 0.1;
                         double ry = pw.ContainsKey("y") ? ToDouble(pw["y"], 0.1) : 0.1;
@@ -578,6 +583,7 @@ namespace Arkuzo
                 root["favorites"] = Favorites;
                 root["disabledMonitors"] = DisabledMonitors;
                 root["hidePinnedFromTaskbar"] = HidePinnedFromTaskbar;
+                root["runAsAdmin"] = RunAsAdmin;
                 List<Dictionary<string, object>> pwList = new List<Dictionary<string, object>>();
                 for (int i = 0; i < PinnedWindows.Count; i++)
                 {
@@ -596,6 +602,7 @@ namespace Arkuzo
                     d["h"] = Math.Round(pw.H, 4);
                     d["autoLaunch"] = pw.AutoLaunch;
                     d["aumid"] = pw.Aumid ?? "";
+                    d["needsAdmin"] = pw.NeedsAdmin;
                     pwList.Add(d);
                 }
                 root["pinnedWindows"] = pwList;

@@ -1,10 +1,9 @@
 {
-  "version": "1.6.2",
+  "version": "1.7.0",
   "date": "2026-12-19",
   "notes": [
-    "Pinned windows stay locked in place after Adjust Mode and can no longer be dragged by their title bar",
-    "The blue frame, snapping and outline in Adjust Mode now fit the visible window exactly",
-    "Removed the extra ring and shadow Windows 11 drew around pinned windows"
+    "Pin apps that run as administrator, such as Task Manager (new switch in Settings)",
+    "Solid background for pinned apps that use the Windows 11 material"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

@@ -8,6 +8,7 @@
     paused: false,
     autoPause: true,
     hidePinnedFromTaskbar: true,
+    runAsAdmin: false,
     startup: false,
     resolution: '1920×1080',
     monitors: [],
@@ -52,6 +53,7 @@
   var togAutoPause = document.getElementById('tog-autopause');
   var togStartup = document.getElementById('tog-startup');
   var togHideTaskbar = document.getElementById('tog-hide-taskbar');
+  var togAdmin = document.getElementById('tog-admin');
   var appVersionEl = document.getElementById('app-version');
   var btnCheckUpdate = document.getElementById('btn-check-update');
   var channelWrap = document.getElementById('channel-wrap');
@@ -232,6 +234,12 @@
       send({ type: 'setHidePinnedFromTaskbar', value: state.hidePinnedFromTaskbar });
     });
   }
+
+  togAdmin.addEventListener('click', function () {
+    state.runAsAdmin = !state.runAsAdmin;
+    syncToggle(togAdmin, state.runAsAdmin);
+    send({ type: 'setRunAsAdmin', value: state.runAsAdmin });
+  });
 
   btnCheckUpdate.addEventListener('click', function () {
     btnCheckUpdate.textContent = 'Checking...';
@@ -453,6 +461,7 @@
     syncToggle(togAutoPause, state.autoPause);
     syncToggle(togStartup, state.startup);
     if (togHideTaskbar) syncToggle(togHideTaskbar, state.hidePinnedFromTaskbar !== false);
+    syncToggle(togAdmin, state.runAsAdmin);
     renderChannel();
   }
 

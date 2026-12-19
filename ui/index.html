@@ -177,6 +177,20 @@
                   <span class="toggle-knob"></span>
                 </button>
               </div>
+
+              <div class="settings-row">
+                <div class="settings-copy">
+                  <span class="opt-label" id="admin-label">Grant administrator rights</span>
+                  <span class="settings-sub">Run Arkuzo as administrator. Arkuzo restarts when you change this.</span>
+                </div>
+                <div class="admin-controls">
+                  <button type="button" class="info-btn" aria-label="Why administrator rights?" aria-describedby="admin-tip">i</button>
+                  <div id="admin-tip" class="info-tip" role="tooltip">Needed to pin apps that run with administrator rights themselves, such as Task Manager. Windows may ask for permission each time Arkuzo starts.</div>
+                  <button type="button" id="tog-admin" class="toggle" role="switch" aria-checked="false" aria-labelledby="admin-label">
+                    <span class="toggle-knob"></span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             <div class="settings-card">
