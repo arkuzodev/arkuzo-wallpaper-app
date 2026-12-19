@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.7.1] - 2026-12-19 (Beta)
+- Add Galaxy Music Player in Widgets and move or resize it in Adjust Mode
+- Click the track for playback controls and synced lyrics, or the cover for full screen
+- Enable music video covers for matching tracks
+
 ## [1.7.0] - 2026-12-19 (Beta)
 - New switch in Settings: Grant administrator rights, off by default, so apps that run as administrator, such as Task Manager, can be pinned
 - Pinning an administrator app without it now shows a message that points to the switch

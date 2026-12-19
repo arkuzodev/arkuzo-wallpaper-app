@@ -333,6 +333,7 @@ namespace Arkuzo
                 AddIfPresent(bounds, "pc", "PC Statistics");
                 AddIfPresent(bounds, "weather", "Weather");
                 AddIfPresent(bounds, "agents", "AI Agents");
+                AddIfPresent(bounds, "music", "Galaxy Music");
             }
             _items.AddRange(preservedWindows);
         }

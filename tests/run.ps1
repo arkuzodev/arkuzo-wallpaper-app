@@ -5,6 +5,15 @@ New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item (Join-Path $root 'Microsoft.Web.WebView2.Core.dll') $out -Force
 $refs = 'System', 'System.Core', 'System.Drawing', 'System.Device', 'System.Windows.Forms', 'System.Web.Extensions',
   'System.IO.Compression', 'System.IO.Compression.FileSystem', 'System.Management' | ForEach-Object { "/reference:$_.dll" }
+$refs += @(
+  "/reference:System.Runtime.dll",
+  "/reference:System.Threading.Tasks.dll",
+  "/reference:System.Runtime.InteropServices.WindowsRuntime.dll",
+  "/reference:System.Runtime.WindowsRuntime.dll",
+  "/reference:$env:windir\System32\WinMetadata\Windows.Foundation.winmd",
+  "/reference:$env:windir\System32\WinMetadata\Windows.Media.winmd",
+  "/reference:$env:windir\System32\WinMetadata\Windows.Storage.winmd"
+)
 $failed = 0
 foreach ($test in Get-ChildItem $PSScriptRoot -Filter '*Test.cs') {
   Write-Output "== $($test.BaseName)"

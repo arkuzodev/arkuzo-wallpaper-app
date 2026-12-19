@@ -125,6 +125,11 @@ namespace Arkuzo
             d["widgetScale"] = 100;
             d["widgetStyle"] = "Obsidian Glass";
             d["showAgents"] = false;
+            d["showMusic"] = false;
+            d["musicVideo"] = false;
+            d["musicX"] = 0.39;
+            d["musicY"] = 0.87;
+            d["musicScale"] = 1.0;
             d["agentsX"] = 0.03;
             d["agentsY"] = 0.04;
             d["agentsScale"] = 1.0;
@@ -145,7 +150,10 @@ namespace Arkuzo
             Overlay["agentsX"] = 0.03;
             Overlay["agentsY"] = 0.04;
             Overlay["agentsScale"] = 1.0;
-            foreach (string key in new string[] { "clock", "pc", "weather", "agents" }) Overlay.Remove(key + "Monitor");
+            Overlay["musicX"] = 0.39;
+            Overlay["musicY"] = 0.87;
+            Overlay["musicScale"] = 1.0;
+            foreach (string key in new string[] { "clock", "pc", "weather", "agents", "music" }) Overlay.Remove(key + "Monitor");
             SaveConfig();
         }
 

@@ -1,3 +1,4 @@
+param([string]$OutputName = 'Arkuzo.exe')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
@@ -17,7 +18,7 @@ if (-not (Test-Path $wv2Core) -or -not (Test-Path $wv2Loader)) {
   Remove-Item $nupkg, $wvTmp -Recurse -Force
 }
 
-$outExe = Join-Path $root "Arkuzo.exe"
+$outExe = Join-Path $root $OutputName
 $ico = Join-Path $root "assets\arkuzo.ico"
 $srcs = Get-ChildItem (Join-Path $root "src") -Filter "*.cs" | Select-Object -ExpandProperty FullName
 
@@ -37,6 +38,13 @@ $args = @(
   "/reference:System.IO.Compression.dll",
   "/reference:System.IO.Compression.FileSystem.dll",
   "/reference:System.Management.dll",
+  "/reference:System.Runtime.dll",
+  "/reference:System.Threading.Tasks.dll",
+  "/reference:System.Runtime.InteropServices.WindowsRuntime.dll",
+  "/reference:System.Runtime.WindowsRuntime.dll",
+  "/reference:$env:windir\System32\WinMetadata\Windows.Foundation.winmd",
+  "/reference:$env:windir\System32\WinMetadata\Windows.Media.winmd",
+  "/reference:$env:windir\System32\WinMetadata\Windows.Storage.winmd",
   "/reference:$wv2Core"
 ) + $srcs
 

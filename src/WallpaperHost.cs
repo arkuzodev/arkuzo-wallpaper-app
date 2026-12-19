@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 namespace Arkuzo
 {
-    internal sealed class WallpaperHost : IDisposable
+    internal sealed partial class WallpaperHost : IDisposable
     {
         private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
 
@@ -79,7 +79,7 @@ namespace Arkuzo
         private readonly Dictionary<string, MonitorSurface> _surfaces = new Dictionary<string, MonitorSurface>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, bool> _autoCovered = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-        private static readonly string[] WidgetKeys = new string[] { "clock", "pc", "weather", "agents" };
+        private static readonly string[] WidgetKeys = new string[] { "clock", "pc", "weather", "agents", "music" };
 
         private CoreWebView2Environment _env;
         private IntPtr _workerW;
@@ -137,7 +137,13 @@ namespace Arkuzo
             string overlayPath = Path.Combine(_store.AppDir, "ui", "overlay.js");
             if (File.Exists(overlayPath))
             {
-                try { _overlayJsCache = File.ReadAllText(overlayPath, Encoding.UTF8); } catch { }
+                try
+                {
+                    _overlayJsCache = File.ReadAllText(overlayPath, Encoding.UTF8);
+                    string musicPath = Path.Combine(_store.AppDir, "ui", "music.js");
+                    if (File.Exists(musicPath)) _overlayJsCache = File.ReadAllText(musicPath, Encoding.UTF8) + "\n" + _overlayJsCache;
+                }
+                catch (IOException) { }
             }
 
             _workerW = FindWorkerW();
@@ -767,6 +773,11 @@ namespace Arkuzo
                 if (msg == null || !msg.ContainsKey("type")) return;
                 string msgType = Convert.ToString(msg["type"]);
                 if (msgType == "firstFrame") { ForceDesktopRepaint(); return; }
+                if (msgType == "musicPoll" || msgType == "musicCommand")
+                {
+                    HandleMusic(surf, msgType, msg);
+                    return;
+                }
                 if (msgType != "widgetBounds") return;
 
                 Dictionary<string, object> rawBounds = msg.ContainsKey("bounds") ? msg["bounds"] as Dictionary<string, object> : null;
@@ -980,6 +991,7 @@ namespace Arkuzo
         public void Dispose()
         {
             _disposed = true;
+            _musicInput.Dispose();
             try { SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged; } catch { }
             _repaintTimer.Stop();
             _repaintTimer.Dispose();

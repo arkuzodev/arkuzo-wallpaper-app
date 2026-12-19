@@ -1,9 +1,10 @@
 {
-  "version": "1.7.0",
+  "version": "1.7.1",
   "date": "2026-12-19",
   "notes": [
-    "Pin apps that run as administrator, such as Task Manager (new switch in Settings)",
-    "Solid background for pinned apps that use the Windows 11 material"
+    "Add Galaxy Music Player in Widgets and move or resize it in Adjust Mode",
+    "Click the track for playback controls and synced lyrics, or the cover for full screen",
+    "Enable music video covers for matching tracks"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

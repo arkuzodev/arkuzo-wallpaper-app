@@ -676,6 +676,13 @@ namespace Arkuzo
                 Rectangle scr = _host.GetWidgetMonitorBounds("weather");
                 initial["weather"] = new Rectangle(scr.X + (int)(wx * scr.Width), scr.Y + (int)(wy * scr.Height), 274, 175);
             }
+            if (Convert.ToBoolean(_store.Overlay["showMusic"]) && !initial.ContainsKey("music"))
+            {
+                Rectangle screen = _host.GetWidgetMonitorBounds("music");
+                double x = Convert.ToDouble(_store.Overlay["musicX"]);
+                double y = Convert.ToDouble(_store.Overlay["musicY"]);
+                initial["music"] = new Rectangle(screen.Left + (int)(x * screen.Width), screen.Top + (int)(y * screen.Height), 420, 58);
+            }
             if (showAgents && !initial.ContainsKey("agents"))
             {
                 double ax = _store.Overlay.ContainsKey("agentsX") ? Convert.ToDouble(_store.Overlay["agentsX"]) : 0.03;
@@ -688,6 +695,7 @@ namespace Arkuzo
             scales["clock"] = _store.Overlay.ContainsKey("clockScale") ? Convert.ToDouble(_store.Overlay["clockScale"]) : 1.0;
             scales["pc"] = _store.Overlay.ContainsKey("pcScale") ? Convert.ToDouble(_store.Overlay["pcScale"]) : 1.0;
             scales["weather"] = _store.Overlay.ContainsKey("weatherScale") ? Convert.ToDouble(_store.Overlay["weatherScale"]) : 1.0;
+            scales["music"] = _store.Overlay.ContainsKey("musicScale") ? Convert.ToDouble(_store.Overlay["musicScale"]) : 1.0;
             scales["agents"] = _store.Overlay.ContainsKey("agentsScale") ? Convert.ToDouble(_store.Overlay["agentsScale"]) : 1.0;
 
             LayoutOverlayForm layoutForm = new LayoutOverlayForm(_host.GetMonitorAreas(), initial, scales);
@@ -804,6 +812,7 @@ namespace Arkuzo
                 resetSc["clock"] = 1.0;
                 resetSc["pc"] = 1.0;
                 resetSc["weather"] = 1.0;
+                resetSc["music"] = 1.0;
                 resetSc["agents"] = 1.0;
                 layoutForm.UpdateScales(resetSc);
                 _host.SendOverlayConfig(_store.Overlay);

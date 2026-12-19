@@ -374,7 +374,7 @@
   };
 
   var hostEl = null;
-  var shadow = null;
+  var shadow = null, musicSlot, music;
   var clockSlot = null, pcSlot = null, weatherSlot = null, agentsSlot = null;
   var clockEl = null, clockTimeEl = null, clockDateEl = null;
   var pcEl = null, pcSubEl = null, pcBadgeEl = null, pcBodyEl = null;
@@ -609,6 +609,9 @@
     agentsSlot.appendChild(agentsEl);
     shadow.appendChild(agentsSlot);
 
+    musicSlot = document.createElement('div');
+    musicSlot.className = 'ov-slot';
+    shadow.appendChild(musicSlot);
     root.appendChild(hostEl);
     mounted = true;
     applyLayout();
@@ -699,6 +702,9 @@
     clockSlot.hidden = !ovCfg.showClock;
     pcSlot.hidden = !ovCfg.showPc;
     weatherSlot.hidden = !ovCfg.showWeather;
+    musicSlot.hidden = !ovCfg.showMusic;
+    if (ovCfg.showMusic && !music && window.createGalaxyMusic) music = window.createGalaxyMusic(shadow, musicSlot);
+    if (music) music.configure(ovCfg);
     agentsSlot.hidden = !ovCfg.showAgents;
 
     var cx = clampNum(ovCfg.clockX, 0, 1, 0.82);
@@ -719,6 +725,8 @@
     positionSlot(weatherSlot, ovCfg.weatherX, ovCfg.weatherY, ovCfg.weatherScale, baseScale, vw, vh);
     positionSlot(agentsSlot, ovCfg.agentsX, ovCfg.agentsY, ovCfg.agentsScale, baseScale, vw, vh);
 
+    positionSlot(musicSlot, ovCfg.musicX, ovCfg.musicY, ovCfg.musicScale, baseScale, vw, vh);
+    if (music) music.place();
     reportWidgetBounds();
   }
 
@@ -727,7 +735,7 @@
     if (!mounted || !window.chrome || !window.chrome.webview) return;
     try {
       var res = {};
-      var map = { clock: clockSlot, pc: pcSlot, weather: weatherSlot, agents: agentsSlot };
+      var map = { clock: clockSlot, pc: pcSlot, weather: weatherSlot, agents: agentsSlot, music: musicSlot };
       for (var k in map) {
         var el = map[k];
         if (!el || el.hidden) {

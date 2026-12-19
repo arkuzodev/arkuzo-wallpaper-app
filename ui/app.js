@@ -926,7 +926,7 @@
       glassOpacity: 74,
       widgetScale: 100,
       widgetStyle: 'Obsidian Glass',
-      showAgents: false
+      showMusic: false, musicVideo: false, showAgents: false
     };
     state.overlay = ov;
 
@@ -1186,6 +1186,15 @@
     agGrp.className = 'widget-group';
     addToggle(agGrp, 'Show AI Agents', 'showAgents', false);
     inspWidgets.appendChild(agGrp);
+
+    var musicGroup = document.createElement('div');
+    musicGroup.className = 'widget-group';
+    addToggle(musicGroup, 'Galaxy Music Player', 'showMusic', false);
+    addToggle(musicGroup, 'Music video covers', 'musicVideo', false);
+    var hint = document.createElement('small');
+    hint.textContent = 'Click the song for controls and lyrics, or the cover for full screen. Expanded views look up artwork and previews on iTunes. Lyrics use LRCLIB.';
+    musicGroup.appendChild(hint);
+    inspWidgets.appendChild(musicGroup);
 
     // 5. Shared Glass & Scale
     addSlider(inspWidgets, 'Widget Glass Opacity', 'glassOpacity', 20, 100, 2);
