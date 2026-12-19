@@ -104,7 +104,6 @@ namespace Arkuzo
             _host.DisplayChanged += delegate
             {
                 if (IsHandleCreated) BeginInvoke(new Action(PushFullState));
-                _winWidgets.RepositionPinned();
             };
             _host.PauseStateChanged += delegate(bool paused)
             {
@@ -608,6 +607,7 @@ namespace Arkuzo
             _winWidgets.SetAdjustMode(true);
 
             Dictionary<string, Rectangle> initial = new Dictionary<string, Rectangle>(_host.LatestWidgetBounds, StringComparer.OrdinalIgnoreCase);
+            Rectangle scr = Screen.PrimaryScreen.Bounds;
 
             bool showClock = _store.Overlay.ContainsKey("showClock") && Convert.ToBoolean(_store.Overlay["showClock"]);
             bool showPc = _store.Overlay.ContainsKey("showPc") && Convert.ToBoolean(_store.Overlay["showPc"]);
@@ -618,29 +618,25 @@ namespace Arkuzo
             {
                 double cx = _store.Overlay.ContainsKey("clockX") ? Convert.ToDouble(_store.Overlay["clockX"]) : 0.82;
                 double cy = _store.Overlay.ContainsKey("clockY") ? Convert.ToDouble(_store.Overlay["clockY"]) : 0.04;
-                Rectangle scr = _host.GetWidgetMonitorBounds("clock");
-                initial["clock"] = new Rectangle(scr.X + (int)(cx * scr.Width), scr.Y + (int)(cy * scr.Height), 240, 100);
+                initial["clock"] = new Rectangle((int)(cx * scr.Width), (int)(cy * scr.Height), 240, 100);
             }
             if (showPc && !initial.ContainsKey("pc"))
             {
                 double px = _store.Overlay.ContainsKey("pcX") ? Convert.ToDouble(_store.Overlay["pcX"]) : 0.80;
                 double py = _store.Overlay.ContainsKey("pcY") ? Convert.ToDouble(_store.Overlay["pcY"]) : 0.19;
-                Rectangle scr = _host.GetWidgetMonitorBounds("pc");
-                initial["pc"] = new Rectangle(scr.X + (int)(px * scr.Width), scr.Y + (int)(py * scr.Height), 316, 320);
+                initial["pc"] = new Rectangle((int)(px * scr.Width), (int)(py * scr.Height), 316, 320);
             }
             if (showWeather && !initial.ContainsKey("weather"))
             {
                 double wx = _store.Overlay.ContainsKey("weatherX") ? Convert.ToDouble(_store.Overlay["weatherX"]) : 0.03;
                 double wy = _store.Overlay.ContainsKey("weatherY") ? Convert.ToDouble(_store.Overlay["weatherY"]) : 0.74;
-                Rectangle scr = _host.GetWidgetMonitorBounds("weather");
-                initial["weather"] = new Rectangle(scr.X + (int)(wx * scr.Width), scr.Y + (int)(wy * scr.Height), 274, 175);
+                initial["weather"] = new Rectangle((int)(wx * scr.Width), (int)(wy * scr.Height), 274, 175);
             }
             if (showAgents && !initial.ContainsKey("agents"))
             {
                 double ax = _store.Overlay.ContainsKey("agentsX") ? Convert.ToDouble(_store.Overlay["agentsX"]) : 0.03;
                 double ay = _store.Overlay.ContainsKey("agentsY") ? Convert.ToDouble(_store.Overlay["agentsY"]) : 0.04;
-                Rectangle scr = _host.GetWidgetMonitorBounds("agents");
-                initial["agents"] = new Rectangle(scr.X + (int)(ax * scr.Width), scr.Y + (int)(ay * scr.Height), 296, 190);
+                initial["agents"] = new Rectangle((int)(ax * scr.Width), (int)(ay * scr.Height), 296, 190);
             }
 
             Dictionary<string, double> scales = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
@@ -649,7 +645,7 @@ namespace Arkuzo
             scales["weather"] = _store.Overlay.ContainsKey("weatherScale") ? Convert.ToDouble(_store.Overlay["weatherScale"]) : 1.0;
             scales["agents"] = _store.Overlay.ContainsKey("agentsScale") ? Convert.ToDouble(_store.Overlay["agentsScale"]) : 1.0;
 
-            LayoutOverlayForm layoutForm = new LayoutOverlayForm(_host.GetMonitorAreas(), initial, scales);
+            LayoutOverlayForm layoutForm = new LayoutOverlayForm(initial, scales);
             Dictionary<string, Rectangle> winRects = _winWidgets.GetPinnedRects();
             Dictionary<string, string> winLabels = _winWidgets.GetPinnedLabels();
             foreach (KeyValuePair<string, Rectangle> kv in winRects)
@@ -694,11 +690,6 @@ namespace Arkuzo
             };
             _winWidgets.PinnedWindowClosed += extClosedHandler;
 
-            // The overlay is sized for the monitors present when it opened.
-            Action displayHandler = delegate { layoutForm.Close(); };
-            _host.DisplayChanged += displayHandler;
-            layoutForm.DragFinished += delegate { _host.RequestWidgetBounds(); };
-
             layoutForm.RefreshCandidatesRequested += delegate
             {
                 layoutForm.SetCandidateWindows(_winWidgets.GetCandidateWindows(minimizedWindows));
@@ -731,9 +722,8 @@ namespace Arkuzo
                 layoutForm.SetCandidateWindows(_winWidgets.GetCandidateWindows(minimizedWindows));
             };
 
-            layoutForm.PositionChanged += delegate(string key, string device, double x, double y)
+            layoutForm.PositionChanged += delegate(string key, double x, double y)
             {
-                _store.Overlay[key + "Monitor"] = device;
                 _store.Overlay[key + "X"] = x;
                 _store.Overlay[key + "Y"] = y;
                 _host.SendOverlayConfig(_store.Overlay);
@@ -743,9 +733,8 @@ namespace Arkuzo
                 _store.Overlay[key + "Scale"] = sc;
                 _host.SendOverlayConfig(_store.Overlay);
             };
-            layoutForm.TransformChanged += delegate(string key, string device, double x, double y, double sc)
+            layoutForm.TransformChanged += delegate(string key, double x, double y, double sc)
             {
-                _store.Overlay[key + "Monitor"] = device;
                 _store.Overlay[key + "X"] = x;
                 _store.Overlay[key + "Y"] = y;
                 _store.Overlay[key + "Scale"] = sc;
@@ -768,7 +757,6 @@ namespace Arkuzo
                 _host.WidgetBoundsUpdated -= boundsHandler;
                 _winWidgets.ExternalWindowDropped -= extDropHandler;
                 _winWidgets.PinnedWindowClosed -= extClosedHandler;
-                _host.DisplayChanged -= displayHandler;
                 _winWidgets.SetAdjustMode(false);
                 _watcher.SuppressPause = false;
                 _store.SaveConfig();

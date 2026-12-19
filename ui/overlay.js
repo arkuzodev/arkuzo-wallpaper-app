@@ -347,13 +347,12 @@
     'fog': '<svg viewBox="0 0 48 48" fill="none"><path d="M13 25h21a6 6 0 0 0 .8-11.9A9.5 9.5 0 0 0 15 11.5 7 7 0 0 0 13 25Z" fill="#CBD5E1"/><g stroke="#94A3B8" stroke-width="2.5" stroke-linecap="round"><path d="M11 31h26M14 36h20"/></g></svg>'
   };
 
-  // Widgets stay off until the host says which monitor each one belongs to.
   var ovCfg = {
-    showClock: false,
+    showClock: true,
     clockX: 0.82,
     clockY: 0.04,
     clockScale: 1.0,
-    showPc: false,
+    showPc: true,
     showProcesses: true,
     pcX: 0.80,
     pcY: 0.19,
@@ -746,7 +745,7 @@
       var nextJson = JSON.stringify(res);
       if (!force && nextJson === lastBoundsJson) return;
       lastBoundsJson = nextJson;
-      window.chrome.webview.postMessage({ type: 'widgetBounds', bounds: res, dpr: window.devicePixelRatio || 1 });
+      window.chrome.webview.postMessage({ type: 'widgetBounds', bounds: res });
     } catch (e) {}
   }
 
@@ -808,10 +807,6 @@
     pcHist.net.push(pc.down || 0);
     if (pcHist.cpu.length > 50) pcHist.cpu.shift();
     if (pcHist.net.length > 50) pcHist.net.shift();
-    if (!ovCfg.showPc) {
-      if (ovCfg.showAgents) renderAgents(pc.agents);
-      return;
-    }
 
     var g = pc.gpu;
     var memPct = pc.memTotal ? (pc.memUsed / pc.memTotal) * 100 : 0;

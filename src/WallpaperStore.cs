@@ -27,7 +27,6 @@ namespace Arkuzo
         public string ExePath;
         public string ProcessName;
         public string ClassName;
-        public string Monitor;
         public double X;
         public double Y;
         public double W;
@@ -139,7 +138,6 @@ namespace Arkuzo
             Overlay["agentsX"] = 0.03;
             Overlay["agentsY"] = 0.04;
             Overlay["agentsScale"] = 1.0;
-            foreach (string key in new string[] { "clock", "pc", "weather", "agents" }) Overlay.Remove(key + "Monitor");
             SaveConfig();
         }
 
@@ -505,7 +503,6 @@ namespace Arkuzo
                         cfg.ProcessName = pw.ContainsKey("processName") ? Convert.ToString(pw["processName"]) : "";
                         cfg.ClassName = pw.ContainsKey("className") ? Convert.ToString(pw["className"]) : "";
                         cfg.Aumid = pw.ContainsKey("aumid") ? Convert.ToString(pw["aumid"]) : "";
-                        cfg.Monitor = pw.ContainsKey("monitor") ? Convert.ToString(pw["monitor"]) : "";
                         double rx = pw.ContainsKey("x") ? ToDouble(pw["x"], 0.1) : 0.1;
                         double ry = pw.ContainsKey("y") ? ToDouble(pw["y"], 0.1) : 0.1;
                         double rw = pw.ContainsKey("w") ? ToDouble(pw["w"], 0.3) : 0.3;
@@ -579,7 +576,6 @@ namespace Arkuzo
                     d["exePath"] = pw.ExePath ?? "";
                     d["processName"] = pw.ProcessName ?? "";
                     d["className"] = pw.ClassName ?? "";
-                    d["monitor"] = pw.Monitor ?? "";
                     d["x"] = Math.Round(pw.X, 4);
                     d["y"] = Math.Round(pw.Y, 4);
                     d["w"] = Math.Round(pw.W, 4);
