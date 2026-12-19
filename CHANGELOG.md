@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.6.0] - 2026-12-19 (Beta)
+- Multi-monitor Adjust Mode: drag widgets and pinned app windows from one screen to another, with snapping on each screen
+- Each widget remembers its monitor and returns to the main screen if that monitor is unplugged
+- Pinned windows get smooth rounded contours, and browsers keep their title bar
+
 ## [1.5.2] - 2026-12-19
 - Choose your update branch in Settings: Main (default) or Beta (For Testing and Early Features), and switch back at any time
 

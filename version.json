@@ -1,8 +1,10 @@
 {
-  "version": "1.5.2",
+  "version": "1.6.0",
   "date": "2026-12-19",
   "notes": [
-    "Choose your update branch in Settings: Main (default) or Beta (For Testing and Early Features), and switch back at any time"
+    "Multi-monitor Adjust Mode: drag widgets and pinned app windows from one screen to another, with snapping on each screen",
+    "Each widget remembers its monitor and returns to the main screen if that monitor is unplugged",
+    "Pinned windows get smooth rounded contours, and browsers keep their title bar"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
