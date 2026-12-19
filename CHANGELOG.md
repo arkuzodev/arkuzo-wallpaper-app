@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.6.1] - 2026-12-19 (Beta)
+- Pinned windows show their full title bar again instead of having the top cut off
+- Drag a pinned window by its own title bar: the outline follows and the window stays where you drop it
+
 ## [1.6.0] - 2026-12-19 (Beta)
 - Multi-monitor Adjust Mode: drag widgets and pinned app windows from one screen to another, with snapping on each screen
 - Each widget remembers its monitor and returns to the main screen if that monitor is unplugged

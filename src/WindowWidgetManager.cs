@@ -33,11 +33,9 @@ namespace Arkuzo
         public long OrigExStyle;
         public Rectangle OrigRect;
         public bool OrigTopMost;
-        public int TopCropPx;
         public HashSet<IntPtr> ClippedSiblings = new HashSet<IntPtr>();
         public IntPtr LocationHook;
-        public int LastClipOuterW;
-        public int LastClipOuterH;
+        public Rectangle LastClipRect;
         public int OrigBackdropType;
         public int OrigDarkMode;
         public PinnedContourOverlay Contour;
@@ -626,6 +624,19 @@ namespace Arkuzo
                 return;
             }
 
+            if (eventType == EVENT_SYSTEM_MOVESIZEEND && !_inAdjustMode && idObject == 0)
+            {
+                ActivePinnedWindow moved = FindActiveByHwnd(hwnd);
+                RECT mr;
+                if (moved != null && !IsIconic(hwnd) && !IsZoomed(hwnd) && GetWindowRect(hwnd, out mr))
+                {
+                    ApplyScreenRectToConfig(MonitorLayout.Current(), moved.Config, Rectangle.FromLTRB(mr.Left, mr.Top, mr.Right, mr.Bottom));
+                    _store.SaveConfig();
+                    EnsurePinnedAppearance(moved, false);
+                }
+                return;
+            }
+
             if (eventType == EVENT_SYSTEM_MOVESIZEEND && _inAdjustMode && hwnd != IntPtr.Zero && idObject == 0)
             {
                 if (IsPinnedWindow(hwnd)) return;
@@ -815,7 +826,7 @@ namespace Arkuzo
             if (forceReposition || styleReset)
             {
                 ApplyFramelessDwmAttributes(apw.Hwnd);
-                Rectangle outer = VisibleToOuterRect(ToScreenRect(MonitorLayout.Current(), apw.Config), apw.TopCropPx);
+                Rectangle outer = ToScreenRect(MonitorLayout.Current(), apw.Config);
                 bool restoreThick = (apw.OrigStyle & WS_THICKFRAME) != 0;
                 long framelessStyle = GetWindowLongPtr64(apw.Hwnd, GWL_STYLE).ToInt64() & ~framelessMask;
                 ResizeFramelessWindow(apw.Hwnd, HWND_BOTTOM, outer, framelessStyle, restoreThick);
@@ -826,13 +837,8 @@ namespace Arkuzo
             RECT rgnBox;
             int rgnType = GetWindowRgnBox(apw.Hwnd, out rgnBox);
             RECT wr;
-            int curW = 0, curH = 0;
-            if (GetWindowRect(apw.Hwnd, out wr))
-            {
-                curW = wr.Right - wr.Left;
-                curH = wr.Bottom - wr.Top;
-            }
-            if (rgnType == 0 || curW != apw.LastClipOuterW || curH != apw.LastClipOuterH)
+            GetWindowRect(apw.Hwnd, out wr);
+            if (rgnType == 0 || Rectangle.FromLTRB(wr.Left, wr.Top, wr.Right, wr.Bottom) != apw.LastClipRect)
             {
                 ApplyFramelessDwmAttributes(apw.Hwnd);
                 ApplyCleanClipRegion(apw);
@@ -901,8 +907,7 @@ namespace Arkuzo
                     RECT r;
                     if (GetWindowRect(apw.Hwnd, out r))
                     {
-                        Rectangle outer = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
-                        map[cfg.Id] = OuterToVisibleRect(outer, apw.TopCropPx);
+                        map[cfg.Id] = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
                         continue;
                     }
                 }
@@ -1008,7 +1013,6 @@ namespace Arkuzo
             apw.OrigExStyle = origExStyle;
             apw.OrigRect = origRect;
             apw.OrigTopMost = (origExStyle & WS_EX_TOPMOST) != 0;
-            apw.TopCropPx = ComputeTopBarCropPx(hwnd, cfg.ClassName, cfg.ProcessName);
             CaptureOrigDwmAttributes(apw);
 
             _active[cfg.Id] = apw;
@@ -1020,7 +1024,7 @@ namespace Arkuzo
             if (GetWindowRect(hwnd, out actualR))
             {
                 Rectangle outerActual = Rectangle.FromLTRB(actualR.Left, actualR.Top, actualR.Right, actualR.Bottom);
-                ApplyScreenRectToConfig(MonitorLayout.Current(), cfg, OuterToVisibleRect(outerActual, apw.TopCropPx));
+                ApplyScreenRectToConfig(MonitorLayout.Current(), cfg, outerActual);
             }
 
             _store.SaveConfig();
@@ -1060,7 +1064,6 @@ namespace Arkuzo
             apw.OrigExStyle = origExStyle;
             apw.OrigRect = origRect;
             apw.OrigTopMost = (origExStyle & WS_EX_TOPMOST) != 0;
-            apw.TopCropPx = ComputeTopBarCropPx(hwnd, cfg.ClassName, cfg.ProcessName);
             CaptureOrigDwmAttributes(apw);
 
             _active[cfg.Id] = apw;
@@ -1089,20 +1092,12 @@ namespace Arkuzo
             long curStyle = GetWindowLongPtr64(apw.Hwnd, GWL_STYLE).ToInt64();
             long framelessStyle = curStyle & ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER | WS_MAXIMIZE | WS_MINIMIZE);
 
-            Rectangle outerTarget = VisibleToOuterRect(targetRect, apw.TopCropPx);
-            ResizeFramelessWindow(apw.Hwnd, zAfter, outerTarget, framelessStyle, restoreThick);
-            // The cropped title bar scales with the DPI of the monitor the window just moved to.
-            int crop = ComputeTopBarCropPx(apw.Hwnd, apw.Config.ClassName, apw.Config.ProcessName);
-            if (crop != apw.TopCropPx)
-            {
-                apw.TopCropPx = crop;
-                ResizeFramelessWindow(apw.Hwnd, zAfter, VisibleToOuterRect(targetRect, crop), framelessStyle, restoreThick);
-            }
+            ResizeFramelessWindow(apw.Hwnd, zAfter, targetRect, framelessStyle, restoreThick);
             ApplyCleanClipRegion(apw);
 
             RECT actualR;
             Rectangle actualVisible = GetWindowRect(apw.Hwnd, out actualR)
-                ? OuterToVisibleRect(Rectangle.FromLTRB(actualR.Left, actualR.Top, actualR.Right, actualR.Bottom), apw.TopCropPx)
+                ? Rectangle.FromLTRB(actualR.Left, actualR.Top, actualR.Right, actualR.Bottom)
                 : targetRect;
 
             ApplyScreenRectToConfig(MonitorLayout.Current(), apw.Config, actualVisible);
@@ -1153,7 +1148,7 @@ namespace Arkuzo
                 if (!IsWindow(apw.Hwnd)) continue;
                 if (active && apw.Contour != null) apw.Contour.HideOverlay();
                 if (IsIconic(apw.Hwnd)) ShowWindow(apw.Hwnd, SW_SHOWNOACTIVATE);
-                Rectangle r = VisibleToOuterRect(ToScreenRect(MonitorLayout.Current(), apw.Config), apw.TopCropPx);
+                Rectangle r = ToScreenRect(MonitorLayout.Current(), apw.Config);
                 SetWindowPos(apw.Hwnd, active ? HWND_NOTOPMOST : HWND_BOTTOM, r.X, r.Y, r.Width, r.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                 ApplyCleanClipRegion(apw);
             }
@@ -1186,15 +1181,13 @@ namespace Arkuzo
             if (toggleHide) ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 
             IntPtr zAfter = _inAdjustMode ? HWND_NOTOPMOST : HWND_BOTTOM;
-            Rectangle outerTarget = VisibleToOuterRect(targetRect, apw.TopCropPx);
-            ResizeFramelessWindow(hwnd, zAfter, outerTarget, newStyle, restoreThick);
+            ResizeFramelessWindow(hwnd, zAfter, targetRect, newStyle, restoreThick);
 
             RECT actualR;
             if (GetWindowRect(hwnd, out actualR))
             {
                 Rectangle scr = MonitorLayout.Find(MonitorLayout.Current(), apw.Config.Monitor).Bounds;
-                Rectangle outerActual = Rectangle.FromLTRB(actualR.Left, actualR.Top, actualR.Right, actualR.Bottom);
-                Rectangle vis = OuterToVisibleRect(outerActual, apw.TopCropPx);
+                Rectangle vis = Rectangle.FromLTRB(actualR.Left, actualR.Top, actualR.Right, actualR.Bottom);
                 int vx = vis.X;
                 int vy = vis.Y;
                 int vw = vis.Width;
@@ -1204,8 +1197,7 @@ namespace Arkuzo
                 if (vy + vh > scr.Bottom - 8) { vy = Math.Max(scr.Top + 8, scr.Bottom - 8 - vh); shifted = true; }
                 if (shifted)
                 {
-                    Rectangle shiftedOuter = VisibleToOuterRect(new Rectangle(vx, vy, vw, vh), apw.TopCropPx);
-                    SetWindowPos(hwnd, zAfter, shiftedOuter.X, shiftedOuter.Y, shiftedOuter.Width, shiftedOuter.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    SetWindowPos(hwnd, zAfter, vx, vy, vw, vh, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                 }
             }
             ApplyCleanClipRegion(apw);
@@ -1323,106 +1315,6 @@ namespace Arkuzo
             t.Start();
         }
 
-        internal static bool IsBrowserProcess(string procName)
-        {
-            if (string.IsNullOrEmpty(procName)) return false;
-            string p = procName.Trim();
-            return p.Equals("chrome", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("msedge", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("brave", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("opera", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("opera_gx", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("vivaldi", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("firefox", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("zen", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("floorp", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("librewolf", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("waterfox", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("arc", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("comet", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("thorium", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("chromium", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("yandex", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("browser", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("maxthon", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("iridium", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("tor", StringComparison.OrdinalIgnoreCase) ||
-                   p.Equals("duckduckgo", StringComparison.OrdinalIgnoreCase);
-        }
-
-        internal static int ComputeTopBarCropPx(IntPtr hwnd, string className, string procName)
-        {
-            int basePx = 0;
-            string cls = className ?? "";
-            string proc = procName ?? "";
-
-            if (IsBrowserProcess(proc)) return 0;
-
-            if (cls.Equals("WinUIDesktopWin32WindowClass", StringComparison.OrdinalIgnoreCase) ||
-                cls.Equals("ApplicationFrameWindow", StringComparison.OrdinalIgnoreCase) ||
-                proc.StartsWith("WhatsApp", StringComparison.OrdinalIgnoreCase))
-            {
-                basePx = 42;
-            }
-            else if (cls.Equals("CASCADIA_HOSTING_WINDOW_CLASS", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("WindowsTerminal", StringComparison.OrdinalIgnoreCase))
-            {
-                basePx = 38;
-            }
-            else if (cls.Equals("SDL_app", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("steamwebhelper", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("steam", StringComparison.OrdinalIgnoreCase))
-            {
-                basePx = 38;
-            }
-            else if (proc.Equals("Antigravity", StringComparison.OrdinalIgnoreCase))
-            {
-                basePx = 48;
-            }
-            else if (cls.Equals("Chrome_WidgetWin_1", StringComparison.OrdinalIgnoreCase) ||
-                     cls.Equals("Chrome_WidgetWin_0", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Discord", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Spotify", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Code", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Slack", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Notion", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Obsidian", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("ms-teams", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Telegram", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Zed", StringComparison.OrdinalIgnoreCase))
-            {
-                basePx = 40;
-            }
-
-            if (basePx <= 0) return 0;
-
-            double scale = 1.0;
-            try
-            {
-                if (hwnd != IntPtr.Zero)
-                {
-                    uint dpi = GetDpiForWindow(hwnd);
-                    if (dpi >= 96) scale = dpi / 96.0;
-                }
-            }
-            catch { }
-            return (int)Math.Round(basePx * scale);
-        }
-
-        private static Rectangle VisibleToOuterRect(Rectangle visible, int topCrop)
-        {
-            int crop = Math.Max(0, topCrop);
-            if (crop == 0) return visible;
-            return new Rectangle(visible.X, visible.Y - crop, visible.Width, visible.Height + crop);
-        }
-
-        private static Rectangle OuterToVisibleRect(Rectangle outer, int topCrop)
-        {
-            int crop = Math.Max(0, Math.Min(topCrop, Math.Max(0, outer.Height - 60)));
-            if (crop == 0) return outer;
-            return new Rectangle(outer.X, outer.Y + crop, outer.Width, outer.Height - crop);
-        }
-
         private void ApplyCleanClipRegion(ActivePinnedWindow apw)
         {
             if (apw == null || !IsWindow(apw.Hwnd)) return;
@@ -1456,9 +1348,6 @@ namespace Arkuzo
                 if (cby > clipTop + 60 && cby <= outerH) clipBottom = Math.Min(clipBottom, cby);
             }
 
-            int desiredTop = clientTop + Math.Max(0, apw.TopCropPx);
-            clipTop = Math.Max(clipTop, Math.Min(desiredTop, Math.Max(0, clipBottom - 60)));
-
             int clientW = Math.Max(1, clipRight - clipLeft);
             int clientH = Math.Max(1, clipBottom - clientTop);
             int bestArea = 0;
@@ -1487,15 +1376,12 @@ namespace Arkuzo
                 return true;
             }, IntPtr.Zero);
 
-            bool isBrowser = apw.Config != null && IsBrowserProcess(apw.Config.ProcessName);
             if (bestArea > 0)
             {
                 int cLeft = bestChild.Left - wr.Left;
-                int cTop = bestChild.Top - wr.Top;
                 int cRight = bestChild.Right - wr.Left;
                 int cBottom = bestChild.Bottom - wr.Top;
                 if (cLeft > clipLeft && (cLeft - clipLeft) <= 40) clipLeft = cLeft;
-                if (!isBrowser && cTop > clipTop && (cTop - clipTop) <= 110) clipTop = cTop;
                 if (cRight < clipRight && (clipRight - cRight) <= 64) clipRight = cRight;
                 if (cBottom < clipBottom && (clipBottom - cBottom) <= 64) clipBottom = cBottom;
             }
@@ -1511,6 +1397,7 @@ namespace Arkuzo
                 catch { }
                 int pad = (int)Math.Round(8 * dpiScale);
                 clipLeft += pad;
+                clipTop += pad;
                 clipRight -= pad;
                 clipBottom -= pad;
             }
@@ -1518,8 +1405,7 @@ namespace Arkuzo
             if (clipRight - clipLeft < 60) { clipLeft = 0; clipRight = outerW; }
             if (clipBottom - clipTop < 60) { clipTop = 0; clipBottom = outerH; }
 
-            apw.LastClipOuterW = outerW;
-            apw.LastClipOuterH = outerH;
+            apw.LastClipRect = Rectangle.FromLTRB(wr.Left, wr.Top, wr.Right, wr.Bottom);
 
             IntPtr hRgn = CreateRoundRectRgn(clipLeft, clipTop, clipRight + 1, clipBottom + 1, 32, 32);
             if (hRgn != IntPtr.Zero)
