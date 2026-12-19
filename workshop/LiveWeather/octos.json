@@ -1,7 +1,7 @@
 {
   "name": "Live Weather",
   "author": "Arkuzo",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Volumetric 3D clouds, branching fractal lightning with in-cloud illumination, multi-layer gusting rain & glass droplets, depth snow, and volumetric sunbeams driven by live local weather.",
   "entry": "index.html",
   "image": "image.png",

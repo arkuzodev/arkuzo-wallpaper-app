@@ -74,6 +74,11 @@
   var gl = null;
   var glReady = false;
   var quadBuf = null;
+  var starBuf = null;
+  var starCountGL = 0;
+  var meteorBuf = null;
+  var meteorVerts = new Float32Array(12 * 6 * 3);
+  var noiseTex = null;
   var progs = {};
   var fbos = {};
 
@@ -100,22 +105,44 @@
     'uniform vec3 uTintMid;',
     'uniform vec3 uTintNeb;',
     'uniform vec3 uActCol;',
-    '',
-    'float hash21(vec2 p) {',
-    '  p = fract(p * vec2(123.34, 456.21));',
-    '  p += dot(p, p + 45.32);',
-    '  return fract(p.x * p.y);',
-    '}',
+    'uniform sampler2D uNoise;',
     '',
     'float noise2(vec2 p) {',
     '  vec2 i = floor(p);',
     '  vec2 f = fract(p);',
     '  f = f * f * (3.0 - 2.0 * f);',
-    '  return mix(',
-    '    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),',
-    '    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),',
-    '    f.y',
-    '  );',
+    '  return texture2D(uNoise, (i + f + 0.5) / 256.0).r;',
+    '}',
+    '',
+    'vec2 noise2_rg(vec2 p) {',
+    '  vec2 i = floor(p);',
+    '  vec2 f = fract(p);',
+    '  f = f * f * (3.0 - 2.0 * f);',
+    '  return texture2D(uNoise, (i + f + 0.5) / 256.0).rg;',
+    '}',
+    '',
+    'vec2 fbm3_2(vec2 p) {',
+    '  vec2 v = vec2(0.0);',
+    '  float a = 0.5;',
+    '  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);',
+    '  for (int i = 0; i < 3; i++) {',
+    '    v += a * noise2_rg(p);',
+    '    p = rot * p * 2.04 + vec2(17.3, 31.7);',
+    '    a *= 0.5;',
+    '  }',
+    '  return v;',
+    '}',
+    '',
+    'vec2 fbm4_2(vec2 p) {',
+    '  vec2 v = vec2(0.0);',
+    '  float a = 0.5;',
+    '  mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);',
+    '  for (int i = 0; i < 4; i++) {',
+    '    v += a * noise2_rg(p);',
+    '    p = rot * p * 2.04 + vec2(17.3, 31.7);',
+    '    a *= 0.5;',
+    '  }',
+    '  return v;',
     '}',
     '',
     'float fbm3(vec2 p) {',
@@ -128,6 +155,12 @@
     '    a *= 0.5;',
     '  }',
     '  return v;',
+    '}',
+    '',
+    'float hash21(vec2 p) {',
+    '  p = fract(p * vec2(123.34, 456.21));',
+    '  p += dot(p, p + 45.32);',
+    '  return fract(p.x * p.y);',
     '}',
     '',
     'float fbm4(vec2 p) {',
@@ -156,7 +189,7 @@
     '}',
     '',
     'float nebulaCloud(vec2 p) {',
-    '  vec2 w1 = vec2(fbm3(p), fbm3(p + vec2(5.2, 1.3)));',
+    '  vec2 w1 = fbm3_2(p);',
     '  return fbm3(p * 1.35 + w1 * (1.1 + 0.7 * uTurb));',
     '}',
     '',
@@ -238,7 +271,7 @@
     '    if (archMask * archEnv > 0.002) {',
     '      float tFlow = uTime * 0.55;',
     '      vec2 wIn = vec2(uFlow * 2.1 - tFlow * 0.55, vPos * 10.0 + uTime * 0.16);',
-    '      vec2 w1 = vec2(fbm4(wIn), fbm4(wIn + vec2(4.3, 8.7)));',
+    '      vec2 w1 = fbm4_2(wIn);',
     '      vec2 warp = w1 * (0.40 + 0.85 * uTurb);',
     '',
     '      float th1 = ridged4(vec2(vPos * 34.0 + warp.y * 1.35, uFlow * 1.35 - tFlow));',
@@ -279,7 +312,7 @@
     '    vec2 sc2 = vec2(cos(sp * 2.0 - 0.8), sin(sp * 2.0 - 0.8));',
     '',
     '    vec2 wIn = sc * (1.25 + rd * 2.6) + vec2(rd * 4.5, -uTime * 0.16);',
-    '    vec2 dWarp = vec2(fbm4(wIn), fbm4(wIn + vec2(4.7, 9.2))) * (0.48 + 0.98 * uTurb);',
+    '    vec2 dWarp = fbm4_2(wIn) * (0.48 + 0.98 * uTurb);',
     '',
     '    float f1 = ridged4(vec2(rd * 26.0 + dWarp.x * 1.25, sc.x * 1.8 + sc.y * 1.8 + dWarp.y * 0.75));',
     '    float f2 = ridged4(vec2(rd * 62.0 + dWarp.y * 1.9, sc2.x * 2.2 - sc2.y * 2.2 + dWarp.x * 0.95));',
@@ -325,7 +358,7 @@
   ].join('\n');
 
   var BRIGHT_FS = [
-    'precision highp float;',
+    'precision mediump float;',
     'varying vec2 vUv;',
     'uniform sampler2D uTex;',
     'void main() {',
@@ -337,7 +370,7 @@
   ].join('\n');
 
   var BLUR_FS = [
-    'precision highp float;',
+    'precision mediump float;',
     'varying vec2 vUv;',
     'uniform sampler2D uTex;',
     'uniform vec2 uDir;',
@@ -352,7 +385,7 @@
   ].join('\n');
 
   var COMP_FS = [
-    'precision highp float;',
+    'precision mediump float;',
     'varying vec2 vUv;',
     'uniform sampler2D uScene;',
     'uniform sampler2D uBloom1;',
@@ -388,6 +421,90 @@
     '  gl_FragColor = vec4(clamp(col + dither, 0.0, 1.0), 1.0);',
     '}'
   ].join('\n');
+
+  var STAR_VS = [
+    'attribute vec2 aStarPos;',
+    'attribute vec4 aStarMeta;',
+    'attribute float aBright;',
+    'uniform vec2 uRes;',
+    'uniform vec2 uParallax;',
+    'uniform float uTime;',
+    'varying float vAlpha;',
+    'varying float vBright;',
+    'varying float vSizePx;',
+    'void main() {',
+    '  float sx = aStarPos.x * uRes.x + uParallax.x * 4.0;',
+    '  float sy = aStarPos.y * uRes.y - uParallax.y * 4.0;',
+    '  float bhX = uRes.x * 0.40;',
+    '  float bhY = uRes.y * 0.49;',
+    '  float maskR = uRes.y * 0.215;',
+    '  float distBH = length(vec2(sx - bhX, sy - bhY));',
+    '  float edgeFade = clamp((distBH - maskR) / (maskR * 0.45), 0.0, 1.0);',
+    '  float tw = 0.72 + 0.28 * sin(uTime * aStarMeta.w + aStarMeta.z);',
+    '  vAlpha = (distBH < maskR) ? 0.0 : (aStarMeta.y * tw * edgeFade);',
+    '  vBright = aBright;',
+    '  float pt = aBright > 0.5 ? (aStarMeta.x * 8.4) : (aStarMeta.x * 2.6 + 1.5);',
+    '  vSizePx = pt;',
+    '  gl_PointSize = pt;',
+    '  gl_Position = vec4((sx / uRes.x) * 2.0 - 1.0, 1.0 - (sy / uRes.y) * 2.0, 0.0, 1.0);',
+    '}'
+  ].join('\n');
+
+  var STAR_FS = [
+    'precision mediump float;',
+    'varying float vAlpha;',
+    'varying float vBright;',
+    'varying float vSizePx;',
+    'void main() {',
+    '  if (vAlpha < 0.02) discard;',
+    '  float d = length(gl_PointCoord - 0.5) * vSizePx;',
+    '  float r = vBright > 0.5 ? (vSizePx / 8.4) : ((vSizePx - 1.5) / 2.6);',
+    '  float core = smoothstep(r + 0.55, max(0.0, r - 0.35), d);',
+    '  float halo = vBright > 0.5 ? (exp(-pow(d / max(r * 2.2, 1.0), 2.0)) * 0.32) : 0.0;',
+    '  float a = clamp(core + halo, 0.0, 1.0) * vAlpha;',
+    '  gl_FragColor = vec4(0.96, 0.97, 1.0, a);',
+    '}'
+  ].join('\n');
+
+  var METEOR_VS = [
+    'attribute vec2 aPos;',
+    'attribute float aAlong;',
+    'uniform vec2 uRes;',
+    'varying float vAlong;',
+    'void main() {',
+    '  vAlong = aAlong;',
+    '  gl_Position = vec4((aPos.x / uRes.x) * 2.0 - 1.0, 1.0 - (aPos.y / uRes.y) * 2.0, 0.0, 1.0);',
+    '}'
+  ].join('\n');
+
+  var METEOR_FS = [
+    'precision mediump float;',
+    'varying float vAlong;',
+    'void main() {',
+    '  gl_FragColor = vec4(1.0, 1.0, 1.0, clamp(vAlong, 0.0, 1.0));',
+    '}'
+  ].join('\n');
+
+  function createNoiseTexture() {
+    var data = new Uint8Array(256 * 256 * 4);
+    var s = 0x12345678;
+    for (var i = 0; i < data.length; i += 4) {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      data[i] = (s >>> 24) & 255;
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      data[i + 1] = (s >>> 24) & 255;
+      data[i + 2] = 0;
+      data[i + 3] = 255;
+    }
+    var tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    return tex;
+  }
 
   function compileShader(type, src) {
     var s = gl.createShader(type);
@@ -451,11 +568,24 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
-      progs.scene = linkProgram(QUAD_VS, SCENE_FS, ['uRes', 'uTime', 'uNebula', 'uTurb', 'uStars', 'uAct', 'uParallax', 'uTintCore', 'uTintMid', 'uTintNeb', 'uActCol']);
+      progs.scene = linkProgram(QUAD_VS, SCENE_FS, ['uRes', 'uTime', 'uNebula', 'uTurb', 'uStars', 'uAct', 'uParallax', 'uTintCore', 'uTintMid', 'uTintNeb', 'uActCol', 'uNoise']);
       progs.bright = linkProgram(QUAD_VS, BRIGHT_FS, ['uTex']);
       progs.blur = linkProgram(QUAD_VS, BLUR_FS, ['uTex', 'uDir']);
       progs.comp = linkProgram(QUAD_VS, COMP_FS, ['uScene', 'uBloom1', 'uBloom2', 'uBloom', 'uTime']);
-      if (!progs.scene || !progs.bright || !progs.blur || !progs.comp) return false;
+      progs.stars = linkProgram(STAR_VS, STAR_FS, ['uRes', 'uParallax', 'uTime']);
+      progs.meteor = linkProgram(METEOR_VS, METEOR_FS, ['uRes']);
+      if (!progs.scene || !progs.bright || !progs.blur || !progs.comp || !progs.stars || !progs.meteor) return false;
+
+      progs.stars.aStarPos = gl.getAttribLocation(progs.stars.prog, 'aStarPos');
+      progs.stars.aStarMeta = gl.getAttribLocation(progs.stars.prog, 'aStarMeta');
+      progs.stars.aBright = gl.getAttribLocation(progs.stars.prog, 'aBright');
+      progs.meteor.aAlong = gl.getAttribLocation(progs.meteor.prog, 'aAlong');
+
+      noiseTex = createNoiseTexture();
+      starBuf = gl.createBuffer();
+      meteorBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, meteorBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, meteorVerts.byteLength, gl.DYNAMIC_DRAW);
 
       fbos.scene = createFBO(640, 360);
       fbos.halfA = createFBO(320, 180);
@@ -499,6 +629,23 @@
         twinkle: 0.8 + Math.random() * 1.8
       });
     }
+    if (glReady && starBuf) {
+      var arr = new Float32Array(stars.length * 7);
+      var ptr = 0;
+      for (var k = 0; k < stars.length; k++) {
+        var st = stars[k];
+        arr[ptr++] = st.x;
+        arr[ptr++] = st.y;
+        arr[ptr++] = st.r;
+        arr[ptr++] = st.alpha;
+        arr[ptr++] = st.phase;
+        arr[ptr++] = st.twinkle;
+        arr[ptr++] = st.bright ? 1.0 : 0.0;
+      }
+      starCountGL = stars.length;
+      gl.bindBuffer(gl.ARRAY_BUFFER, starBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+    }
   }
   buildStars();
 
@@ -523,12 +670,11 @@
     width = window.innerWidth || 1920;
     height = window.innerHeight || 1080;
 
-    var starDpr = 1;
-    starCanvas.width = Math.round(width * starDpr);
-    starCanvas.height = Math.round(height * starDpr);
-    starCtx.setTransform(starDpr, 0, 0, starDpr, 0, 0);
-
     if (glReady) {
+      starCanvas.width = 1;
+      starCanvas.height = 1;
+      starCanvas.style.display = 'none';
+
       var glDpr = 1.0;
       var gw = Math.max(320, Math.round(width * glDpr));
       var gh = Math.max(180, Math.round(height * glDpr));
@@ -543,6 +689,11 @@
       resizeFBO(fbos.halfB, Math.max(160, sw >> 1), Math.max(90, sh >> 1));
       resizeFBO(fbos.qtrA, Math.max(80, sw >> 2), Math.max(45, sh >> 2));
       resizeFBO(fbos.qtrB, Math.max(80, sw >> 2), Math.max(45, sh >> 2));
+    } else {
+      starCanvas.style.display = 'block';
+      starCanvas.width = Math.round(width);
+      starCanvas.height = Math.round(height);
+      starCtx.setTransform(1, 0, 0, 1, 0, 0);
     }
   }
   resize();
@@ -630,13 +781,31 @@
     gl.vertexAttribPointer(progObj.aPos, 2, gl.FLOAT, false, 0, 0);
   }
 
+  function stepMeteors(simTime, dt) {
+    if (simTime >= nextMeteorAt && cfg.speed > 0 && meteors.length < 12) {
+      spawnMeteor();
+      nextMeteorAt = simTime + 8 + Math.random() * 10;
+    }
+    for (var j = meteors.length - 1; j >= 0; j--) {
+      var m = meteors[j];
+      m.life += dt;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (m.life >= m.maxLife) { meteors.splice(j, 1); }
+    }
+  }
+
   function drawGL(simTime) {
     if (!glReady) return;
     var pal = THEMES[cfg.theme] || THEMES['Singularity'];
+    var bloomAmt = Math.max(0, Math.min(1, cfg.bloom / 100));
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.scene.fb);
     gl.viewport(0, 0, fbos.scene.w, fbos.scene.h);
     bindQuad(progs.scene);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+    gl.uniform1i(progs.scene.u.uNoise, 3);
     gl.uniform2f(progs.scene.u.uRes, fbos.scene.w, fbos.scene.h);
     gl.uniform1f(progs.scene.u.uTime, simTime);
     gl.uniform1f(progs.scene.u.uNebula, Math.max(0, Math.min(1, cfg.nebula / 100)));
@@ -650,37 +819,39 @@
     gl.uniform3fv(progs.scene.u.uActCol, actRgbSmooth);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.halfA.fb);
-    gl.viewport(0, 0, fbos.halfA.w, fbos.halfA.h);
-    bindQuad(progs.bright);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, fbos.scene.tex);
-    gl.uniform1i(progs.bright.u.uTex, 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (bloomAmt > 0.005) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.halfA.fb);
+      gl.viewport(0, 0, fbos.halfA.w, fbos.halfA.h);
+      bindQuad(progs.bright);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, fbos.scene.tex);
+      gl.uniform1i(progs.bright.u.uTex, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    bindQuad(progs.blur);
-    gl.uniform1i(progs.blur.u.uTex, 0);
+      bindQuad(progs.blur);
+      gl.uniform1i(progs.blur.u.uTex, 0);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.halfB.fb);
-    gl.bindTexture(gl.TEXTURE_2D, fbos.halfA.tex);
-    gl.uniform2f(progs.blur.u.uDir, 1.35 / fbos.halfA.w, 0.0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.halfB.fb);
+      gl.bindTexture(gl.TEXTURE_2D, fbos.halfA.tex);
+      gl.uniform2f(progs.blur.u.uDir, 1.35 / fbos.halfA.w, 0.0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.halfA.fb);
-    gl.bindTexture(gl.TEXTURE_2D, fbos.halfB.tex);
-    gl.uniform2f(progs.blur.u.uDir, 0.0, 1.35 / fbos.halfA.h);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.halfA.fb);
+      gl.bindTexture(gl.TEXTURE_2D, fbos.halfB.tex);
+      gl.uniform2f(progs.blur.u.uDir, 0.0, 1.35 / fbos.halfA.h);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    gl.viewport(0, 0, fbos.qtrA.w, fbos.qtrA.h);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.qtrB.fb);
-    gl.bindTexture(gl.TEXTURE_2D, fbos.halfA.tex);
-    gl.uniform2f(progs.blur.u.uDir, 1.85 / fbos.qtrA.w, 0.0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.viewport(0, 0, fbos.qtrA.w, fbos.qtrA.h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.qtrB.fb);
+      gl.bindTexture(gl.TEXTURE_2D, fbos.halfA.tex);
+      gl.uniform2f(progs.blur.u.uDir, 1.85 / fbos.qtrA.w, 0.0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.qtrA.fb);
-    gl.bindTexture(gl.TEXTURE_2D, fbos.qtrB.tex);
-    gl.uniform2f(progs.blur.u.uDir, 0.0, 1.85 / fbos.qtrA.h);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbos.qtrA.fb);
+      gl.bindTexture(gl.TEXTURE_2D, fbos.qtrB.tex);
+      gl.uniform2f(progs.blur.u.uDir, 0.0, 1.85 / fbos.qtrA.h);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, glCanvas.width, glCanvas.height);
@@ -697,15 +868,93 @@
     gl.bindTexture(gl.TEXTURE_2D, fbos.qtrA.tex);
     gl.uniform1i(progs.comp.u.uBloom2, 2);
 
-    gl.uniform1f(progs.comp.u.uBloom, Math.max(0, Math.min(1, cfg.bloom / 100)));
+    gl.uniform1f(progs.comp.u.uBloom, bloomAmt);
     gl.uniform1f(progs.comp.u.uTime, simTime);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    if (starCountGL > 0 && starBuf) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      gl.useProgram(progs.stars.prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, starBuf);
+      gl.enableVertexAttribArray(progs.stars.aStarPos);
+      gl.vertexAttribPointer(progs.stars.aStarPos, 2, gl.FLOAT, false, 28, 0);
+      gl.enableVertexAttribArray(progs.stars.aStarMeta);
+      gl.vertexAttribPointer(progs.stars.aStarMeta, 4, gl.FLOAT, false, 28, 8);
+      gl.enableVertexAttribArray(progs.stars.aBright);
+      gl.vertexAttribPointer(progs.stars.aBright, 1, gl.FLOAT, false, 28, 24);
+      gl.uniform2f(progs.stars.u.uRes, glCanvas.width, glCanvas.height);
+      gl.uniform2f(progs.stars.u.uParallax, camX, -camY);
+      gl.uniform1f(progs.stars.u.uTime, simTime);
+      gl.drawArrays(gl.POINTS, 0, starCountGL);
+      gl.disableVertexAttribArray(progs.stars.aStarPos);
+      gl.disableVertexAttribArray(progs.stars.aStarMeta);
+      gl.disableVertexAttribArray(progs.stars.aBright);
+
+      if (meteors.length > 0 && meteorBuf) {
+        var mPtr = 0;
+        var mCount = 0;
+        for (var j = 0; j < meteors.length && mCount < 12; j++) {
+          var m = meteors[j];
+          var p = m.life / m.maxLife;
+          if (p >= 1) continue;
+          var fade = Math.sin(p * Math.PI) * 0.85;
+          var mag = Math.hypot(m.vx, m.vy) || 1;
+          var dx = m.vx / mag;
+          var dy = m.vy / mag;
+          var tx = m.x - dx * m.len * (0.5 + 0.5 * (fade / 0.85));
+          var ty = m.y - dy * m.len * (0.5 + 0.5 * (fade / 0.85));
+          var nx = -dy * 0.75;
+          var ny = dx * 0.75;
+          meteorVerts[mPtr++] = tx - nx; meteorVerts[mPtr++] = ty - ny; meteorVerts[mPtr++] = 0;
+          meteorVerts[mPtr++] = m.x - nx; meteorVerts[mPtr++] = m.y - ny; meteorVerts[mPtr++] = fade;
+          meteorVerts[mPtr++] = m.x + nx; meteorVerts[mPtr++] = m.y + ny; meteorVerts[mPtr++] = fade;
+          meteorVerts[mPtr++] = tx - nx; meteorVerts[mPtr++] = ty - ny; meteorVerts[mPtr++] = 0;
+          meteorVerts[mPtr++] = m.x + nx; meteorVerts[mPtr++] = m.y + ny; meteorVerts[mPtr++] = fade;
+          meteorVerts[mPtr++] = tx + nx; meteorVerts[mPtr++] = ty + ny; meteorVerts[mPtr++] = 0;
+          mCount++;
+        }
+        if (mCount > 0) {
+          gl.useProgram(progs.meteor.prog);
+          gl.bindBuffer(gl.ARRAY_BUFFER, meteorBuf);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, meteorVerts.subarray(0, mPtr));
+          gl.enableVertexAttribArray(progs.meteor.aPos);
+          gl.vertexAttribPointer(progs.meteor.aPos, 2, gl.FLOAT, false, 12, 0);
+          gl.enableVertexAttribArray(progs.meteor.aAlong);
+          gl.vertexAttribPointer(progs.meteor.aAlong, 1, gl.FLOAT, false, 12, 8);
+          gl.uniform2f(progs.meteor.u.uRes, glCanvas.width, glCanvas.height);
+          gl.drawArrays(gl.TRIANGLES, 0, mCount * 6);
+          gl.disableVertexAttribArray(progs.meteor.aAlong);
+        }
+      }
+      gl.disable(gl.BLEND);
+    }
   }
 
   var simTime = 0;
   var lastFrame = 0;
   var lastStarFrame = 0;
   var rafId = 0;
+  var timerId = 0;
+
+  function scheduleNext(now, minStep) {
+    if (isPaused || document.hidden) return;
+    if (minStep <= 10) {
+      rafId = requestAnimationFrame(frame);
+      return;
+    }
+    var wait = minStep - (now - lastFrame) - 4;
+    if (wait > 5) {
+      timerId = setTimeout(function () {
+        timerId = 0;
+        if (!isPaused && !document.hidden && !rafId) {
+          rafId = requestAnimationFrame(frame);
+        }
+      }, Math.floor(wait));
+    } else {
+      rafId = requestAnimationFrame(frame);
+    }
+  }
 
   function frame(now) {
     rafId = 0;
@@ -727,17 +976,23 @@
         actRgbSmooth[k] += (actRgbTarget[k] - actRgbSmooth[k]) * ease;
       }
 
-      drawGL(simTime);
-      if (meteors.length > 0 || !lastStarFrame || now - lastStarFrame >= 50) {
+      if (glReady) {
+        stepMeteors(simTime, dt);
+        drawGL(simTime);
+      } else if (meteors.length > 0 || !lastStarFrame || now - lastStarFrame >= 50) {
         var starDt = lastStarFrame ? Math.min(0.2, (now - lastStarFrame) / 1000) : dt;
         lastStarFrame = now;
         drawStars(simTime, starDt);
       }
     }
-    rafId = requestAnimationFrame(frame);
+    scheduleNext(now, minStep);
   }
 
   function startLoop() {
+    if (timerId) {
+      clearTimeout(timerId);
+      timerId = 0;
+    }
     if (!rafId && !isPaused && !document.hidden) {
       lastFrame = 0;
       rafId = requestAnimationFrame(frame);
@@ -745,7 +1000,12 @@
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && !isPaused) startLoop();
+    if (document.hidden) {
+      if (timerId) { clearTimeout(timerId); timerId = 0; }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    } else if (!isPaused) {
+      startLoop();
+    }
   });
 
   if (window.arkuzo && window.arkuzo.onIdle) {
@@ -755,22 +1015,23 @@
   }
 
   drawGL(0);
-  drawStars(0, 0);
+  if (!glReady) drawStars(0, 0);
   startLoop();
 
   window.SpaceBG = {
     setPaused: function (paused) {
       isPaused = !!paused;
       if (isPaused) {
+        if (timerId) { clearTimeout(timerId); timerId = 0; }
         if (rafId) {
           cancelAnimationFrame(rafId);
           rafId = 0;
         }
       } else {
         lastInteractionAt = performance.now();
-        drawGL(0);
-  drawStars(0, 0);
-  startLoop();
+        drawGL(simTime);
+        if (!glReady) drawStars(simTime, 0);
+        startLoop();
       }
     },
     setIdle: function (idle) {
@@ -795,7 +1056,7 @@
       if (opts.fps !== undefined) cfg.fps = Math.max(15, Math.min(240, Number(opts.fps) || 144));
       if (rebuild) buildStars();
       drawGL(simTime);
-      drawStars(simTime, 0);
+      if (!glReady) drawStars(simTime, 0);
       if (!isPaused) startLoop();
     },
     setActivity: function (activeCount, rgbTuple) {

@@ -32,11 +32,12 @@
     ':host { all: initial; position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; font-family: "Plus Jakarta Sans", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: #f3f7ff; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }',
     '* { box-sizing: border-box; }',
     '[hidden] { display: none !important; }',
-    '.ov-slot { position: fixed; top: 0; left: 0; pointer-events: none; --s: 1; }',
+    '.ov-slot { position: fixed; top: 0; left: 0; pointer-events: none; contain: layout style; --s: 1; }',
 
     /* Card Wrapper & Clipped Surface */
     '.ov-card { position: relative; overflow: visible; color: #f3f7ff; }',
     '.ov-card-surface { position: relative; overflow: hidden; border-radius: calc(16px * var(--s)); background: rgba(11, 15, 24, var(--glass-a, 0.74)); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 calc(18px * var(--s)) calc(46px * var(--s)) rgba(0, 0, 0, 0.48); }',
+    ':host([data-opaque="1"]) .ov-card-surface { backdrop-filter: none; -webkit-backdrop-filter: none; }',
     '.ov-card-surface::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, transparent 45%); }',
 
     /* Per-style Ornament Visibility (hidden by default) */
@@ -639,25 +640,37 @@
 
   function positionSlot(slot, normX, normY, itemScale, baseScale, vw, vh) {
     if (slot.hidden) return;
-    slot.style.transform = '';
-    slot.style.setProperty('--s', '1');
-    var natW = slot.offsetWidth || 1;
-    var natH = slot.offsetHeight || 1;
+    var curScale = slot.__appliedScale || 1;
+    var curW = slot.offsetWidth || 1;
+    var curH = slot.offsetHeight || 1;
+    var natW = curW / curScale;
+    var natH = curH / curScale;
     var desiredScale = baseScale * clampNum(itemScale, 0.55, 1.80, 1.0);
     var fitScale = Math.min(desiredScale, (vh - 52) / natH, (vw * 0.65) / natW);
     fitScale = Math.max(0.45, fitScale);
 
-    slot.style.setProperty('--s', fitScale.toFixed(4));
-    var scaledW = slot.offsetWidth || (natW * fitScale);
-    var scaledH = slot.offsetHeight || (natH * fitScale);
+    var scaledW = curW;
+    var scaledH = curH;
+    if (Math.abs(fitScale - curScale) > 0.002) {
+      slot.style.setProperty('--s', fitScale.toFixed(4));
+      slot.__appliedScale = fitScale;
+      scaledW = slot.offsetWidth || (natW * fitScale);
+      scaledH = slot.offsetHeight || (natH * fitScale);
+    }
     var pad = 24;
     var px = Math.round(clampNum(normX, 0, 1, 0.03) * vw);
     var py = Math.round(clampNum(normY, 0, 1, 0.04) * vh);
     px = Math.round(Math.max(pad, Math.min(Math.max(pad, vw - scaledW - pad), px)));
     py = Math.round(Math.max(pad, Math.min(Math.max(pad, vh - scaledH - pad), py)));
 
-    slot.style.left = px + 'px';
-    slot.style.top = py + 'px';
+    if (slot.__appliedLeft !== px) {
+      slot.style.left = px + 'px';
+      slot.__appliedLeft = px;
+    }
+    if (slot.__appliedTop !== py) {
+      slot.style.top = py + 'px';
+      slot.__appliedTop = py;
+    }
   }
 
   function resolveStyleSlug(name) {
@@ -671,9 +684,16 @@
     if (!ensureMounted()) return;
     hideLegacyWallpaperHuds();
 
-    var alpha = Math.max(0.18, Math.min(1, (Number(ovCfg.glassOpacity) || 74) / 100)).toFixed(2);
+    var glassNum = Number(ovCfg.glassOpacity) || 74;
+    var alpha = Math.max(0.18, Math.min(1, glassNum / 100)).toFixed(2);
+    var slug = resolveStyleSlug(ovCfg.widgetStyle);
     hostEl.style.setProperty('--glass-a', alpha);
-    hostEl.setAttribute('data-style', resolveStyleSlug(ovCfg.widgetStyle));
+    hostEl.setAttribute('data-style', slug);
+    if (glassNum >= 90 && (slug === 'dark-gothic' || slug === 'kawaii-pastel' || slug === 'y2k-chrome')) {
+      hostEl.setAttribute('data-opaque', '1');
+    } else {
+      hostEl.removeAttribute('data-opaque');
+    }
 
     clockSlot.hidden = !ovCfg.showClock;
     pcSlot.hidden = !ovCfg.showPc;
@@ -701,7 +721,8 @@
     reportWidgetBounds();
   }
 
-  function reportWidgetBounds() {
+  var lastBoundsJson = '';
+  function reportWidgetBounds(force) {
     if (!mounted || !window.chrome || !window.chrome.webview) return;
     try {
       var res = {};
@@ -721,12 +742,16 @@
           };
         }
       }
+      var nextJson = JSON.stringify(res);
+      if (!force && nextJson === lastBoundsJson) return;
+      lastBoundsJson = nextJson;
       window.chrome.webview.postMessage({ type: 'widgetBounds', bounds: res });
     } catch (e) {}
   }
 
   window.addEventListener('resize', autoFitWidgets);
 
+  var lastAgentsH = -1;
   function renderAgents(agents) {
     if (!mounted || !ovCfg.showAgents) return;
     var list = Array.isArray(agents) ? agents : [];
@@ -737,7 +762,11 @@
     if (!list.length) {
       agPillEl.textContent = 'Idle';
       agBodyEl.innerHTML = '<div class="ag-empty">No active AI agents detected</div>';
-      autoFitWidgets();
+      var emptyH = agentsSlot.offsetHeight || 0;
+      if (lastAgentsH < 0 || Math.abs(emptyH - lastAgentsH) > 2) {
+        lastAgentsH = emptyH;
+        autoFitWidgets();
+      }
       return;
     }
 
@@ -763,9 +792,14 @@
       '</div>';
     }
     agBodyEl.innerHTML = html;
-    autoFitWidgets();
+    var agH = agentsSlot.offsetHeight || 0;
+    if (lastAgentsH < 0 || Math.abs(agH - lastAgentsH) > 2) {
+      lastAgentsH = agH;
+      autoFitWidgets();
+    }
   }
 
+  var lastPcH = -1;
   function renderPc(pc) {
     lastPcData = pc;
     if (!ensureMounted() || !pc) return;
@@ -832,9 +866,12 @@
     }
 
     pcBodyEl.innerHTML = h;
+    var pcH = pcSlot.offsetHeight || 0;
+    var pcResized = lastPcH < 0 || Math.abs(pcH - lastPcH) > 2;
+    if (pcResized) lastPcH = pcH;
     if (ovCfg.showAgents) {
       renderAgents(pc.agents);
-    } else {
+    } else if (pcResized) {
       autoFitWidgets();
     }
   }
@@ -995,7 +1032,7 @@
     if (window.chrome && window.chrome.webview) {
       window.chrome.webview.addEventListener('message', function (ev) {
         var m = ev.data;
-        if (m && m.type === 'requestBounds') reportWidgetBounds();
+        if (m && m.type === 'requestBounds') reportWidgetBounds(true);
       });
     }
 

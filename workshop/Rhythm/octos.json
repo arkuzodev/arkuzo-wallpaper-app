@@ -1,7 +1,7 @@
 {
   "name": "Rhythm",
   "author": "Arkuzo",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "audio": true,
   "description": "Luminous dual-spectrum plasma portal with harmonic smoke waves and sparks driven live by your music.",
   "entry": "index.html",

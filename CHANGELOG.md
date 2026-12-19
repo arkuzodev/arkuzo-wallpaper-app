@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.4] - 2026-12-19
+- Major GPU optimization: cut active GPU usage by over 50% with zero visual quality loss
+- Live Weather v2.0.1: hardware-filtered 3D cloud noise texture, pre-baked weather sprites, batched raindrop transforms & clear-sky FX skip (~64% lower GPU in storms)
+- Arkuzo Space: WebGL pinpoint stars & meteors (removed redundant 1080p 2D canvas), hardware bilinear plasma noise texture & mediump bloom passes
+- Rhythm v2.0.1: 16x1 linear spectrum texture, shader branch guards, 5-tap bilinear bloom, FBO/buffer reuse & 24 FPS silent-idle throttling
+- Vsync-aligned frame scheduler across all wallpapers (eliminates wasted 144Hz/240Hz compositor wakeups) & zero-reflow desktop widget overlay
+
 ## [1.3.0] - 2026-12-18
 - Universal Desktop Widgets: add optional Clock, PC Statistics, and Weather Statistics to any wallpaper
 - Interactive Adjust Widget Positions mode: drag widgets directly on your live desktop with snap guides

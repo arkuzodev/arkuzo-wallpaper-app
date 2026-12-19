@@ -233,6 +233,7 @@
   var glProg = null;
   var glReady = false;
   var quadBuf = null;
+  var noiseTex = null;
   var uLoc = {};
 
   var VS_SRC = [
@@ -258,6 +259,9 @@
     'uniform float uSheetFlash;',
     'uniform float uRain;',
     'uniform vec2 uBoltPos;',
+    'uniform vec3 uCloudShift;',
+    'uniform float uCloudBias;',
+    'uniform sampler2D uNoise;',
     'uniform vec3 uSkyTop;',
     'uniform vec3 uSkyHorizon;',
     'uniform vec3 uCloudColor;',
@@ -266,13 +270,6 @@
     'uniform vec3 uSunlight;',
     'uniform vec3 uSunGlare;',
     'uniform vec3 uSunDir;',
-    '',
-    'float hash(float p) {',
-    '  p = fract(p * 0.011);',
-    '  p *= (p + 7.5);',
-    '  p *= (p + p);',
-    '  return fract(p);',
-    '}',
     '',
     'float hash21(vec2 p) {',
     '  p = fract(p * vec2(123.34, 456.21));',
@@ -284,53 +281,44 @@
     '  vec3 p = floor(x);',
     '  vec3 f = fract(x);',
     '  f = f * f * (3.0 - 2.0 * f);',
-    '  float n = p.x + p.y * 57.0 + 113.0 * p.z;',
-    '  return mix(',
-    '    mix(mix(hash(n + 0.0), hash(n + 1.0), f.x), mix(hash(n + 57.0), hash(n + 58.0), f.x), f.y),',
-    '    mix(mix(hash(n + 113.0), hash(n + 114.0), f.x), mix(hash(n + 170.0), hash(n + 171.0), f.x), f.y),',
-    '    f.z',
-    '  );',
+    '  vec2 uv = (p.xy + vec2(37.0, 17.0) * p.z) + f.xy;',
+    '  vec2 rg = texture2D(uNoise, (uv + 0.5) / 256.0).rg;',
+    '  return mix(rg.x, rg.y, f.z);',
     '}',
     '',
     'float map5(vec3 p) {',
-    '  vec3 q = p - vec3(0.5, 0.01, 1.0) * (0.45 * uWind * uTime + 120.0);',
+    '  vec3 q = p - uCloudShift;',
     '  float f = 0.50000 * noise(q); q *= 2.02;',
     '  f += 0.25000 * noise(q); q *= 2.03;',
     '  f += 0.12500 * noise(q); q *= 2.01;',
     '  f += 0.06250 * noise(q); q *= 2.02;',
     '  f += 0.03125 * noise(q);',
-    '  float bias = mix(-0.95, -0.15, uCoverage);',
-    '  return clamp(bias - p.y + 1.75 * f, 0.0, 1.0);',
+    '  return clamp(uCloudBias - p.y + 1.75 * f, 0.0, 1.0);',
     '}',
     'float map4(vec3 p) {',
-    '  vec3 q = p - vec3(0.5, 0.01, 1.0) * (0.45 * uWind * uTime + 120.0);',
+    '  vec3 q = p - uCloudShift;',
     '  float f = 0.50000 * noise(q); q *= 2.02;',
     '  f += 0.25000 * noise(q); q *= 2.03;',
     '  f += 0.12500 * noise(q); q *= 2.01;',
     '  f += 0.06250 * noise(q);',
-    '  float bias = mix(-0.95, -0.15, uCoverage);',
-    '  return clamp(bias - p.y + 1.75 * f, 0.0, 1.0);',
+    '  return clamp(uCloudBias - p.y + 1.75 * f, 0.0, 1.0);',
     '}',
     'float map3(vec3 p) {',
-    '  vec3 q = p - vec3(0.5, 0.01, 1.0) * (0.45 * uWind * uTime + 120.0);',
+    '  vec3 q = p - uCloudShift;',
     '  float f = 0.50000 * noise(q); q *= 2.02;',
     '  f += 0.25000 * noise(q); q *= 2.03;',
     '  f += 0.12500 * noise(q);',
-    '  float bias = mix(-0.95, -0.15, uCoverage);',
-    '  return clamp(bias - p.y + 1.75 * f, 0.0, 1.0);',
+    '  return clamp(uCloudBias - p.y + 1.75 * f, 0.0, 1.0);',
     '}',
     'float map2(vec3 p) {',
-    '  vec3 q = p - vec3(0.5, 0.01, 1.0) * (0.45 * uWind * uTime + 120.0);',
+    '  vec3 q = p - uCloudShift;',
     '  float f = 0.50000 * noise(q); q *= 2.02;',
     '  f += 0.25000 * noise(q);',
-    '  float bias = mix(-0.95, -0.15, uCoverage);',
-    '  return clamp(bias - p.y + 1.75 * f, 0.0, 1.0);',
+    '  return clamp(uCloudBias - p.y + 1.75 * f, 0.0, 1.0);',
     '}',
     '',
-    'vec4 integrate(vec4 sum, float dif, float den, vec3 bgcol, float t, float boltProx) {',
-    '  vec3 boltLight = vec3(0.70, 0.85, 1.0) * (uLightning * (0.45 + 2.4 * boltProx))',
-    '                 + vec3(0.62, 0.78, 1.0) * (uSheetFlash * (0.25 + 1.8 * boltProx));',
-    '  vec3 lin = uCloudColor * 1.35 + boltLight + uSunlight * dif;',
+    'vec4 integrate(vec4 sum, float dif, float den, vec3 bgcol, float t, vec3 baseLin) {',
+    '  vec3 lin = baseLin + uSunlight * dif;',
     '  vec4 col = vec4(mix(vec3(1.0, 0.96, 0.88), uCloudShadow, den), den);',
     '  col.xyz *= lin;',
     '  col.xyz = mix(col.xyz, bgcol, 1.0 - exp(-0.003 * t * t));',
@@ -339,11 +327,15 @@
     '  return sum + col * (1.0 - sum.a);',
     '}',
     '',
-    '#define MARCH(STEPS, MAPLOD) for (int i = 0; i < STEPS; i++) { vec3 pos = ro + t * rd; if (pos.y < -3.0 || pos.y > 2.0 || sum.a > 0.99) break; float den = MAPLOD(pos); if (den > 0.01) { float dif = clamp((den - MAPLOD(pos + 0.3 * sundir)) / 0.6, 0.0, 1.0); sum = integrate(sum, dif, den, bgcol, t, boltProx); } t += max(0.075, 0.02 * t); }',
+    '#define MARCH(STEPS, MAPLOD) for (int i = 0; i < STEPS; i++) { vec3 pos = ro + t * rd; if (pos.y < -3.0 || pos.y > 2.0 || sum.a > 0.99) break; float den = MAPLOD(pos); if (den > 0.01) { float dif = clamp((den - MAPLOD(pos + sunStep)) / 0.6, 0.0, 1.0); sum = integrate(sum, dif, den, bgcol, t, baseLin); } t += max(0.075, 0.02 * t); }',
     '',
     'vec4 raymarch(vec3 ro, vec3 rd, vec3 bgcol, vec3 sundir, float boltProx) {',
     '  vec4 sum = vec4(0.0);',
     '  float t = 0.0;',
+    '  vec3 sunStep = 0.3 * sundir;',
+    '  vec3 boltLight = vec3(0.70, 0.85, 1.0) * (uLightning * (0.45 + 2.4 * boltProx))',
+    '                 + vec3(0.62, 0.78, 1.0) * (uSheetFlash * (0.25 + 1.8 * boltProx));',
+    '  vec3 baseLin = uCloudColor * 1.35 + boltLight;',
     '  MARCH(16, map5);',
     '  MARCH(20, map4);',
     '  MARCH(24, map3);',
@@ -430,11 +422,37 @@
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
       var names = ['uRes', 'uMouse', 'uTime', 'uWind', 'uCoverage', 'uNight', 'uFog', 'uLightning', 'uSheetFlash', 'uRain', 'uBoltPos',
+        'uCloudShift', 'uCloudBias', 'uNoise',
         'uSkyTop', 'uSkyHorizon', 'uCloudColor', 'uCloudShadow', 'uSunColor', 'uSunlight', 'uSunGlare', 'uSunDir'];
       for (var i = 0; i < names.length; i++) {
         uLoc[names[i]] = gl.getUniformLocation(glProg, names[i]);
       }
       uLoc.aPos = gl.getAttribLocation(glProg, 'aPos');
+
+      var base = new Uint8Array(256 * 256);
+      var s = 0x51a7b3c9;
+      for (var bi = 0; bi < base.length; bi++) {
+        s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+        base[bi] = (s >>> 24) & 255;
+      }
+      var nData = new Uint8Array(256 * 256 * 4);
+      for (var y = 0; y < 256; y++) {
+        var y2 = (y + 17) & 255;
+        for (var x = 0; x < 256; x++) {
+          var idx = (y * 256 + x) * 4;
+          nData[idx] = base[y * 256 + x];
+          nData[idx + 1] = base[y2 * 256 + ((x + 37) & 255)];
+          nData[idx + 2] = 0;
+          nData[idx + 3] = 255;
+        }
+      }
+      noiseTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, nData);
       return true;
     } catch (e) {
       return false;
@@ -515,6 +533,46 @@
     makeRainSprite(3, 44, 0.72),
     makeRainSprite(4, 68, 0.88)
   ];
+
+  var sunHaloSprite = document.createElement('canvas');
+  sunHaloSprite.width = 128;
+  sunHaloSprite.height = 128;
+  (function () {
+    var hctx = sunHaloSprite.getContext('2d');
+    var g = hctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,244,214,1)');
+    g.addColorStop(0.35, 'rgba(255,228,185,0.36)');
+    g.addColorStop(1, 'rgba(255,228,185,0)');
+    hctx.fillStyle = g;
+    hctx.fillRect(0, 0, 128, 128);
+  })();
+
+  var mistSprite = document.createElement('canvas');
+  mistSprite.width = 128;
+  mistSprite.height = 64;
+  (function () {
+    var mctx = mistSprite.getContext('2d');
+    var g = mctx.createRadialGradient(64, 32, 0, 64, 32, 64);
+    g.addColorStop(0, 'rgba(220,232,245,1)');
+    g.addColorStop(1, 'rgba(220,232,245,0)');
+    mctx.fillStyle = g;
+    mctx.fillRect(0, 0, 128, 64);
+  })();
+
+  var rainCurtainSprite = document.createElement('canvas');
+  rainCurtainSprite.width = 64;
+  rainCurtainSprite.height = 1;
+  (function () {
+    var cctx = rainCurtainSprite.getContext('2d');
+    var g = cctx.createLinearGradient(0, 0, 64, 0);
+    g.addColorStop(0, 'rgba(185,205,228,0)');
+    g.addColorStop(0.5, 'rgba(185,205,228,1)');
+    g.addColorStop(1, 'rgba(185,205,228,0)');
+    cctx.fillStyle = g;
+    cctx.fillRect(0, 0, 64, 1);
+  })();
+
+  var fxHasContent = true;
 
   function initParticles() {
     raindrops = [];
@@ -705,6 +763,14 @@
   }
 
   function drawFX(t, dt) {
+    if (activePreset.beams <= 0.04 && activePreset.fog <= 0.18 && activePreset.rain <= 0.05 && activePreset.snow <= 0.05 && activePreset.storm <= 0.2 && bolts.length === 0) {
+      if (fxHasContent) {
+        fxCtx.clearRect(0, 0, width, height);
+        fxHasContent = false;
+      }
+      return;
+    }
+    fxHasContent = true;
     fxCtx.clearRect(0, 0, width, height);
     var inten = cfg.intensity / 100;
 
@@ -715,13 +781,10 @@
       var sunX = width * (0.5 + activePreset.sunDir[0] * 0.40);
       var sunY = height * (0.34 - activePreset.sunDir[1] * 0.48);
       var haloR = Math.max(width, height) * 0.58;
-      var halo = fxCtx.createRadialGradient(sunX, sunY, 0, sunX, sunY, haloR);
       var ha = activePreset.beams * 0.16 * inten;
-      halo.addColorStop(0, 'rgba(255,244,214,' + ha.toFixed(3) + ')');
-      halo.addColorStop(0.35, 'rgba(255,228,185,' + (ha * 0.36).toFixed(3) + ')');
-      halo.addColorStop(1, 'rgba(255,228,185,0)');
-      fxCtx.fillStyle = halo;
-      fxCtx.fillRect(0, 0, width, height);
+      fxCtx.globalAlpha = Math.min(1, ha);
+      fxCtx.drawImage(sunHaloSprite, sunX - haloR, sunY - haloR, haloR * 2, haloR * 2);
+      fxCtx.globalAlpha = 1;
 
       for (var rIdx = 0; rIdx < 6; rIdx++) {
         var ang = 0.52 + rIdx * 0.24 + Math.sin(t * 0.18 + rIdx) * 0.04;
@@ -756,13 +819,11 @@
         mb.x += mb.vx * dt;
         if (mb.x > width + mb.w * 0.5) mb.x = -mb.w * 0.5;
         if (mb.x < -mb.w * 0.6) mb.x = width + mb.w * 0.4;
-        var mg = fxCtx.createRadialGradient(mb.x, mb.y, 0, mb.x, mb.y, mb.w * 0.5);
         var ma = mb.alpha * activePreset.fog * inten;
-        mg.addColorStop(0, 'rgba(220,232,245,' + ma.toFixed(3) + ')');
-        mg.addColorStop(1, 'rgba(220,232,245,0)');
-        fxCtx.fillStyle = mg;
-        fxCtx.fillRect(mb.x - mb.w * 0.5, mb.y - mb.h, mb.w, mb.h * 2);
+        fxCtx.globalAlpha = Math.min(1, ma);
+        fxCtx.drawImage(mistSprite, mb.x - mb.w * 0.5, mb.y - mb.h, mb.w, mb.h * 2);
       }
+      fxCtx.globalAlpha = 1;
     }
 
     // 3. Cinematic 4-Layer Rain + Lightning + Glass Droplets
@@ -772,26 +833,21 @@
       var windVx = -165 * activePreset.wind * gust;
 
       // Layer 1: Distant sweeping rain curtains (smooth rotated gradient, zero hard edges)
-      fxCtx.save();
       var tiltAng = Math.atan2(-windVx * 0.38, height);
+      var tCos = Math.cos(tiltAng);
+      var tSin = Math.sin(tiltAng);
       for (var rc = 0; rc < rainCurtains.length; rc++) {
         var c = rainCurtains[rc];
         c.x += (c.vx * gust) * dt;
         if (c.x < -c.w * 1.2) c.x = width + c.w * 0.8;
-        fxCtx.save();
-        fxCtx.translate(c.x, height * 0.5);
-        fxCtx.rotate(tiltAng);
         var halfW = c.w * 0.65;
-        var cg = fxCtx.createLinearGradient(-halfW, 0, halfW, 0);
         var ca = c.alpha * Math.min(1.2, rainAmt) * (1.0 + lightningFlash * 0.85);
-        cg.addColorStop(0, 'rgba(185,205,228,0)');
-        cg.addColorStop(0.5, 'rgba(185,205,228,' + ca.toFixed(3) + ')');
-        cg.addColorStop(1, 'rgba(185,205,228,0)');
-        fxCtx.fillStyle = cg;
-        fxCtx.fillRect(-halfW, -height * 0.75, halfW * 2, height * 1.5);
-        fxCtx.restore();
+        fxCtx.setTransform(tCos, tSin, -tSin, tCos, c.x, height * 0.5);
+        fxCtx.globalAlpha = Math.min(1, ca);
+        fxCtx.drawImage(rainCurtainSprite, -halfW, -height * 0.75, halfW * 2, height * 1.5);
       }
-      fxCtx.restore();
+      fxCtx.setTransform(1, 0, 0, 1, 0, 0);
+      fxCtx.globalAlpha = 1;
 
       // Layer 2 & 3: Multi-depth tapered raindrops catching lightning flash
       var count = Math.min(raindrops.length, Math.round(raindrops.length * Math.min(1.25, rainAmt)));
@@ -809,13 +865,13 @@
         if (d.x > width + 140) d.x = -60;
 
         var ang = Math.atan2(-layerWind, d.vy);
-        fxCtx.save();
-        fxCtx.translate(d.x, d.y);
-        fxCtx.rotate(ang);
+        var dCos = Math.cos(ang);
+        var dSin = Math.sin(ang);
+        fxCtx.setTransform(dCos, dSin, -dSin, dCos, d.x, d.y);
         fxCtx.globalAlpha = Math.min(0.92, d.alpha * flashBoost);
         fxCtx.drawImage(rainSprites[d.tier], -d.w * 0.5, -d.len, d.w, d.len);
-        fxCtx.restore();
       }
+      fxCtx.setTransform(1, 0, 0, 1, 0, 0);
       fxCtx.globalAlpha = 1;
 
       // Bottom-edge micro-splash mist
@@ -998,6 +1054,12 @@
     gl.uniform1f(uLoc.uSheetFlash, sheetFlash);
     gl.uniform1f(uLoc.uRain, activePreset.rain);
     gl.uniform2f(uLoc.uBoltPos, boltUvX, boltUvY);
+    var shift = 0.45 * activePreset.wind * t + 120.0;
+    gl.uniform3f(uLoc.uCloudShift, 0.5 * shift, 0.01 * shift, 1.0 * shift);
+    gl.uniform1f(uLoc.uCloudBias, -0.95 + 0.80 * activePreset.coverage);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, noiseTex);
+    gl.uniform1i(uLoc.uNoise, 0);
     gl.uniform3fv(uLoc.uSkyTop, activePreset.skyTop);
     gl.uniform3fv(uLoc.uSkyHorizon, activePreset.skyHorizon);
     gl.uniform3fv(uLoc.uCloudColor, activePreset.cloudColor);
@@ -1212,6 +1274,26 @@
   var simTime = 0;
   var lastNow = 0;
   var rafId = 0;
+  var timerId = 0;
+
+  function scheduleNext(now, minStep) {
+    if (isPaused || document.hidden) return;
+    if (minStep <= 10) {
+      rafId = requestAnimationFrame(frame);
+      return;
+    }
+    var wait = minStep - (now - lastNow) - 4;
+    if (wait > 5) {
+      timerId = setTimeout(function () {
+        timerId = 0;
+        if (!isPaused && !document.hidden && !rafId) {
+          rafId = requestAnimationFrame(frame);
+        }
+      }, Math.floor(wait));
+    } else {
+      rafId = requestAnimationFrame(frame);
+    }
+  }
 
   function frame(now) {
     rafId = 0;
@@ -1234,10 +1316,14 @@
       drawGL(simTime);
       drawFX(simTime, dt);
     }
-    rafId = requestAnimationFrame(frame);
+    scheduleNext(now, minStep);
   }
 
   function startLoop() {
+    if (timerId) {
+      clearTimeout(timerId);
+      timerId = 0;
+    }
     if (!rafId && !isPaused && !document.hidden) {
       lastNow = 0;
       rafId = requestAnimationFrame(frame);
@@ -1245,7 +1331,12 @@
   }
 
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && !isPaused) startLoop();
+    if (document.hidden) {
+      if (timerId) { clearTimeout(timerId); timerId = 0; }
+      if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    } else if (!isPaused) {
+      startLoop();
+    }
   });
 
   if (window.arkuzo) {
@@ -1253,6 +1344,7 @@
       window.arkuzo.onPause(function (paused) {
         isPaused = !!paused;
         if (isPaused) {
+          if (timerId) { clearTimeout(timerId); timerId = 0; }
           if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
         } else {
           startLoop();

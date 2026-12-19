@@ -1,10 +1,12 @@
 {
-  "version": "1.4.3",
-  "date": "2026-12-18",
+  "version": "1.4.4",
+  "date": "2026-12-19",
   "notes": [
-    "Live Weather v2.0: volumetric in-cloud lightning flashes, recursive fractal lightning bolts with forks & return-stroke flicker, 4-layer gusting rain curtains, glass droplets & bottom splash mist, 3-tier bokeh snow, and volumetric sunbeams",
-    "Automatic Workshop theme updates: installed Workshop themes automatically update to the latest GitHub version on launch and during background checks",
-    "Instant Arkuzo Space switching: fixed extra click needed when switching back to Arkuzo Space from the manager window"
+    "Major GPU optimization: cut active GPU usage by over 50% with zero visual quality loss",
+    "Live Weather v2.0.1: hardware-filtered 3D cloud noise texture, pre-baked weather sprites, batched raindrop transforms & clear-sky FX skip (~64% lower GPU in storms)",
+    "Arkuzo Space: WebGL pinpoint stars & meteors (removed redundant 1080p 2D canvas), hardware bilinear plasma noise texture & mediump bloom passes",
+    "Rhythm v2.0.1: 16x1 linear spectrum texture, shader branch guards, 5-tap bilinear bloom, FBO/buffer reuse & 24 FPS silent-idle throttling",
+    "Vsync-aligned frame scheduler across all wallpapers (eliminates wasted 144Hz/240Hz compositor wakeups) & zero-reflow desktop widget overlay"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

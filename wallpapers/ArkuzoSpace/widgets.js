@@ -38,10 +38,14 @@
     return '<div class="meter" style="--c:' + c + '"><i style="width:' + w + '%"></i></div>';
   }
 
+  var isPreview = window.location.search.indexOf('preview=1') !== -1;
+  var hudEl = document.getElementById('hud');
+
   // ---------- Clock ----------
   var lastTimeStr = '';
   var lastDateStr = '';
   function tickClock() {
+    if (!isPreview && hudEl && (hudEl.hidden || hudEl.style.display === 'none')) return;
     if (!clockEl || clockEl.hidden) return;
     var d = new Date();
     var tStr = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
@@ -78,6 +82,7 @@
   }
 
   function renderPc(pc) {
+    if (!isPreview && hudEl && (hudEl.hidden || hudEl.style.display === 'none')) return;
     if (!pc || !pcPanel) return;
     pcHist.cpu.push(pc.cpu || 0);
     pcHist.net.push(pc.down || 0);
