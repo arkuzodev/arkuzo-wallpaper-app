@@ -1,0 +1,84 @@
+{
+  "name": "Ember Tide",
+  "author": "Arkuzo",
+  "version": "2.0.0",
+  "description": "A 3D basalt coastline in the rain. Wind-driven waves reflect sea stacks, storm clouds and an optional glowing ring.",
+  "entry": "index.html",
+  "image": "image.png",
+  "options": {
+    "ring": {
+      "type": "checkbox",
+      "label": "Glowing ring",
+      "value": true
+    },
+    "glow": {
+      "type": "range",
+      "label": "Ring brightness",
+      "value": 75,
+      "min": 10,
+      "max": 100,
+      "step": 5
+    },
+    "rain": {
+      "type": "range",
+      "label": "Rainfall",
+      "value": 45,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    "waves": {
+      "type": "range",
+      "label": "Wave motion",
+      "value": 55,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    "mist": {
+      "type": "range",
+      "label": "Sea mist",
+      "value": 45,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    "lightning": {
+      "type": "checkbox",
+      "label": "Distant lightning",
+      "value": false
+    },
+    "fps": {
+      "type": "range",
+      "label": "Max FPS",
+      "value": 48,
+      "min": 24,
+      "max": 120,
+      "step": 6
+    },
+    "camera": {
+      "type": "range",
+      "label": "3D camera drift",
+      "value": 55,
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    "angle": {
+      "type": "range",
+      "label": "Camera orbit",
+      "value": 50,
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    "zoom": {
+      "type": "range",
+      "label": "Lens zoom",
+      "value": 0,
+      "min": 0,
+      "max": 75,
+      "step": 1
+    }
+  }
+}

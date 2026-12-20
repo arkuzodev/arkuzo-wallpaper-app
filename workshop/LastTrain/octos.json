@@ -1,0 +1,87 @@
+{
+  "name": "Last Train",
+  "author": "Arkuzo",
+  "version": "2.0.0",
+  "description": "A 3D alpine valley at blue hour. A lit mountain train crosses a stone viaduct above the river, framed by snow-laden firs.",
+  "entry": "index.html",
+  "image": "image.png",
+  "options": {
+    "train": {
+      "type": "checkbox",
+      "label": "Passing train",
+      "value": true
+    },
+    "speed": {
+      "type": "range",
+      "label": "Train speed",
+      "value": 50,
+      "min": 10,
+      "max": 100,
+      "step": 5
+    },
+    "interval": {
+      "type": "range",
+      "label": "Seconds between crossings",
+      "value": 18,
+      "min": 0,
+      "max": 120,
+      "step": 1
+    },
+    "snow": {
+      "type": "range",
+      "label": "Snowfall",
+      "value": 55,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    "wind": {
+      "type": "range",
+      "label": "Wind",
+      "value": 35,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    "mist": {
+      "type": "range",
+      "label": "Valley mist",
+      "value": 50,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    "fps": {
+      "type": "range",
+      "label": "Max FPS",
+      "value": 48,
+      "min": 24,
+      "max": 120,
+      "step": 6
+    },
+    "camera": {
+      "type": "range",
+      "label": "3D camera drift",
+      "value": 55,
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    "angle": {
+      "type": "range",
+      "label": "Camera orbit",
+      "value": 50,
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    "zoom": {
+      "type": "range",
+      "label": "Lens zoom",
+      "value": 0,
+      "min": 0,
+      "max": 75,
+      "step": 1
+    }
+  }
+}

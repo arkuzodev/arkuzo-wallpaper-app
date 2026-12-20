@@ -36,7 +36,7 @@
 | **Single Shared WebView2** | One shared `CoreWebView2Environment`; the Manager UI disposes its WebView2 controller when hidden to the system tray. |
 | **Universal Desktop Widgets** | Toggle **Clock**, **PC Statistics** (CPU, RAM, GPU, Network, Disks, Top Processes), and **Weather Statistics** on *any* wallpaper via an isolated Shadow DOM overlay (`ui/overlay.js`). |
 | **Interactive Adjust Mode** | Drag widgets directly on your live desktop with snap guides and resize per widget via corner handle or scroll wheel (`LayoutOverlayForm`). |
-| **Online Workshop** | One-click install/uninstall for optional themes (`Live Weather`, `Rhythm`) straight from GitHub `workshop/`, plus local HTML/WebGL/Octos folder import. |
+| **Online Workshop** | One-click install/uninstall for optional themes (`Last Train`, `Ember Tide`, `Live Weather`, `Rhythm`) straight from GitHub `workshop/`, plus local HTML/WebGL/Octos folder import. |
 | **Real-Time Auto-Updater** | Low-resource 2-minute ETag polling (`If-None-Match` → `304 Not Modified`), top update banner, `CHANGELOG.md` modal, and tray notifications. |
 
 ---
@@ -120,6 +120,8 @@ Click **Adjust Widget Positions** in the Inspector to reveal your live desktop w
 
 Optional themes live under [`workshop/`](workshop/) in this repository:
 
+- [Last Train](workshop/LastTrain/) — A warm passenger train crosses a snowy alpine valley at dusk. Adjust the snowfall, mist and camera movement.
+- [Ember Tide](workshop/EmberTide/) — Rain falls on a volcanic shoreline with moving waves and reflections. Switch off the glowing ring for a natural coastline.
 - [`workshop/LiveWeather`](workshop/LiveWeather/) — Volumetric 3D clouds, sunbeams, rain, snow, and thunderstorms synced to local weather.
 - [`workshop/Rhythm`](workshop/Rhythm/) — 3D audio-reactive plasma portal with full RGB color pickers, Rainbow Cycle, and configurable Solar Wind stardust.
 
@@ -188,7 +190,7 @@ arkuzo-wallpaper-app/
 ├── src/                    # C# 5.0 native engine (WallpaperHost, ManagerForm, LayoutOverlayForm, Telemetry, AudioCapture, AutoUpdater, WorkshopService, LocationService, Bootstrap)
 ├── ui/                     # Frameless obsidian Manager UI (index.html, app.js, style.css) + Shadow DOM widget overlay (overlay.js)
 ├── wallpapers/ArkuzoSpace/ # Pre-installed gravitationally lensed black hole theme
-├── workshop/               # Online Workshop themes (LiveWeather, Rhythm)
+├── workshop/               # Online Workshop themes (LastTrain, EmberTide, LiveWeather, Rhythm)
 ├── assets/                 # Silver Arkuzo icon & logo
 ├── build.ps1               # Compiles Arkuzo.exe via csc.exe
 ├── run-dev.bat             # Launches Arkuzo.exe --no-update
