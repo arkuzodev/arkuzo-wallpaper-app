@@ -77,37 +77,20 @@ namespace Arkuzo
         private readonly System.Windows.Forms.Timer _repaintTimer;
         private int _repaintBurstLeft;
         private readonly Dictionary<string, MonitorSurface> _surfaces = new Dictionary<string, MonitorSurface>(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, bool> _autoCovered = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
         private static readonly string[] WidgetKeys = new string[] { "clock", "pc", "weather", "agents", "music" };
 
         private CoreWebView2Environment _env;
         private IntPtr _workerW;
-        private bool _manualPaused;
-        private bool _idle;
         private bool _syncingMonitors;
         private bool _disposed;
         private WallpaperItem _currentItem;
         private string _lastTelemetryJson;
         private string _overlayJsCache;
 
-        public bool IsPaused
-        {
-            get
-            {
-                if (_surfaces.Count == 0) return _manualPaused;
-                foreach (MonitorSurface s in _surfaces.Values)
-                {
-                    if (!s.Paused) return false;
-                }
-                return true;
-            }
-        }
-
         public WallpaperItem CurrentItem { get { return _currentItem; } }
         public CoreWebView2Environment SharedEnvironment { get { return _env; } }
         public Dictionary<string, Rectangle> LatestWidgetBounds { get; private set; }
-        public event Action<bool> PauseStateChanged;
         public event Action Initialized;
         public event Action DisplayChanged;
         public event Action<Dictionary<string, Rectangle>> WidgetBoundsUpdated;
@@ -279,7 +262,7 @@ namespace Arkuzo
                     await CreateSurfaceAsync(toCreate[i]);
                 }
 
-                ApplyPauseStates();
+                ApplyPauseStates(true);
                 PostOverlay(_store.Overlay);
                 ForceDesktopRepaint();
                 if (DisplayChanged != null) DisplayChanged();
@@ -354,6 +337,7 @@ namespace Arkuzo
 
             surf.Controller = ctrl;
             surf.WebView = web;
+            surf.Paused = ShouldPause(scr.DeviceName);
             _surfaces[scr.DeviceName] = surf;
 
             WallpaperItem item = _currentItem ?? _store.GetSelected();
@@ -573,29 +557,6 @@ namespace Arkuzo
 })();";
         }
 
-        private void WakeForLiveEdit()
-        {
-            _autoCovered.Clear();
-            bool anyChanged = false;
-            foreach (MonitorSurface s in _surfaces.Values)
-            {
-                if (s.Controller != null && !s.Controller.IsVisible) s.Controller.IsVisible = true;
-                if (s.Paused)
-                {
-                    s.Paused = false;
-                    anyChanged = true;
-                    PostToSurface(s, new Dictionary<string, object> { { "type", "pause" }, { "paused", false } });
-                }
-            }
-            if (_idle)
-            {
-                _idle = false;
-                PostAll(new Dictionary<string, object> { { "type", "idle" }, { "idle", false } });
-            }
-            if (anyChanged && PauseStateChanged != null) PauseStateChanged(IsPaused);
-            ForceDesktopRepaint();
-        }
-
         private static string GetFolderHostName(string folderPath)
         {
             string norm = (folderPath ?? "").Trim().ToLowerInvariant();
@@ -612,7 +573,7 @@ namespace Arkuzo
         {
             if (item == null) return;
             _currentItem = item;
-            WakeForLiveEdit();
+            ForceDesktopRepaint();
             string bust = "?v=" + unchecked((uint)Environment.TickCount).ToString();
             foreach (MonitorSurface s in _surfaces.Values)
             {
@@ -675,7 +636,7 @@ namespace Arkuzo
 
         public void SendSingleOption(string id, object value)
         {
-            WakeForLiveEdit();
+            ForceDesktopRepaint();
             PostAll(new Dictionary<string, object> { { "type", "option" }, { "id", id }, { "value", value } });
         }
 
@@ -817,7 +778,7 @@ namespace Arkuzo
         public void SendOverlayConfig(Dictionary<string, object> overlay)
         {
             if (overlay == null) return;
-            WakeForLiveEdit();
+            ForceDesktopRepaint();
             PostOverlay(overlay);
         }
 
@@ -841,69 +802,6 @@ namespace Arkuzo
                 }
             }
             catch { }
-        }
-
-        public void SetIdle(bool idle)
-        {
-            if (_idle == idle) return;
-            _idle = idle;
-            foreach (MonitorSurface s in _surfaces.Values)
-            {
-                if (!s.Disposed && !s.Paused)
-                {
-                    PostToSurface(s, new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
-                }
-            }
-        }
-
-        public void SetPaused(bool paused)
-        {
-            _manualPaused = paused;
-            ApplyPauseStates();
-        }
-
-        public void SetMonitorCoverStates(Dictionary<string, bool> coveredByDevice)
-        {
-            _autoCovered.Clear();
-            if (coveredByDevice != null)
-            {
-                foreach (KeyValuePair<string, bool> kv in coveredByDevice)
-                {
-                    _autoCovered[kv.Key] = kv.Value;
-                }
-            }
-            ApplyPauseStates();
-        }
-
-        private void ApplyPauseStates()
-        {
-            bool changed = false;
-            foreach (MonitorSurface s in _surfaces.Values)
-            {
-                if (s.Disposed) continue;
-                bool cov;
-                _autoCovered.TryGetValue(s.DeviceName, out cov);
-                bool nextPaused = _manualPaused || (_store.AutoPause && cov);
-                if (s.Paused != nextPaused)
-                {
-                    s.Paused = nextPaused;
-                    changed = true;
-                    if (s.Controller != null && !s.Controller.IsVisible) s.Controller.IsVisible = true;
-                    PostToSurface(s, new Dictionary<string, object> { { "type", "pause" }, { "paused", nextPaused } });
-                    if (!nextPaused)
-                    {
-                        PostToSurface(s, new Dictionary<string, object> { { "type", "idle" }, { "idle", _idle } });
-                        if (!string.IsNullOrEmpty(_lastTelemetryJson) && s.WebView != null)
-                        {
-                            try { s.WebView.PostWebMessageAsJson("{\"type\":\"pc\",\"data\":" + _lastTelemetryJson + "}"); } catch { }
-                        }
-                    }
-                }
-            }
-            if (changed && PauseStateChanged != null)
-            {
-                PauseStateChanged(IsPaused);
-            }
         }
 
         private void OnRepaintTimerTick(object sender, EventArgs e)

@@ -58,7 +58,6 @@ namespace Arkuzo
         private CoreWebView2Controller _uiController;
         private CoreWebView2 _uiWeb;
         private bool _uiAttaching;
-        private bool _manualPause;
         private bool _allowClose;
         private UpdateInfo _pendingUpdate;
         private string _dismissedPopupVersion;
@@ -94,13 +93,7 @@ namespace Arkuzo
 
             _telemetry.TelemetryReady += delegate(string json) { _host.SendTelemetryJson(json); };
             _audio.AudioReady += delegate(string json) { _host.SendAudioJson(json); };
-            _watcher.MonitorCoverStatesChanged += delegate(Dictionary<string, bool> states)
-            {
-                if (_store.AutoPause && !_manualPause)
-                {
-                    _host.SetMonitorCoverStates(states);
-                }
-            };
+            _watcher.MonitorCoverStatesChanged += _host.SetMonitorCoverStates;
             _watcher.IdleStateChanged += delegate(bool idle)
             {
                 _host.SetIdle(idle);
@@ -149,7 +142,7 @@ namespace Arkuzo
 
             _updateTimer = new System.Windows.Forms.Timer();
             _updateTimer.Interval = 120000;
-            _updateTimer.Tick += delegate { PollUpdatesAsync(false); };
+            _updateTimer.Tick += async delegate { await PollUpdatesAsync(false); };
 
             Load += OnFormLoad;
             FormClosing += OnFormClosing;
@@ -199,10 +192,6 @@ namespace Arkuzo
                 await _host.InitializeAsync();
                 _winWidgets.Start();
                 _watcher.Start();
-                if (!_startMinimized && !_manualPause)
-                {
-                    _host.SetPaused(false);
-                }
                 if (!_noUpdate)
                 {
                     StartStartupUpdateCheck();
@@ -340,7 +329,7 @@ namespace Arkuzo
                     WallpaperItem target = FindWallpaper(id);
                     if (target != null)
                     {
-                        _watcher.PulseLiveEdit(3500);
+                        if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
                         _store.SelectedId = target.Id;
                         _store.SaveConfig();
                         _host.NavigateTo(target);
@@ -355,7 +344,7 @@ namespace Arkuzo
                     {
                         string oid = Convert.ToString(msg["id"]);
                         object oval = msg.ContainsKey("value") ? msg["value"] : null;
-                        _watcher.PulseLiveEdit(3500);
+                        if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
                         _store.SetOptionValue(cur.Id, oid, oval);
                         _host.SendSingleOption(oid, oval);
                     }
@@ -364,7 +353,7 @@ namespace Arkuzo
                 {
                     string oid = Convert.ToString(msg["id"]);
                     object oval = msg.ContainsKey("value") ? msg["value"] : null;
-                    _watcher.PulseLiveEdit(3500);
+                    if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
                     _store.SetOverlayOption(oid, oval);
                     _host.SendOverlayConfig(_store.Overlay);
                     SyncTelemetryState();
@@ -375,20 +364,15 @@ namespace Arkuzo
                 }
                 else if (type == "togglePause")
                 {
-                    _manualPause = !_manualPause;
-                    _host.SetPaused(_manualPause);
+                    _host.SetPaused(!_host.ManuallyPaused);
                     PushStatus();
                 }
                 else if (type == "setAutoPause")
                 {
                     _store.AutoPause = Convert.ToBoolean(msg["value"]);
                     _watcher.Enabled = _store.AutoPause;
+                    _watcher.CheckNow();
                     _store.SaveConfig();
-                    if (!_store.AutoPause && !_manualPause)
-                    {
-                        _host.SetMonitorCoverStates(new Dictionary<string, bool>());
-                        _host.SetPaused(false);
-                    }
                 }
                 else if (type == "setMonitorEnabled")
                 {
@@ -590,7 +574,6 @@ namespace Arkuzo
             Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
-            if (!_manualPause) _host.SetPaused(false);
             if (_uiController == null) AttachUiAsync();
         }
 
@@ -641,7 +624,7 @@ namespace Arkuzo
         private void StartWidgetLayoutMode()
         {
             _watcher.SuppressPause = true;
-            _host.SetPaused(false);
+            _watcher.CheckNow();
             _host.RequestWidgetBounds();
             Hide();
             _winWidgets.BindRunningPinnedWindows();
@@ -826,6 +809,7 @@ namespace Arkuzo
                 _host.DisplayChanged -= displayHandler;
                 _winWidgets.SetAdjustMode(false);
                 _watcher.SuppressPause = false;
+                _watcher.CheckNow();
                 _store.SaveConfig();
                 layoutForm.Dispose();
                 FullscreenWatcher.RestoreWindows(minimizedWindows);
@@ -867,7 +851,7 @@ namespace Arkuzo
                 {
                     if (string.Equals(_store.SelectedId, updated[i], StringComparison.OrdinalIgnoreCase) && _store.GetSelected() != null)
                     {
-                        _watcher.PulseLiveEdit(3500);
+                        if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
                         _host.NavigateTo(_store.GetSelected());
                         break;
                     }
@@ -1054,7 +1038,7 @@ namespace Arkuzo
                 _store.RefreshWallpapers();
                 if (string.Equals(_store.SelectedId, id, StringComparison.OrdinalIgnoreCase) && _store.GetSelected() != null)
                 {
-                    _watcher.PulseLiveEdit(3500);
+                    if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
                     _host.NavigateTo(_store.GetSelected());
                 }
                 PushFullState();
@@ -1084,7 +1068,7 @@ namespace Arkuzo
             _store.RefreshWallpapers();
             if (wasSelected && _store.GetSelected() != null)
             {
-                _watcher.PulseLiveEdit(3500);
+                if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
                 _host.NavigateTo(_store.GetSelected());
             }
             SyncAudioCaptureState();
@@ -1190,8 +1174,7 @@ namespace Arkuzo
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Pause / Resume", null, delegate
             {
-                _manualPause = !_manualPause;
-                _host.SetPaused(_manualPause);
+                _host.SetPaused(!_host.ManuallyPaused);
                 PushStatus();
             });
             menu.Items.Add(new ToolStripSeparator());

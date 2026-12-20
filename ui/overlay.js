@@ -386,7 +386,7 @@
   var lastPcData = null;
   var weatherData = null;
   var lastWeatherFetchKey = '';
-  var weatherTimer = null;
+  var weatherTimer = null, clockTimer = null, overlayPaused = false;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -615,8 +615,6 @@
     root.appendChild(hostEl);
     mounted = true;
     applyLayout();
-    tickClock();
-    setInterval(tickClock, 1000);
     return true;
   }
 
@@ -1015,29 +1013,52 @@
 
   function applyOverlayConfig(next) {
     if (!next) return;
-    var prevLoc = ovCfg.weatherLocation;
     for (var k in next) {
       if (Object.prototype.hasOwnProperty.call(next, k)) ovCfg[k] = next[k];
     }
     applyLayout();
     if (lastPcData) renderPc(lastPcData);
 
-    if (ovCfg.showWeather) {
-      var locChanged = String(prevLoc || '') !== String(ovCfg.weatherLocation || '');
-      if (!weatherData || locChanged || lastWeatherFetchKey !== String(ovCfg.weatherLocation || '')) {
-        lastWeatherFetchKey = String(ovCfg.weatherLocation || '');
-        syncWeather(locChanged);
-      } else {
-        renderWeather();
-      }
-      if (!weatherTimer) {
-        weatherTimer = setInterval(function () { syncWeather(true); }, W_TTL_MS);
-      }
+    syncTimers();
+  }
+
+  function updateClock() {
+    tickClock();
+    clockTimer = setTimeout(updateClock, 60000 - Date.now() % 60000);
+  }
+
+  function syncTimers() {
+    var active = mounted && !overlayPaused && !document.hidden;
+    if (!active || !ovCfg.showClock) {
+      clearTimeout(clockTimer);
+      clockTimer = null;
+    } else if (clockTimer === null) {
+      updateClock();
+    }
+
+    var key = String(ovCfg.weatherLocation || '');
+    var changed = key !== lastWeatherFetchKey;
+    if (!active || !ovCfg.showWeather || changed) {
+      clearInterval(weatherTimer);
+      weatherTimer = null;
+    }
+    if (!active || !ovCfg.showWeather) return;
+    if (weatherTimer === null) {
+      lastWeatherFetchKey = key;
+      syncWeather(changed);
+      weatherTimer = setInterval(function () { syncWeather(true); }, W_TTL_MS);
+    } else if (weatherData) {
+      renderWeather();
     }
   }
 
   function initBridge() {
+    document.addEventListener('visibilitychange', syncTimers);
     if (window.arkuzo) {
+      if (window.arkuzo.onPause) window.arkuzo.onPause(function (paused) {
+        overlayPaused = !!paused;
+        syncTimers();
+      });
       if (window.arkuzo.onOverlay) window.arkuzo.onOverlay(applyOverlayConfig);
       if (window.arkuzo.onTelemetry) window.arkuzo.onTelemetry(renderPc);
     }

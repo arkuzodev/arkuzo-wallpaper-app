@@ -650,7 +650,6 @@ window.createGalaxyMusic = function (shadow, slot) {
     if (sk) { sk.value = Math.round(pos); sk.style.setProperty('--p', (pos / m.duration * 100).toFixed(2) + '%'); }
     if (bt) bt.textContent = mmss(pos);
   }
-  setInterval(tickMedia, 1000);
   var mediaBusy = false, mediaHold = null;
   // a live.js written just before the click still shows the old state; keep the optimistic one until the agent agrees
   function holdMedia() {
@@ -677,7 +676,7 @@ window.createGalaxyMusic = function (shadow, slot) {
     if (a === 'toggle' && m) { // feel instant; live.js confirms it a moment later
       if (m.status === 'playing') { m.position = mediaPos(m); m.status = 'paused'; } else { m.status = 'playing'; m.at = new Date().toISOString(); }
       mediaHold = { until: Date.now() + 4000, title: m.title, status: m.status, position: m.position, at: m.at };
-      npSig = null; bigSig = null; fullSig = null; renderMedia();
+      npSig = null; bigSig = null; fullSig = null; renderMedia(); updatePlayback();
     } else if (a === 'seek' && m) { m.position = arg; m.at = new Date().toISOString(); tickMedia(); }
     else if (a === 'shuffle' && m) { m.shuffle = !m.shuffle; bigSig = null; renderBig(); fullSig = null; renderFull(); }
     else if (a === 'repeat' && m) { m.repeat = m.repeat === 'list' ? 'track' : m.repeat === 'track' ? 'none' : 'list'; bigSig = null; renderBig(); fullSig = null; renderFull(); }

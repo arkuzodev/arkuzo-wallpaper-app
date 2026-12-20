@@ -1,10 +1,10 @@
 {
-  "version": "1.7.1",
-  "date": "2026-12-19",
+  "version": "1.7.2",
+  "date": "2026-12-20",
   "notes": [
-    "Add Galaxy Music Player in Widgets and move or resize it in Adjust Mode",
-    "Click the track for playback controls and synced lyrics, or the cover for full screen",
-    "Enable music video covers for matching tracks"
+    "Keep manual pause active when changing wallpapers, settings or widget layouts",
+    "Resume only uncovered displays and stop audio capture and telemetry when no display needs them",
+    "Suspend music, clock and weather timers while paused and refresh clocks on resume"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

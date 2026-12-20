@@ -225,8 +225,26 @@
       clockDateEl.textContent = ds;
     }
   }
-  tickClock();
-  setInterval(tickClock, 1000);
+  var clockTimer, weatherTimer, refreshPending = false;
+  function syncClock() {
+    clearTimeout(clockTimer);
+    if (isPaused || document.hidden || !cfg.showClock || !clockEl || clockEl.hidden) return;
+    tickClock();
+    clockTimer = setTimeout(syncClock, 60000 - Date.now() % 60000);
+  }
+
+  function syncTimers() {
+    syncClock();
+    if (previewMatch) return;
+    if (isPaused || document.hidden) {
+      clearInterval(weatherTimer);
+      weatherTimer = null;
+    } else if (!weatherTimer) {
+      refreshWeather(refreshPending);
+      refreshPending = false;
+      weatherTimer = setInterval(function () { refreshWeather(true); }, CACHE_TTL_MS);
+    }
+  }
 
   // ---------- WebGL Volumetric 3D Cloud Shader (Oriented on Vanta Clouds) ----------
   var gl = null;
@@ -1198,6 +1216,10 @@
   }
 
   function refreshWeather(forceRefresh) {
+    if (isPaused || document.hidden) {
+      refreshPending = refreshPending || forceRefresh;
+      return;
+    }
     var manualLoc = parseLocationOpt();
     if (manualLoc) {
       fetchWeatherFor(manualLoc, forceRefresh);
@@ -1265,10 +1287,9 @@
       bolts[0].duration = 3.2;
       nextBoltAt = 4.2;
     }
-  } else {
-    refreshWeather(false);
-    setInterval(function () { refreshWeather(true); }, CACHE_TTL_MS);
   }
+  document.addEventListener('DOMContentLoaded', syncClock);
+  syncTimers();
 
   // ---------- Render Loop ----------
   var simTime = 0;
@@ -1331,6 +1352,7 @@
   }
 
   document.addEventListener('visibilitychange', function () {
+    syncTimers();
     if (document.hidden) {
       if (timerId) { clearTimeout(timerId); timerId = 0; }
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
@@ -1343,6 +1365,7 @@
     if (window.arkuzo.onPause) {
       window.arkuzo.onPause(function (paused) {
         isPaused = !!paused;
+        syncTimers();
         if (isPaused) {
           if (timerId) { clearTimeout(timerId); timerId = 0; }
           if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
@@ -1383,7 +1406,7 @@
     } else if (previewMatch && id === 'showClock') {
       cfg.showClock = val === true || String(val).toLowerCase() === 'true';
       if (clockEl) clockEl.hidden = !cfg.showClock;
-      if (cfg.showClock) tickClock();
+      syncClock();
     } else if (previewMatch && id === 'hudOpacity') {
       cfg.hudOpacity = Math.max(20, Math.min(100, Number(val) || 72));
       if (hudEl) hudEl.style.setProperty('--hud-alpha', (cfg.hudOpacity / 100).toFixed(2));

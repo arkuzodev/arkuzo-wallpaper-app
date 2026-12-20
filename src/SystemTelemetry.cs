@@ -64,7 +64,7 @@ namespace Arkuzo
         private Dictionary<int, double> _lastProcCpuPct = new Dictionary<int, double>();
         private readonly AgentDetector _agents = new AgentDetector();
         private bool _agentsEnabled;
-        private bool _paused;
+        private volatile bool _paused = true;
         private int _running;
 
         public event Action<string> TelemetryReady;
@@ -80,12 +80,14 @@ namespace Arkuzo
             ReadCpuPercent();
             ReadNetworkRates();
 
-            _timer = new System.Threading.Timer(OnTick, null, 400, 2500);
+            _timer = new System.Threading.Timer(OnTick, null, Timeout.Infinite, Timeout.Infinite);
         }
 
         public void SetPaused(bool paused)
         {
+            if (_paused == paused) return;
             _paused = paused;
+            _timer.Change(paused ? Timeout.Infinite : 400, paused ? Timeout.Infinite : 2500);
         }
 
         public void SetAgentsEnabled(bool enabled)
@@ -147,7 +149,7 @@ namespace Arkuzo
                 payload["agents"] = _cachedAgents;
 
                 string json = _json.Serialize(payload);
-                if (TelemetryReady != null) TelemetryReady(json);
+                if (!_paused && TelemetryReady != null) TelemetryReady(json);
             }
             catch { }
             finally
@@ -371,6 +373,7 @@ namespace Arkuzo
 
         public void Dispose()
         {
+            _paused = true;
             _timer.Dispose();
         }
     }

@@ -59,8 +59,16 @@
       clockDateEl.textContent = dStr;
     }
   }
-  tickClock();
-  setInterval(tickClock, 1000);
+  var clockTimer, paused = false;
+  function syncClock() {
+    clearTimeout(clockTimer);
+    if (paused || document.hidden || !clockEl || clockEl.hidden || (hudEl && hudEl.hidden)) return;
+    tickClock();
+    clockTimer = setTimeout(syncClock, 60000 - Date.now() % 60000);
+  }
+  document.addEventListener('visibilitychange', syncClock);
+  document.addEventListener('DOMContentLoaded', syncClock);
+  syncClock();
 
   // ---------- Native PC Telemetry ----------
   var pcHist = { cpu: [], net: [] };
@@ -164,7 +172,7 @@
       document.documentElement.style.setProperty('--glass-a', op.toFixed(2));
     } else if (id === 'showClock' && clockEl) {
       clockEl.hidden = !asBool(value);
-      if (!clockEl.hidden) tickClock();
+      syncClock();
     } else if (id === 'showPc' && pcPanel) {
       pcPanel.hidden = !asBool(value);
     } else if (id === 'showProcesses') {
@@ -174,7 +182,9 @@
 
   if (window.arkuzo) {
     window.arkuzo.onTelemetry(renderPc);
-    window.arkuzo.onPause(function (paused) {
+    window.arkuzo.onPause(function (value) {
+      paused = !!value;
+      syncClock();
       if (window.SpaceBG && window.SpaceBG.setPaused) {
         window.SpaceBG.setPaused(paused);
       }

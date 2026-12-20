@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.7.2] - 2026-12-20 (Beta)
+- Keep manual pause active when changing wallpapers, settings or widget layouts
+- Resume only uncovered displays and stop audio capture and telemetry when no display needs them
+- Suspend music, clock and weather timers while paused and refresh clocks on resume
+
 ## [1.7.1] - 2026-12-19 (Beta)
 - Add Galaxy Music Player in Widgets and move or resize it in Adjust Mode
 - Click the track for playback controls and synced lyrics, or the cover for full screen
