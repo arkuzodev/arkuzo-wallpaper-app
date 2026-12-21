@@ -1,11 +1,11 @@
 {
-  "version": "1.7.2",
-  "date": "2026-12-20",
+  "version": "1.7.3",
+  "date": "2026-12-21",
   "notes": [
-    "Keep manual pause active when changing wallpapers, settings or widget layouts",
-    "Resume only uncovered displays and stop audio capture and telemetry when no display needs them",
-    "Suspend music, clock and weather timers while paused and refresh clocks on resume"
+    "Preview all ten widget styles in the gallery and resize decorated widgets within screen bounds",
+    "Add engraved silver and black damask to Dark Gothic, refine Y2K Chrome and restore the original Obsidian Glass look",
+    "Bundle widget fonts for offline use"
   ],
-  "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
+  "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
 }

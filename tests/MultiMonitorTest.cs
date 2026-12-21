@@ -99,6 +99,18 @@ namespace Arkuzo
                 }
             }
 
+            // The measured rectangle includes the full frame, including the plush header.
+            var pastel = new Dictionary<string, Rectangle> { { "clock", new Rectangle(350, 240, 274, 174) } };
+            using (LayoutOverlayForm f = new LayoutOverlayForm(areas, pastel, null))
+            {
+                double scale = 0;
+                f.TransformChanged += delegate(string key, string dev, double x, double y, double value) { scale = value; };
+                Drag(f, new Point(623, 413), new Point(760, 500));
+                Check("decorated clock corner resize", 1.5, scale);
+                Drag(f, new Point(760, 500), new Point(390, 265));
+                Check("decorated clock minimum scale", 0.55, scale);
+            }
+
             using (LayoutOverlayForm f = new LayoutOverlayForm(Areas(false), start, null))
             {
                 f.PositionChanged += delegate(string key, string dev, double x, double y) { device = dev; };

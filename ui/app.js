@@ -1066,7 +1066,7 @@
     // 0. Widget Style Selector (10 distinct themes)
     var styleGrp = document.createElement('div');
     styleGrp.className = 'widget-group';
-    addSelect(styleGrp, 'Widget Style', 'widgetStyle', [
+    var styles = [
       'Obsidian Glass',
       'Dark Gothic',
       'Kawaii Pastel',
@@ -1077,7 +1077,34 @@
       'Y2K Chrome',
       'Neo-Brutalist',
       'Retro 95'
-    ]);
+    ];
+    var gallery = document.createElement('details');
+    gallery.className = 'skin-gallery';
+    var summary = document.createElement('summary');
+    summary.innerHTML = '<span>Widget style</span><strong></strong>';
+    var selected = summary.querySelector('strong');
+    selected.textContent = ov.widgetStyle || styles[0];
+    gallery.appendChild(summary);
+    var grid = document.createElement('div');
+    grid.className = 'skin-grid';
+    styles.forEach(function (name) {
+      var tile = document.createElement('button');
+      tile.type = 'button';
+      tile.setAttribute('aria-pressed', String(name === selected.textContent));
+      var image = document.createElement('img');
+      image.src = 'widgets/' + name.toLowerCase().replace(/ /g, '-') + '.png';
+      image.alt = '';
+      tile.appendChild(image);
+      tile.appendChild(document.createTextNode(name));
+      tile.onclick = function () {
+        grid.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(tile === b)); });
+        selected.textContent = name;
+        setOv('widgetStyle', name);
+      };
+      grid.appendChild(tile);
+    });
+    gallery.appendChild(grid);
+    styleGrp.appendChild(gallery);
     inspWidgets.appendChild(styleGrp);
 
     // 1. Clock group

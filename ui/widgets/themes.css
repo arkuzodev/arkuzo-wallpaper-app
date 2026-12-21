@@ -1,0 +1,400 @@
+/* Measured shells include all decoration. One CSS zoom scales borders, type,
+   sprite crops and pattern pitch together, including at fractional DPI. */
+.ov-slot {width:max-content;--zoom:var(--s)}
+.ov-card {
+  zoom:var(--zoom);--s:1;isolation:isolate;color:var(--ink);
+  --line:color-mix(in srgb,var(--ink) 18%,transparent);
+  --wash:color-mix(in srgb,var(--ink) 6%,transparent);
+  --face:var(--accent);--dim:var(--muted);
+}
+:host {
+  --ink:#f7fbff;--muted:#c1cee6;--accent:#93dcff;--radius:18px;
+  --paper:rgba(10,15,28,var(--glass-a));--lift:0 10px 24px #02061b42;
+}
+.ov-card .ov-card-surface,:host([data-style]) #np {
+  background:var(--paper);color:var(--ink);border:1px solid var(--line);
+  border-radius:var(--radius);box-shadow:var(--lift);isolation:isolate;
+}
+:host([data-style]) #np {--text:var(--ink);--text-2:var(--ink);--dim:var(--muted)}
+:host([data-style]) #np :is(.empty,.np-a,.np-tm) {color:var(--ink)}
+.ov-card-surface::before {display:none}
+.ov-card-surface > * {position:relative;z-index:2}
+.ov-card :is(.pc-title,.ag-title,.val,.ag-name,.ag-cpu,.w-temp,.w-stat b,.ov-clock-time) {color:var(--ink)}
+.ov-card :is(.pc-sub,.ag-sub,.w-cond,.w-loc,.sub,.ag-status,.ag-mem,.proc-mem,.val small,.proc-row,.disk-row,.ag-empty,.ov-clock-date) {color:var(--dim)}
+.ov-card :is(.lbl,.w-stat span,.procs-hdr) {color:var(--face)}
+.ov-card :is(.disks,.procs,.w-loc) {border-color:var(--line)}
+.ov-card :is(.pc-title,.ag-title) {font-size:15px;letter-spacing:-.02em}
+.ov-card :is(.pc-pill,.ag-pill,.ag-subtag) {background:var(--wash);border-color:var(--line);color:var(--accent)}
+.ov-card :is(.dot,.ag-dot,.pc-dot) {background:var(--accent);box-shadow:none}
+.ov-card :is(.kpi,.ag-row) {min-width:0;background:var(--wash);border-color:var(--line)}
+.kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+.ov-card .meter {background:var(--line)}
+.ov-card .meter i {background:var(--accent)}
+.ov-card .spark polyline {stroke:var(--accent)}
+.ov-card .spark polygon {fill:var(--accent)}
+.ov-card .w-loc {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ov-card .w-top>div:last-child {min-width:0;overflow-wrap:anywhere}
+.ov-card.ov-clock {width:274px;padding:0;text-shadow:none;text-align:center!important}
+.ov-clock .ov-card-surface {padding:16px 10px}
+.ov-clock-date {font-size:11px;letter-spacing:.13em;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+.ov-clock-time {font-size:57px;line-height:1;font-weight:500;letter-spacing:-.045em}
+.ov-card .val {font-size:19px;letter-spacing:-.03em}
+.ov-card .val small {letter-spacing:0}
+.ov-card .kpi:last-child .val {font-size:15px}
+.ov-card .w-temp {font-size:33px}
+.ov-card .w-stats {text-align:center}
+.ov-card .w-stat+.w-stat {border-left:1px solid var(--line)}
+.ov-card .ag-row {padding:9px}
+.ov-card .ag-head>div:first-child {min-width:0}
+.ov-card .ag-subtag {flex:none}
+.ov-card .ov-winbar {display:none}
+
+/* Strawberry gingham, fine woven threads, looped lace and plush appliqués. */
+:host([data-style="kawaii-pastel"]) {
+  --ink:#632f4c;--muted:#864764;--accent:#b42b67;--radius:23px;
+  --paper:linear-gradient(#fff9f9,#ffe8f2);--lift:0 5px #cb749b,0 9px 18px #56122c44;
+  font-family:"Segoe UI",sans-serif;
+}
+:host([data-style="kawaii-pastel"]) .ov-card {padding:35px 7px 10px}
+:host([data-style="kawaii-pastel"]) .ov-card .ov-card-surface {
+  padding:25px 18px 20px;border:3px solid #fff9f7;
+  background:linear-gradient(#fff9f9f2,#fff1f6e8) center/calc(100% - 15px) calc(100% - 15px) no-repeat,
+    repeating-linear-gradient(90deg,#fff3 0 1px,transparent 1px 3px),
+    repeating-linear-gradient(#ff89ad66 0 8px,transparent 8px 16px),
+    repeating-linear-gradient(90deg,#ff89ad66 0 8px,transparent 8px 16px),#ffeef2;
+}
+:host([data-style="kawaii-pastel"]) .ov-card-surface::after {
+  content:"";position:absolute;inset:8px;border:1.5px dashed #e894af;border-radius:14px;
+}
+:host([data-style="kawaii-pastel"]) .ov-card::before,
+:host([data-style="kawaii-pastel"]) .ov-card::after {
+  content:"";position:absolute;z-index:4;width:66px;height:68px;left:1px;top:0;
+  background:url(plush.png) 0 0/200% 195%;filter:drop-shadow(0 3px 2px #80234042);transform:rotate(-9deg);
+}
+:host([data-style="kawaii-pastel"]) .ov-weather::before {background-position:100% 0}
+:host([data-style="kawaii-pastel"]) :is(.ov-pc,.ov-agents)::before {background-position:100% 100%;background-size:200% 210%}
+:host([data-style="kawaii-pastel"]) .ov-card::after {width:48px;height:47px;left:auto;right:2px;top:17px;background-position:0 100%;background-size:200% 210%;transform:rotate(13deg)}
+:host([data-style="kawaii-pastel"]) .ov-clock-time {font:900 57px/1 "Arial Rounded MT Bold","Segoe UI",sans-serif;letter-spacing:-.06em;color:#e7538d;-webkit-text-stroke:1.5px white;text-shadow:0 3px #ab356b,0 5px 5px #f38eac}
+:host([data-style="kawaii-pastel"]) :is(.pc-title,.ag-title)::after {content:"  \2665";color:#ec6394}
+:host([data-style="kawaii-pastel"]) :is(.pc-head,.ag-head,.w-top) {padding-top:6px}
+:host([data-style="kawaii-pastel"]) :is(.kpi,.ag-row,.w-stats) {background:#fffafa;border:1px solid #ffc8dc;border-radius:14px;box-shadow:0 2px #efb6ce,inset 0 -3px 6px #fcdeeb}
+:host([data-style="kawaii-pastel"]) .w-stats {padding:8px 0}
+:host([data-style="kawaii-pastel"]) .w-loc {border:0;padding:0}
+:host([data-style="kawaii-pastel"]) .meter i {background:repeating-linear-gradient(120deg,#fa77a9 0 5px,#ffaccc 5px 9px)}
+:host([data-style="kawaii-pastel"]) #np {border:3px solid white;outline:1px dashed #dd659b;outline-offset:-6px}
+
+
+/* Over the cloud line. Readings float on a continuous mist bank. */
+:host([data-style="soft-cloud"]) {
+  --ink:#233457;--muted:#415176;--accent:#604f88;--radius:30px;
+  --paper:linear-gradient(105deg,#fffbffdf,#f6f7ff88),url(materials.png) .2% .2%/202% 202%;
+  --lift:inset 0 2px 6px white,0 12px 26px #16276633;
+}
+:host([data-style="soft-cloud"]) .ov-card .ov-card-surface {
+  border-color:#fffc;background:linear-gradient(175deg,transparent 5%,#fdfaffcc 32%,#eef4ffed 80%),url(materials.png) .2% .2%/202% 202%;
+  padding:45px 20px 19px;
+}
+:host([data-style="soft-cloud"]) .ov-clock .ov-card-surface {
+  padding:35px 14px 21px;border-radius:95px 95px 30px 30px;
+  background:linear-gradient(0deg,#fff8fcf0 3%,#ffffffa6 45%,transparent 84%),url(materials.png) .2% .2%/202% 202%;
+}
+:host([data-style="soft-cloud"]) .ov-clock-time {font:italic 59px/1 Georgia;letter-spacing:-.08em}
+:host([data-style="soft-cloud"]) .ov-clock-date {text-transform:none;font:italic 14px Georgia;letter-spacing:.01em}
+:host([data-style="soft-cloud"]) :is(.pc-title,.ag-title,.w-temp) {font-family:Georgia;font-weight:400;font-style:italic}
+:host([data-style="soft-cloud"]) :is(.pc-title,.ag-title) {font-size:21px}
+:host([data-style="soft-cloud"]) :is(.kpi,.ag-row) {background:#fff7;border:1px solid white;box-shadow:0 3px 6px #55668810;border-radius:18px}
+:host([data-style="soft-cloud"]) .w-top {flex-direction:row-reverse;justify-content:space-between}
+:host([data-style="soft-cloud"]) .w-icon {filter:drop-shadow(0 3px 5px #60528866);transform:scale(1.45);margin-right:12px}
+:host([data-style="soft-cloud"]) .meter i {background:linear-gradient(90deg,#78a6f2,#bb84c9,#ffac81)}
+
+/* Vector instrumentation. Mechanical notches, coordinate grid and serial rail. */
+:host([data-style="cyberpunk-hud"]) {
+  --ink:#e0ffff;--muted:#9ebfcd;--accent:#42fbff;--radius:0px;
+  --paper:linear-gradient(90deg,#00faff0b 1px,transparent 1px) 0 0/14px 14px,
+          linear-gradient(#00faff0b 1px,transparent 1px) 0 0/14px 14px,
+          linear-gradient(120deg,#062836ee,#090f1de8);
+  font-family:Consolas,monospace;
+}
+:host([data-style="cyberpunk-hud"]) .ov-card {
+  padding:1px;background:#31c4d5;clip-path:polygon(0 18px,18px 0,38% 0,calc(38% + 9px) 9px,100% 9px,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%);
+}
+:host([data-style="cyberpunk-hud"]) .ov-card .ov-card-surface {clip-path:inherit;padding:35px 15px 19px;border:0;background-color:#060914}
+:host([data-style="cyberpunk-hud"]) .ov-tag {
+  display:block;position:absolute;z-index:5;top:2px;left:20px;letter-spacing:2px;font:bold 11px/19px Consolas;color:#0c1826;background:#ffdc35;padding:0 10px;
+}
+:host([data-style="cyberpunk-hud"]) .ov-card::after {
+  content:"";position:absolute;z-index:3;top:17px;right:13px;width:57px;height:7px;
+  background:repeating-linear-gradient(-55deg,#33edf4 0 3px,transparent 3px 5px);
+}
+:host([data-style="cyberpunk-hud"]) .ov-clock-time {font:900 57px/1 "Arial Black",sans-serif;letter-spacing:-.06em;text-shadow:3px 1px #007b8e,-1px -1px #ff447f}
+:host([data-style="cyberpunk-hud"]) :is(.pc-title,.ag-title,.ov-clock-date,.w-temp) {color:#ffdc35;text-transform:uppercase;letter-spacing:.08em}
+:host([data-style="cyberpunk-hud"]) :is(.kpi,.ag-row,.ag-pill,.pc-pill,.ag-subtag) {border-radius:0;border-left:3px solid var(--accent);background:#0b3145a6}
+:host([data-style="cyberpunk-hud"]) .meter {height:6px;border-radius:0}
+:host([data-style="cyberpunk-hud"]) .meter i {border-radius:0;background:repeating-linear-gradient(90deg,#fbdc39 0 5px,#141827 5px 7px)}
+:host([data-style="cyberpunk-hud"]) .w-stats {border-bottom:2px solid #21aaad;padding-bottom:7px}
+
+/* Phosphor tube, double inset bezel, power indicator and ventilation slots. */
+:host([data-style="crt-terminal"]) {
+  --ink:#a2ffb8;--accent:#53fb83;--muted:#76d997;--radius:14px;
+  --paper:radial-gradient(ellipse at 47% 47%,#104523,#03200f 70%,#000b07);
+  font-family:Consolas,"Lucida Console",monospace;
+}
+:host([data-style="crt-terminal"]) .ov-card {
+  padding:10px 11px 22px;border-radius:19px;
+  background:repeating-linear-gradient(90deg,#00000008 0 1px,transparent 1px 3px),linear-gradient(160deg,#b2b1a3,#676961 52%,#454843 86%);
+  box-shadow:inset 1px 2px 2px #fff9,inset -2px -3px 3px #111814,0 7px 18px #0006;
+}
+:host([data-style="crt-terminal"]) .ov-card::before {content:"";position:absolute;bottom:9px;left:15px;width:56px;height:6px;background:repeating-linear-gradient(90deg,#1b1d1b 0 2px,#87877e 2px 3px,transparent 3px 5px)}
+:host([data-style="crt-terminal"]) .ov-card::after {content:"";position:absolute;bottom:10px;right:16px;background:#89ff78;border-radius:2px;width:11px;height:4px;box-shadow:0 0 5px #54ff85,0 0 0 2px #262924}
+:host([data-style="crt-terminal"]) .ov-card .ov-card-surface {
+  border-radius:9% / 7%;border:3px solid #101311;box-shadow:0 1px 1px #fffc,0 -2px 2px #0008,inset 0 0 16px #0009;
+  text-shadow:0 0 5px #3dff7e88;
+}
+:host([data-style="crt-terminal"]) .ov-card-surface::after {content:"";position:absolute;inset:0;z-index:4;background:repeating-linear-gradient(#0000 0 2px,#00120838 2px 3px),linear-gradient(150deg,#fff2,transparent 24%)}
+:host([data-style="crt-terminal"]) .ov-clock-time {font:700 56px/1 Consolas;letter-spacing:.02em}
+:host([data-style="crt-terminal"]) .ov-clock-date::after {content:" \25ae"}
+:host([data-style="crt-terminal"]) :is(.pc-title,.ag-title)::before {content:">_ "}
+:host([data-style="crt-terminal"]) :is(.kpi,.ag-row,.pc-pill,.ag-pill) {background:none;border:0;border-radius:0;padding:4px 0}
+:host([data-style="crt-terminal"]) .kpis {display:block}
+:host([data-style="crt-terminal"]) .kpi {display:grid;grid-template-columns:45px 1fr 85px;align-items:center;gap:3px;border-top:1px dashed #52ff7f55}
+:host([data-style="crt-terminal"]) .kpi .val {font-size:13px;margin:0}
+:host([data-style="crt-terminal"]) .kpi .sub {grid-column:2/-1;grid-row:2}
+:host([data-style="crt-terminal"]) .kpi .meter,:host([data-style="crt-terminal"]) .spark {margin:0}
+:host([data-style="crt-terminal"]) .meter i {border-radius:0;background:repeating-linear-gradient(90deg,#76ff85 0 4px,#063116 4px 6px)}
+:host([data-style="crt-terminal"]) .w-icon {filter:grayscale(1) sepia(1) saturate(4) hue-rotate(70deg)}
+:host([data-style="crt-terminal"]) :is(.w-loc,.procs,.disks,.ag-row) {border-top:1px dashed #70ff8a66}
+
+
+/* Aqua gel on a sunlit landscape. */
+:host([data-style="frutiger-aero"]) {
+  --ink:#073c65;--muted:#135472;--accent:#006480;--radius:21px;
+  --paper:linear-gradient(#efffff66,#f3ffffbb 64%,#e0ffef44),url(materials.png) 99.8% .2%/202% 202%;
+  --lift:inset 0 2px 3px #fff,inset 0 -4px 8px #0e7893aa,0 6px 12px #163a5a55;
+}
+:host([data-style="frutiger-aero"]) .ov-card .ov-card-surface {border:2px solid #fff9;padding:20px 15px 25px}
+:host([data-style="frutiger-aero"]) .ov-card-surface::before {display:block;inset:2px 3px auto;height:29px;border-radius:20px 20px 60% 60%;background:linear-gradient(#fffd,#fff2)}
+:host([data-style="frutiger-aero"]) .ov-clock .ov-card-surface {padding:20px 0 39px;background:linear-gradient(#fff0,#ffffff4a 48%,transparent 77%),url(materials.png) 99.8% .2%/202% 202%}
+:host([data-style="frutiger-aero"]) .ov-clock-time {color:white;text-shadow:0 2px 5px #006aaa,0 0 12px #0086bc;font-weight:400}
+:host([data-style="frutiger-aero"]) .ov-clock-date {display:inline-block;padding:3px 12px;background:#fffd;border-radius:14px}
+:host([data-style="frutiger-aero"]) :is(.kpi,.ag-row,.w-stats,.disks,.procs) {background:linear-gradient(#fffd,#e2f7ffe6);border-radius:11px;box-shadow:0 2px 5px #1a687b55,inset 0 1px white;border:1px solid #fff9}
+:host([data-style="frutiger-aero"]) :is(.w-stats,.disks,.procs) {padding:8px}
+:host([data-style="frutiger-aero"]) :is(.pc-head,.ag-head,.w-top,.w-loc) {text-shadow:0 1px 3px white}
+:host([data-style="frutiger-aero"]) :is(.ag-pill,.pc-pill,.meter i) {color:white;background:linear-gradient(#b1f674,#75cb11 48%,#3c9c00 51%,#6ac422);box-shadow:inset 0 1px 2px #fff9,0 1px 3px #36590c88;text-shadow:0 1px 3px #386819}
+:host([data-style="frutiger-aero"]) .meter {height:7px;box-shadow:inset 0 1px 2px #0b395d77}
+:host([data-style="frutiger-aero"]) .w-icon {border-radius:100%;background:radial-gradient(circle at 30% 20%,white,#15ceff 35%,#0067a7 68%,#64fdff);box-shadow:0 3px 4px #00639777,inset 0 1px 2px #fff}
+
+/* Two-colour poster printing, halftone screens and registration marks. */
+:host([data-style="neo-brutalist"]) {
+  --ink:#141314;--muted:#252328;--accent:#141314;--radius:0px;
+  --paper:radial-gradient(#38280021 .65px,transparent .8px) 0 0/3px 3px,#fff6de;
+  --lift:5px 5px 0 #121212;
+  font-family:Arial,sans-serif;
+}
+:host([data-style="neo-brutalist"]) :is(.ov-card-surface,#np) {border:3px solid #121212}
+:host([data-style="neo-brutalist"]) .ov-clock .ov-card-surface {padding:0;background:#faff3c}
+:host([data-style="neo-brutalist"]) .ov-clock-time {font:1000 69px/1.1 "Arial Black",Arial;letter-spacing:-.085em;text-shadow:3px 2px #ff64a4}
+:host([data-style="neo-brutalist"]) .ov-clock-date {padding:7px;background:#171517;color:white;letter-spacing:.18em;margin:0}
+:host([data-style="neo-brutalist"]) :is(.pc-title,.ag-title,.w-temp) {font:1000 23px/1 "Arial Black",Arial;text-transform:uppercase;letter-spacing:-.07em}
+:host([data-style="neo-brutalist"]) :is(.pc-pill,.ag-pill,.ag-subtag) {border-radius:0;background:#fcff45;border:2px solid;transform:rotate(-4deg);font-weight:bold}
+:host([data-style="neo-brutalist"]) :is(.kpi,.ag-row,.w-stats) {background:#ff96c6;border-radius:0;border:2px solid #121212;box-shadow:2px 2px #121212}
+:host([data-style="neo-brutalist"]) :is(.kpi,.ag-row):nth-child(2n) {background:#62e8f4}
+:host([data-style="neo-brutalist"]) .kpi:nth-child(3) {background:#faff3c}
+:host([data-style="neo-brutalist"]) .kpi:nth-child(4) {background:#ff9761}
+:host([data-style="neo-brutalist"]) .w-top {background:#62e8f4;padding:9px;border:2px solid}
+:host([data-style="neo-brutalist"]) .w-stats {padding:8px 0}
+:host([data-style="neo-brutalist"]) .w-loc {border:0;padding:0}
+:host([data-style="neo-brutalist"]) .w-icon {filter:drop-shadow(2px 2px 0 #111)}
+:host([data-style="neo-brutalist"]) .meter,:host([data-style="neo-brutalist"]) .meter i {border-radius:0}
+:host([data-style="neo-brutalist"]) .ov-card-surface::after {content:"";display:block;width:100%;height:6px;margin-top:12px;background:repeating-linear-gradient(120deg,#111 0 3px,transparent 3px 6px)}
+:host([data-style="neo-brutalist"]) .ov-clock .ov-card-surface::after {display:none}
+
+/* Classic window shell with inset client area and segmented progress bars. */
+:host([data-style="retro-95"]) {
+  --ink:#070707;--muted:#202020;--accent:#000080;--radius:0px;--paper:#c0c0c0;
+  --lift:inset 1px 1px white,inset -1px -1px #808080,2px 3px #0005;
+  font:12px Tahoma,"MS Sans Serif",sans-serif;
+}
+:host([data-style="retro-95"]) .ov-card .ov-card-surface {padding:4px 11px 11px;border:1px solid;border-color:#ddd #111 #111 #ddd}
+:host([data-style="retro-95"]) .ov-winbar {display:flex;align-items:center;justify-content:space-between;margin:0 -7px 10px;padding:3px;background:#000080;color:white;font:bold 12px Tahoma}
+.win95-title,.win95-btns {display:flex;gap:3px;align-items:center}
+.win95-ico {width:16px;height:16px}
+.win95-btns i {font:900 12px/14px Arial;text-align:center;width:16px;height:15px;color:#000;background:#c0c0c0;box-shadow:inset 1px 1px white,inset -1px -1px #000,inset -2px -2px grey}
+:host([data-style="retro-95"]) :is(.kpi,.ag-row,.w-stats,.pc-pill,.ag-pill,.ov-clock-date,.w-top) {
+  border-radius:0;border:1px solid;border-color:#808080 white white #808080;background:#c0c0c0;box-shadow:inset -1px -1px #ddd;
+}
+:host([data-style="retro-95"]) :is(.w-top,.w-stats,.ov-clock-date) {padding:7px}
+:host([data-style="retro-95"]) .ov-clock-time {background:black;color:#49ff50;box-shadow:-1px -1px #777,1px 1px white;font:52px/1.18 Consolas;letter-spacing:.02em}
+:host([data-style="retro-95"]) .ov-clock-date {font:12px Tahoma;text-transform:none;letter-spacing:0}
+:host([data-style="retro-95"]) .meter {border-radius:0;height:9px;background:white;border:1px inset #ddd}
+:host([data-style="retro-95"]) .meter i {border-radius:0;background:repeating-linear-gradient(90deg,#000080 0 6px,white 6px 8px)}
+:host([data-style="retro-95"]) .spark {background:linear-gradient(#005d09 1px,transparent 1px) 0 0/6px 6px,linear-gradient(90deg,#005d09 1px,black 1px) 0 0/6px 6px}
+:host([data-style="retro-95"]) .spark polyline {stroke:lime}
+:host([data-style="retro-95"]) .w-icon {background:#008080;border:2px inset silver}
+
+
+/* Preserve legibility over a changing desktop as the user adjusts opacity. */
+.ov-card .ov-card-surface {opacity:calc(.78 + .22 * var(--glass-a))}
+.ov-card :is(.kpi,.w-stat,.pc-title-wrap,.ag-left,.ag-name-wrap) {min-width:0}
+.ov-card .w-stat b {overflow-wrap:anywhere}
+.ov-card .kpi:last-child .val {font-size:14px;overflow-wrap:anywhere}
+.ov-card .w-temp {white-space:nowrap;letter-spacing:-.05em}
+:host([data-style="crt-terminal"]) .ov-card-surface::after {background:repeating-linear-gradient(#0000 0 2px,#00120826 2px 3px),linear-gradient(150deg,#fff1,transparent 24%)}
+:host([data-style="soft-cloud"]) .ov-pc .ov-card-surface,
+:host([data-style="frutiger-aero"]) .ov-pc .ov-card-surface {background-size:100% 100%,auto 202%}
+:host([data-style="soft-cloud"]) .ov-card .w-top {margin-top:5px}
+:host([data-style="kawaii-pastel"]) .ov-card .w-icon {background:#ffbed7;border-radius:100%;box-shadow:inset 0 2px 3px #e6749988}
+:host([data-style="kawaii-pastel"]) .ov-card .ov-card-surface {border-radius:23px}
+:host([data-style="kawaii-pastel"]) .ov-slot:has(#np) {padding-top:calc(18px * var(--s))}
+:host([data-style="kawaii-pastel"]) .ov-slot:has(#np)::before {
+  content:"";position:absolute;z-index:9;right:0;top:0;width:calc(38px * var(--s));height:calc(38px * var(--s));
+  background:url(plush.png) 0 100%/200% 210%;pointer-events:none;
+}
+:host([data-style="crt-terminal"]) #np {border:4px ridge #8e9086;text-shadow:0 0 4px #82ff9b88}
+:host([data-style="retro-95"]) #np {border:3px outset silver;border-top:6px solid navy}
+:host([data-style="cyberpunk-hud"]) #np {border-left:4px solid #ffdc35;border-bottom:1px solid cyan}
+
+/* Chrome retains the original four mirrored metal castings. The outer
+   seven pixels belong to the measured shell rather than hanging off it. */
+:host([data-style="y2k-chrome"]) {
+  font-family:"Arkuzo Grotesk","Segoe UI",sans-serif;
+  --ink:#0f172a;--muted:#475569;--accent:#4f46e5;--radius:18px;
+  --paper:linear-gradient(135deg,rgba(248,250,255,var(--glass-a)),#d4def0f0 36%,#ebe1fcf0 68%,#d7ecf8f2);
+  --lift:0 16px 38px #0f172a66,inset 0 0 0 1px #64748b73;
+}
+:host([data-style="y2k-chrome"]) .ov-card:not(.ov-clock) {padding:7px}
+:host([data-style="y2k-chrome"]) .ov-card .ov-card-surface {border:2px solid white;padding:21px 19px;opacity:1}
+:host([data-style="y2k-chrome"]) .ov-card:not(.ov-clock) .ov-tag {
+  display:block;position:absolute;inset:0;z-index:5;font-size:0;
+}
+:host([data-style="y2k-chrome"]) .ov-card:not(.ov-clock)::before,
+:host([data-style="y2k-chrome"]) .ov-card:not(.ov-clock)::after,
+:host([data-style="y2k-chrome"]) .ov-tag::before,
+:host([data-style="y2k-chrome"]) .ov-tag::after {
+  content:"";position:absolute;z-index:4;width:52px;height:52px;
+  background:url(y2k-chrome-corner.png) center/contain no-repeat;
+  filter:drop-shadow(0 2px 3px #0f172a50);
+}
+:host([data-style="y2k-chrome"]) .ov-card::before {left:0;top:0}
+:host([data-style="y2k-chrome"]) .ov-card::after {right:0;top:0;transform:scaleX(-1)}
+:host([data-style="y2k-chrome"]) .ov-tag::before {left:0;bottom:0;transform:scaleY(-1)}
+:host([data-style="y2k-chrome"]) .ov-tag::after {right:0;bottom:0;transform:scale(-1)}
+:host([data-style="y2k-chrome"]) :is(.pc-title,.ag-title,.w-temp,.ov-clock-time,.ov-clock-date) {font-family:"Arkuzo Chrome",sans-serif;font-weight:700}
+:host([data-style="y2k-chrome"]) .ov-clock .ov-card-surface {background:none;box-shadow:none;border:0;backdrop-filter:none;padding:7px 10px}
+:host([data-style="y2k-chrome"]) .ov-clock-time {color:#f8fafc;letter-spacing:.04em;font-size:62px;text-shadow:0 3px 14px #6366f18c,0 1px 5px #23284c}
+:host([data-style="y2k-chrome"]) .ov-clock-date {color:#dbe1ff;letter-spacing:.18em;text-shadow:0 1px 5px #171e41}
+:host([data-style="y2k-chrome"]) :is(.kpi,.ag-row) {background:linear-gradient(#ffffffe0,#e2e8f0b8);border:1px solid #94a3b8a6;border-radius:10px}
+:host([data-style="y2k-chrome"]) :is(.pc-pill,.ag-pill,.ag-subtag) {background:linear-gradient(#eef2ff,#c7d2fe);border-color:#818cf8;color:#312e81}
+:host([data-style="y2k-chrome"]) .meter {height:5px;background:#0f172a24}
+:host([data-style="y2k-chrome"]) .meter i {background:linear-gradient(90deg,#6366f1,#ec4899,#06b6d4)}
+:host([data-style="y2k-chrome"]) .w-icon {filter:drop-shadow(0 2px 4px #4f46e555)}
+:host([data-style="y2k-chrome"]) #np {border:2px solid white}
+
+/* Reliquary. Silver ribs surround individual panes of smoked glass.
+   The crown and chains are isolated cutouts at a fixed 3:1 aspect ratio. */
+:host([data-style="dark-gothic"]) {
+  --ink:#f7f5f2;--muted:#c5c6cf;--accent:#eeeef6;--radius:0px;
+  --silver:linear-gradient(110deg,#3b3c48,#f3f2ef 15%,#73747f 30%,#272833 42%,#c9cbd7 59%,#696877 80%,#ebeaf1);
+  --veil:linear-gradient(90deg,#09091177,#090910ed 18%,#101019dd 68%,#09091177);
+  font-family:"Segoe UI",sans-serif;
+}
+:host([data-style="dark-gothic"]) .ov-card {
+  --shadow:drop-shadow(0 3px 3px #000b) drop-shadow(0 8px 14px #0006);
+  filter:var(--shadow);
+}
+:host([data-style="dark-gothic"]) .ov-card .ov-card-surface {
+  background:transparent;overflow:visible;border:0;box-shadow:none;backdrop-filter:none;
+  padding:0;opacity:1;isolation:isolate;
+}
+:host([data-style="dark-gothic"]) :is(.pc-title,.ag-title) {
+  font:400 29px/1 "Arkuzo Fraktur",Georgia,serif;letter-spacing:.01em;text-shadow:0 1px 1px #000;
+}
+:host([data-style="dark-gothic"]) :is(.pc-pill,.ag-pill) {
+  font:italic 13px Georgia;background:transparent;border:0;padding:0;
+}
+:host([data-style="dark-gothic"]) :is(.dot,.pc-dot,.ag-dot) {border-radius:0;transform:rotate(45deg);background:var(--silver)}
+:host([data-style="dark-gothic"]) .meter {background:#080910;height:4px;box-shadow:0 1px #ffffff38}
+:host([data-style="dark-gothic"]) .meter i {background:linear-gradient(#fff,#8f8e9d)}
+:host([data-style="dark-gothic"]) .ov-clock {width:302px;padding:79px 0 67px}
+:host([data-style="dark-gothic"]) .ov-clock::before,
+:host([data-style="dark-gothic"]) .ov-clock::after,
+:host([data-style="dark-gothic"]) .ov-agents::after {
+  content:"";display:block;position:absolute;top:0;left:0;width:100%;aspect-ratio:3;
+  background:url(reliquary.png) center top/100% 200% no-repeat;z-index:3;pointer-events:none;
+}
+:host([data-style="dark-gothic"]) .ov-clock::after,
+:host([data-style="dark-gothic"]) .ov-agents::after {
+  top:auto;bottom:0;width:76%;left:12%;background-position:center bottom;
+}
+:host([data-style="dark-gothic"]) .ov-clock .ov-card-surface {
+  padding:8px 0 13px;
+  background:radial-gradient(ellipse closest-side,#11111a95,transparent);
+  text-shadow:0 1px 5px #000,0 0 14px #090911;
+}
+:host([data-style="dark-gothic"]) .ov-clock-time {font:400 66px/.96 "Arkuzo Fraktur",Georgia,serif;letter-spacing:.015em}
+:host([data-style="dark-gothic"]) .ov-clock-date {color:white;font:italic 16px/1.1 Georgia;text-transform:none;letter-spacing:.01em}
+:host([data-style="dark-gothic"]) .ov-pc {padding:0 3px 4px}
+:host([data-style="dark-gothic"]) .ov-pc .ov-card-surface {
+  padding:28px 17px 18px;border:2px solid transparent;border-radius:50% 50% 14px 14px / 56px 56px 18px 18px;
+  --veil:linear-gradient(180deg,#0b0a1266,#0b0a12a6 23%,#0b0a1255 53%,#090910ed 73%,#090910d9);
+  --weave:415px;
+  box-shadow:inset 0 0 0 2px #0c0d15,inset 0 0 0 3px #b1b2c055,inset 0 0 14px #000a;
+}
+:host([data-style="dark-gothic"]) .pc-head {display:grid;justify-items:center;justify-content:center;text-align:center;gap:4px;margin-bottom:8px}
+:host([data-style="dark-gothic"]) .pc-title {font-size:35px}
+:host([data-style="dark-gothic"]) .pc-pill {gap:8px}
+:host([data-style="dark-gothic"]) .pc-pill::after {content:"";width:6px;height:6px;background:var(--silver);transform:rotate(45deg)}
+:host([data-style="dark-gothic"]) .kpis {gap:6px}
+:host([data-style="dark-gothic"]) .kpi {
+  padding:26px 8px 8px;position:relative;text-align:center;border:0;border-radius:0;
+  background:url(lancet.svg) center/100% 100% no-repeat;
+}
+:host([data-style="dark-gothic"]) .lbl {justify-content:center;letter-spacing:.18em;font:11px Georgia}
+:host([data-style="dark-gothic"]) .dot {display:none}
+:host([data-style="dark-gothic"]) .kpi .val {font:400 23px/1.08 Georgia;letter-spacing:0}
+:host([data-style="dark-gothic"]) .kpi:last-child .val {font-size:16px;line-height:25px}
+:host([data-style="dark-gothic"]) .kpi .meter {margin:10px 6px 6px}
+:host([data-style="dark-gothic"]) .sub {font-size:10px}
+:host([data-style="dark-gothic"]) .procs-hdr {text-align:center;letter-spacing:.22em;font:11px Georgia}
+:host([data-style="dark-gothic"]) .ov-weather .ov-card-surface {
+  padding:12px 12px 17px;border-radius:68px 68px 15px 15px;border:1px solid transparent;
+  --veil:linear-gradient(150deg,#09091055,#090910d9 48%,#090910ee 78%,#09091088);
+  box-shadow:inset 0 0 0 3px #090a10,inset 0 0 0 4px #b8bac568;
+}
+:host([data-style="dark-gothic"]) .w-top {gap:12px}
+:host([data-style="dark-gothic"]) .w-icon {
+  width:98px;height:98px;background:url(tracery.svg) center/contain no-repeat;
+  border-radius:50%;box-shadow:0 0 0 1px #e6e5ec99,0 0 0 4px #0e0e16;
+}
+:host([data-style="dark-gothic"]) .w-icon svg {filter:grayscale(1) drop-shadow(0 0 6px #000);width:36px}
+:host([data-style="dark-gothic"]) .w-temp {font:44px Georgia;letter-spacing:-.06em}
+:host([data-style="dark-gothic"]) .w-cond {font:italic 14px Georgia}
+:host([data-style="dark-gothic"]) .w-loc {text-align:center;font:small-caps 15px Georgia;letter-spacing:.09em;border-image:var(--silver) 1}
+:host([data-style="dark-gothic"]) .w-stat b {font:14px Georgia}
+:host([data-style="dark-gothic"]) .w-stat span {font:10px Georgia;margin-bottom:4px}
+:host([data-style="dark-gothic"]) .ov-agents {padding-bottom:58px}
+:host([data-style="dark-gothic"]) .ov-agents .ov-card-surface {
+  padding:14px 18px 19px;border:1px solid transparent;border-radius:14px 14px 45px 45px;
+  --veil:linear-gradient(#09091088,#090910d9 35%,#090910e6 78%,#09091099);
+  box-shadow:inset 0 0 0 3px #101019,inset 0 0 0 4px #9696a488;
+}
+:host([data-style="dark-gothic"]) .ag-head {padding:0 4px}
+:host([data-style="dark-gothic"]) .ag-body {gap:0}
+:host([data-style="dark-gothic"]) .ag-row {border:0;border-top:1px solid #aeb0c155;border-radius:0;background:none}
+:host([data-style="dark-gothic"]) .ag-dot {width:22px;height:22px;background:url(tracery.svg) center/contain}
+:host([data-style="dark-gothic"]) .ag-dot.working {filter:brightness(1.7);box-shadow:0 0 8px #fdfaff44;border-radius:50%}
+:host([data-style="dark-gothic"]) .ag-name {font:16px Georgia}
+:host([data-style="dark-gothic"]) #np {border:1px solid #c8c6cf;border-radius:32px;box-shadow:inset 0 0 0 3px #090a10,inset 0 0 0 4px #b0b0ba66}
+:host([data-style="dark-gothic"]) #np .cv {border-radius:100%;border:1px solid silver}
+
+/* The engraved repeat scales with the card. Each veil protects its own text. */
+:host([data-style="dark-gothic"]) :is(.ov-pc,.ov-weather,.ov-agents) .ov-card-surface,
+:host([data-style="dark-gothic"]) #np {
+  background:var(--veil),url(gothic-damask.png) center top/var(--weave,360px) auto,var(--silver) border-box;
+  background-clip:padding-box,padding-box,border-box;
+  text-shadow:0 1px 2px #000,0 0 5px #000;
+}
+:host([data-style="dark-gothic"]) .ov-clock-time {
+  background:linear-gradient(#fff,#ffffffaf 45%,#bdbbc8bb 55%,#fff),url(gothic-damask.png) center/206px;
+  background-clip:text;color:transparent;text-shadow:none;
+  filter:drop-shadow(0 2px 2px #000);
+}

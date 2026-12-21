@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.7.3] - 2026-12-21 (Beta)
+- Preview all ten widget styles in the gallery and resize decorated widgets within screen bounds
+- Add engraved silver and black damask to Dark Gothic, refine Y2K Chrome and restore the original Obsidian Glass look
+- Bundle widget fonts for offline use
+
 ## [1.7.2] - 2026-12-20 (Beta)
 - Keep manual pause active when changing wallpapers, settings or widget layouts
 - Resume only uncovered displays and stop audio capture and telemetry when no display needs them
