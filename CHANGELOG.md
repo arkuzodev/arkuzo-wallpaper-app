@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.9.1] - 2026-12-25 (Beta)
+- Calmer app window with neutral colors, less clutter and room for more themes per row
+- Share widget profiles as a small file and import those of others
+- Save a problem report from Settings, without your name, email address or location
+- Alpine Lake has new mountains and forest, real lightning, sharper clouds and calmer grass
+- Live Weather clouds are sharp and full of detail, without jagged edges
+- Smaller download: built-in themes are no longer stored twice
+- Windows shows the name, publisher and version of Arkuzo.exe
+
 ## [1.9.0] - 2026-12-24 (Beta)
 - Same as 1.8.0 on Main; new features to try out arrive here first
 
