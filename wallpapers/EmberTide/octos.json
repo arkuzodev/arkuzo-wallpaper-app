@@ -1,0 +1,113 @@
+{
+  "name": "Ember Tide",
+  "author": "Arkuzo",
+  "version": "3.0.0",
+  "description": "Breakers burst against sea stacks and waterfalls run down a basalt cliff. Choose a rainstorm, first light or a moonlit night, and let the glowing ring beat with your music or switch it off.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "light": {
+      "type": "select",
+      "label": "Light",
+      "options": [
+        "Storm",
+        "Dawn",
+        "Moonlight"
+      ],
+      "value": "Storm"
+    },
+    "ring": {
+      "type": "checkbox",
+      "label": "Glowing ring",
+      "value": true
+    },
+    "pulse": {
+      "type": "checkbox",
+      "label": "Ring beats with music",
+      "value": false
+    },
+    "ringColor": {
+      "type": "color",
+      "label": "Ring color",
+      "value": "#ff490e"
+    },
+    "glow": {
+      "type": "range",
+      "label": "Ring brightness",
+      "value": 75,
+      "min": 10,
+      "max": 100,
+      "step": 5
+    },
+    "embers": {
+      "type": "range",
+      "label": "Ring sparks",
+      "value": 40,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    "rain": {
+      "type": "range",
+      "label": "Rainfall",
+      "value": 45,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    "waves": {
+      "type": "range",
+      "label": "Wave motion",
+      "value": 55,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    "mist": {
+      "type": "range",
+      "label": "Sea mist",
+      "value": 45,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    "lightning": {
+      "type": "checkbox",
+      "label": "Distant lightning",
+      "value": true
+    },
+    "fps": {
+      "type": "range",
+      "label": "Max FPS",
+      "value": 48,
+      "min": 24,
+      "max": 120,
+      "step": 6
+    },
+    "camera": {
+      "type": "range",
+      "label": "3D camera drift",
+      "value": 55,
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    "angle": {
+      "type": "range",
+      "label": "Camera orbit",
+      "value": 50,
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    "zoom": {
+      "type": "range",
+      "label": "Lens zoom",
+      "value": 0,
+      "min": 0,
+      "max": 75,
+      "step": 1
+    }
+  },
+  "audio": "pulse"
+}

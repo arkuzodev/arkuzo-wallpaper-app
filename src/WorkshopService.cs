@@ -2,7 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Net;
 using System.Net.Cache;
 using System.Text;
@@ -37,6 +36,8 @@ namespace Arkuzo
         private static readonly object CacheLock = new object();
 
         private static string _dirEtag;
+        private static string _head;             // commit of main that _cachedThemes was read from
+        private static DateTime _blockedUntil;   // GitHub's hourly limit was reached
         private static List<WorkshopThemeInfo> _cachedThemes;
 
         public static Task<WorkshopFetchResult> FetchThemesAsync(string workshopRoot, bool forceRefresh)
@@ -48,7 +49,7 @@ namespace Arkuzo
                 {
                     ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
                 }
-                catch { }
+                catch (Exception ex) { Log.Write("Reading the Workshop", ex); }
 
                 try
                 {
@@ -56,19 +57,22 @@ namespace Arkuzo
                     List<WorkshopThemeInfo> cached;
                     lock (CacheLock)
                     {
-                        if (forceRefresh)
-                        {
-                            _dirEtag = null;
-                            _cachedThemes = null;
-                        }
+                        if (forceRefresh) _dirEtag = null;
                         etag = _dirEtag;
                         cached = _cachedThemes;
                     }
 
+                    // One small request that is not part of GitHub's hourly API limit tells whether anything was published.
+                    string head = RepoFiles.ReadHead("main");
+                    if (!forceRefresh && cached != null && (head == null || head == _head || DateTime.UtcNow < _blockedUntil))
+                    {
+                        result.Themes = Present(cached, workshopRoot);
+                        return result;
+                    }
+
                     string url = string.Format(
-                        "https://api.github.com/repos/{0}/{1}/contents/{2}?ref=main",
-                        AutoUpdater.RepoOwner,
-                        AutoUpdater.RepoName,
+                        "{0}/contents/{1}?ref=main",
+                        RepoFiles.Api,
                         WorkshopFolder
                     );
 
@@ -78,34 +82,30 @@ namespace Arkuzo
 
                     if (notModified && cached != null)
                     {
-                        result.Themes = CloneWithInstallState(cached, workshopRoot);
+                        lock (CacheLock) { _head = head; }
+                        result.Themes = Present(cached, workshopRoot);
                         return result;
                     }
 
                     if (statusCode == 404)
                     {
                         // workshop/ folder has not been pushed to GitHub yet; still include local workshop/ themes
-                        List<WorkshopThemeInfo> localOnly = new List<WorkshopThemeInfo>();
-                        MergeLocalWorkshopThemes(localOnly);
-                        result.Themes = CloneWithInstallState(localOnly, workshopRoot);
+                        result.Themes = Present(null, workshopRoot);
                         return result;
                     }
 
                     if (statusCode == 403)
                     {
                         result.Error = "GitHub rate limit reached. Try again in a few minutes.";
-                        List<WorkshopThemeInfo> fallback = cached != null ? new List<WorkshopThemeInfo>(cached) : new List<WorkshopThemeInfo>();
-                        MergeLocalWorkshopThemes(fallback);
-                        result.Themes = CloneWithInstallState(fallback, workshopRoot);
+                        lock (CacheLock) { _blockedUntil = DateTime.UtcNow.AddMinutes(5); }
+                        result.Themes = Present(cached, workshopRoot);
                         return result;
                     }
 
                     if (string.IsNullOrEmpty(raw))
                     {
                         result.Error = "Could not reach GitHub workshop catalog.";
-                        List<WorkshopThemeInfo> fallback = cached != null ? new List<WorkshopThemeInfo>(cached) : new List<WorkshopThemeInfo>();
-                        MergeLocalWorkshopThemes(fallback);
-                        result.Themes = CloneWithInstallState(fallback, workshopRoot);
+                        result.Themes = Present(cached, workshopRoot);
                         return result;
                     }
 
@@ -128,19 +128,14 @@ namespace Arkuzo
                         }
                     }
 
-                    MergeLocalWorkshopThemes(parsed);
-                    parsed.Sort(delegate(WorkshopThemeInfo a, WorkshopThemeInfo b)
-                    {
-                        return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
-                    });
-
                     lock (CacheLock)
                     {
+                        _head = head;
                         _dirEtag = etag;
                         _cachedThemes = parsed;
                     }
 
-                    result.Themes = CloneWithInstallState(parsed, workshopRoot);
+                    result.Themes = Present(parsed, workshopRoot);
                 }
                 catch (Exception ex)
                 {
@@ -148,6 +143,18 @@ namespace Arkuzo
                 }
                 return result;
             });
+        }
+
+        /// <summary>The online themes plus the ones in the app's own workshop folder, as they are on disk right now.</summary>
+        private static List<WorkshopThemeInfo> Present(List<WorkshopThemeInfo> online, string workshopRoot)
+        {
+            List<WorkshopThemeInfo> list = CloneWithInstallState(online ?? new List<WorkshopThemeInfo>(), workshopRoot);
+            MergeLocalWorkshopThemes(list);
+            list.Sort(delegate(WorkshopThemeInfo a, WorkshopThemeInfo b)
+            {
+                return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            });
+            return CloneWithInstallState(list, workshopRoot);
         }
 
         private static WorkshopThemeInfo FetchThemeMetadata(string id)
@@ -163,9 +170,8 @@ namespace Arkuzo
             try
             {
                 string metaUrl = string.Format(
-                    "https://api.github.com/repos/{0}/{1}/contents/{2}/{3}/octos.json?ref=main",
-                    AutoUpdater.RepoOwner,
-                    AutoUpdater.RepoName,
+                    "{0}/contents/{1}/{2}/octos.json?ref=main",
+                    RepoFiles.Api,
                     WorkshopFolder,
                     Uri.EscapeDataString(id)
                 );
@@ -176,9 +182,8 @@ namespace Arkuzo
                 if (string.IsNullOrEmpty(raw))
                 {
                     string fallbackUrl = string.Format(
-                        "https://raw.githubusercontent.com/{0}/{1}/main/{2}/{3}/octos.json",
-                        AutoUpdater.RepoOwner,
-                        AutoUpdater.RepoName,
+                        "{0}/main/{1}/{2}/octos.json",
+                        RepoFiles.Raw,
                         WorkshopFolder,
                         Uri.EscapeDataString(id)
                     );
@@ -206,12 +211,11 @@ namespace Arkuzo
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Reading a Workshop theme", ex); }
 
             info.ImageUrl = string.Format(
-                "https://raw.githubusercontent.com/{0}/{1}/main/{2}/{3}/{4}?v={5}",
-                AutoUpdater.RepoOwner,
-                AutoUpdater.RepoName,
+                "{0}/main/{1}/{2}/{3}?v={4}",
+                RepoFiles.Raw,
                 WorkshopFolder,
                 Uri.EscapeDataString(id),
                 Uri.EscapeDataString(imageFile),
@@ -234,65 +238,37 @@ namespace Arkuzo
 
                 string tempRoot = Path.Combine(Path.GetTempPath(), "ArkuzoWorkshop_" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(tempRoot);
-                string zipPath = Path.Combine(tempRoot, "main.zip");
+                string stageDir = Path.Combine(tempRoot, WorkshopFolder, themeId);
                 string targetDir = Path.Combine(workshopRoot, themeId);
 
                 try
                 {
-                    string archiveUrl = string.Format(
-                        "https://github.com/{0}/{1}/archive/refs/heads/main.zip",
-                        AutoUpdater.RepoOwner,
-                        AutoUpdater.RepoName
-                    );
-
-                    using (WebClient wc = new WebClient())
-                    {
-                        wc.Headers.Add("User-Agent", "Arkuzo-Workshop/" + AutoUpdater.CurrentVersion);
-                        wc.DownloadFile(archiveUrl, zipPath);
-                    }
-
                     string prefix = WorkshopFolder + "/" + themeId + "/";
-                    int extracted = 0;
-
-                    string stageDir = Path.Combine(tempRoot, "stage");
-                    Directory.CreateDirectory(stageDir);
-
-                    using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+                    Predicate<string> inTheme = delegate(string path) { return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase); };
+                    int extracted;
+                    try
                     {
-                        foreach (ZipArchiveEntry entry in archive.Entries)
+                        extracted = RepoFiles.FetchChanged("main", inTheme, null, tempRoot, null).Count;
+                    }
+                    catch (Exception)
+                    {
+                        // No file list, for example because GitHub's hourly limit is used up: take the theme out of the whole archive.
+                        string zipPath = Path.Combine(tempRoot, "main.zip");
+                        using (WebClient wc = new WebClient())
                         {
-                            if (string.IsNullOrEmpty(entry.Name)) continue;
-
-                            string full = entry.FullName.Replace('\\', '/');
-                            int firstSlash = full.IndexOf('/');
-                            if (firstSlash < 0 || firstSlash + 1 >= full.Length) continue;
-
-                            string relFromRepo = full.Substring(firstSlash + 1);
-                            if (!relFromRepo.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-
-                            string relInTheme = relFromRepo.Substring(prefix.Length);
-                            if (string.IsNullOrEmpty(relInTheme)) continue;
-
-                            string destPath = Path.Combine(stageDir, relInTheme.Replace('/', Path.DirectorySeparatorChar));
-                            string fullDest = Path.GetFullPath(destPath);
-                            if (!fullDest.StartsWith(Path.GetFullPath(stageDir), StringComparison.OrdinalIgnoreCase)) continue;
-
-                            string destDir = Path.GetDirectoryName(fullDest);
-                            if (!string.IsNullOrEmpty(destDir) && !Directory.Exists(destDir))
-                            {
-                                Directory.CreateDirectory(destDir);
-                            }
-
-                            entry.ExtractToFile(fullDest, true);
-                            extracted++;
+                            wc.Headers.Add("User-Agent", "Arkuzo-Workshop/" + AutoUpdater.CurrentVersion);
+                            wc.DownloadFile(RepoFiles.GitHub + "/archive/refs/heads/main.zip", zipPath);
                         }
+                        extracted = RepoFiles.Extract(zipPath, inTheme, tempRoot).Count;
                     }
 
-                    if (extracted == 0)
+                    // The list offers a theme from the app's own workshop folder when it is newer, so that one has to be installed.
+                    string localRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, WorkshopFolder);
+                    bool hasLocal = Directory.Exists(Path.Combine(localRoot, themeId));
+                    if (extracted == 0 && !hasLocal) return false;
+                    if (extracted == 0 || (hasLocal && CompareVersions(ReadInstalledVersion(localRoot, themeId), ReadInstalledVersion(Path.GetDirectoryName(stageDir), themeId)) > 0))
                     {
-                        string localDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, WorkshopFolder, themeId);
-                        if (!Directory.Exists(localDir)) return false;
-                        CopyDirectory(localDir, stageDir);
+                        stageDir = Path.Combine(localRoot, themeId);
                     }
 
                     Directory.CreateDirectory(workshopRoot);
@@ -316,7 +292,7 @@ namespace Arkuzo
                             return true;
                         }
                     }
-                    catch { }
+                    catch (Exception ex) { Log.Write("Installing a Workshop theme", ex); }
                     return false;
                 }
                 finally
@@ -402,7 +378,7 @@ namespace Arkuzo
                                 }
                             }
                         }
-                        catch { }
+                        catch (Exception ex) { Log.Write("Local Workshop themes", ex); }
                     }
 
                     if (existing != null && CompareVersions(info.Version, existing.Version) <= 0)
@@ -411,15 +387,7 @@ namespace Arkuzo
                     }
 
                     string imgPath = Path.Combine(dir, imageFile);
-                    if (File.Exists(imgPath))
-                    {
-                        try
-                        {
-                            byte[] bytes = File.ReadAllBytes(imgPath);
-                            info.ImageUrl = "data:image/png;base64," + Convert.ToBase64String(bytes);
-                        }
-                        catch { }
-                    }
+                    if (File.Exists(imgPath)) info.ImageUrl = imgPath;   // ManagerForm turns the path into a link
 
                     if (existing != null)
                     {
@@ -516,7 +484,7 @@ namespace Arkuzo
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Updating Workshop themes", ex); }
             return updated;
         }
 
@@ -535,7 +503,7 @@ namespace Arkuzo
             return true;
         }
 
-        private static void CopyDirectory(string sourceDir, string destDir)
+        internal static void CopyDirectory(string sourceDir, string destDir)
         {
             Directory.CreateDirectory(destDir);
             string[] files = Directory.GetFiles(sourceDir);

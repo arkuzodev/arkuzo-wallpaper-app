@@ -1,10 +1,14 @@
 param(
   [Parameter(Mandatory = $true)]
   [string]$Version,
-  [string[]]$Notes = @("Performance improvements and bug fixes")
+  [string[]]$Notes = @("Performance improvements and bug fixes"),
+  # The branch this version is published on: version.json links to its zip. Without it, the branch that is checked out.
+  [ValidateSet('main', 'beta')]
+  [string]$Channel
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+if (-not $Channel) { $Channel = if ((git -C $root rev-parse --abbrev-ref HEAD) -eq 'beta') { 'beta' } else { 'main' } }
 
 # 1. Update VERSION
 [IO.File]::WriteAllText((Join-Path $root "VERSION"), "$Version`n", (New-Object Text.UTF8Encoding($false)))
@@ -20,7 +24,7 @@ $vObj = [ordered]@{
   version = $Version
   date = (Get-Date).ToString("yyyy-MM-dd")
   notes = $Notes
-  downloadUrl = "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip"
+  downloadUrl = "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/$Channel.zip"
   releaseUrl = "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
 }
 [IO.File]::WriteAllText((Join-Path $root "version.json"), ($vObj | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))

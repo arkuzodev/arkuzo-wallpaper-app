@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>:root { color-scheme: dark; } html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }</style>
+<script>
+// The real desktop widgets with sample values, shown on the Widgets page. Nothing here reaches the network or the app.
+(function () {
+  var show, readings, bridge = new EventTarget();
+  bridge.postMessage = function (m) { parent.postMessage(m, '*'); };
+  Object.defineProperty(window, 'chrome', { value: { webview: bridge } });
+  window.arkuzo = { onPause: function () {}, onOverlay: function (f) { show = f; }, onTelemetry: function (f) { readings = f; } };
+  var sample = {
+    '//ipwho.is': { latitude: 52.5, longitude: 13.4, city: 'Berlin' },
+    '//api.open-meteo.com': { current: { temperature_2m: 21, apparent_temperature: 20, relative_humidity_2m: 52, weather_code: 2, wind_speed_10m: 12, is_day: 1 } }
+  };
+  window.fetch = function (url) {
+    for (var k in sample) if (String(url).indexOf(k) > 0) return Promise.resolve(new Response(JSON.stringify(sample[k])));
+    return new Promise(function () {});
+  };
+  Object.defineProperty(window, 'localStorage', { value: { getItem: function () { return null; }, setItem: function () {}, removeItem: function () {} } });
+
+  function pc(i) {
+    return {
+      cpuName: 'Processor', cpu: 24 + 12 * Math.sin(i / 4) + 6 * Math.sin(i * 1.7), memUsed: 12.4, memTotal: 32, uptime: 18420,
+      gpu: { name: 'Graphics card', load: 46 + 22 * Math.sin(i / 6) + 7 * Math.sin(i * 1.9), temp: 58, memUsed: 5400, memTotal: 12288, power: 41, fan: 1240 },
+      disks: [{ name: 'C:', total: 953, free: 312 }, { name: 'D:', total: 1863, free: 1240 }],
+      down: 3e6 + 2.5e6 * Math.sin(i / 5), up: 482000,
+      top: [{ name: 'Browser', pct: 3.2, mem: 1840 }, { name: 'Explorer', pct: 0.8, mem: 210 }, { name: 'Arkuzo', pct: 0.3, mem: 145 }],
+      agents: [{ key: 'claude', name: 'Claude Code', status: 'Working', cpu: 6.1, mem: 640, subprocs: 3, uptime: 4300 }, { key: 'codex', name: 'Codex', status: 'Running', cpu: 0.2, mem: 215, subprocs: 0, uptime: 940 }]
+    };
+  }
+  addEventListener('message', function (e) {
+    if (e.source !== parent || !e.data || !show) return;
+    var first = !window.ready;
+    window.ready = true;
+    show(e.data);
+    if (first) for (var i = 0; i < 50; i++) readings(pc(i));
+    if (e.data.showMusic) bridge.dispatchEvent(new MessageEvent('message', { data: { type: 'musicState', media: {
+      app: 'Spotify', title: 'Song', artist: 'Artist', album: 'Album', status: 'paused', cover: 'logo.png', coverVersion: 1,
+      position: 84, duration: 258, at: new Date().toISOString(), rate: 1, canPrev: true, canNext: true, canToggle: true, canSeek: true } } }));
+  });
+  addEventListener('load', function () { parent.postMessage({ type: 'widgetPreviewReady' }, '*'); });
+})();
+</script>
+<script src="music.js" defer></script>
+<script src="overlay.js" defer></script>
+</head>
+<body></body>
+</html>

@@ -135,20 +135,7 @@ namespace Arkuzo
         {
             _liveEditUntilTick = unchecked(Environment.TickCount + durationMs);
             _hasLiveEditPulse = true;
-            bool hadCovered = false;
-            List<string> keys = new List<string>(_coveredByMonitor.Keys);
-            for (int i = 0; i < keys.Count; i++)
-            {
-                if (_coveredByMonitor[keys[i]])
-                {
-                    _coveredByMonitor[keys[i]] = false;
-                    hadCovered = true;
-                }
-            }
-            if (hadCovered && MonitorCoverStatesChanged != null)
-            {
-                MonitorCoverStatesChanged(new Dictionary<string, bool>(_coveredByMonitor, StringComparer.OrdinalIgnoreCase));
-            }
+            CheckNow();
         }
 
         private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
@@ -170,7 +157,7 @@ namespace Arkuzo
             CheckNow();
         }
 
-        private void CheckNow()
+        internal void CheckNow()
         {
             Dictionary<string, bool> nextStates = ComputeMonitorCoverStates();
             bool changed = nextStates.Count != _coveredByMonitor.Count;
@@ -283,14 +270,13 @@ namespace Arkuzo
                 states[screens[i].DeviceName] = false;
             }
 
-            if (!Enabled || SuppressPause || screens.Length == 0) return states;
-
             if (_sessionLocked)
             {
                 for (int i = 0; i < screens.Length; i++) states[screens[i].DeviceName] = true;
                 return states;
             }
 
+            if (!Enabled || SuppressPause || screens.Length == 0) return states;
             if (_hasLiveEditPulse)
             {
                 if (unchecked(_liveEditUntilTick - Environment.TickCount) > 0) return states;
@@ -306,7 +292,7 @@ namespace Arkuzo
                     return states;
                 }
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Watching for covered monitors", ex); }
 
             string liveEditScreen = null;
             IntPtr fg = GetForegroundWindow();
@@ -401,7 +387,7 @@ namespace Arkuzo
 
         public static List<IntPtr> MinimizeOtherWindows(int ownPid, Func<IntPtr, bool> skipPredicate = null)
         {
-            Rectangle primaryBounds = Screen.PrimaryScreen.Bounds;
+            Rectangle desktopBounds = SystemInformation.VirtualScreen;
             List<IntPtr> list = new List<IntPtr>();
             EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
             {
@@ -433,7 +419,7 @@ namespace Arkuzo
                 if (GetWindowRect(hwnd, out r))
                 {
                     Rectangle winRect = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
-                    if (!winRect.IntersectsWith(primaryBounds)) return true;
+                    if (!winRect.IntersectsWith(desktopBounds)) return true;
                 }
 
                 list.Add(hwnd);

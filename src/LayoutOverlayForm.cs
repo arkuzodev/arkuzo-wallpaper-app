@@ -74,6 +74,8 @@ namespace Arkuzo
             public Rectangle Rect;
         }
 
+        private readonly List<MonitorArea> _areas;
+        private readonly Point _origin;
         private readonly List<DragItem> _items = new List<DragItem>();
         private readonly Dictionary<string, double> _scales = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         private readonly List<WindowCandidate> _candidates = new List<WindowCandidate>();
@@ -96,6 +98,7 @@ namespace Arkuzo
 
         private DragItem _dragging;
         private Point _dragOffset;
+        private Size _dragStartSize;
 
         private DragItem _resizing;
         private ResizeMode _resizeMode;
@@ -115,17 +118,19 @@ namespace Arkuzo
         private int? _snapX;
         private int? _snapY;
 
-        public event Action<string, double, double> PositionChanged;
+        public event Action<string, string, double, double> PositionChanged;
         public event Action<string, double> ScaleChanged;
-        public event Action<string, double, double, double> TransformChanged;
+        public event Action<string, string, double, double, double> TransformChanged;
+        public event Action DragFinished;
         public event Action ResetRequested;
         public event Action<IntPtr, Rectangle> WindowPinRequested;
         public event Action<string, Rectangle> WindowRectChanged;
         public event Action<string> WindowRemoveRequested;
         public event Action RefreshCandidatesRequested;
 
-        public LayoutOverlayForm(Dictionary<string, Rectangle> bounds, Dictionary<string, double> scales)
+        public LayoutOverlayForm(List<MonitorArea> areas, Dictionary<string, Rectangle> bounds, Dictionary<string, double> scales)
         {
+            _areas = areas;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             WindowState = FormWindowState.Normal;
@@ -133,16 +138,17 @@ namespace Arkuzo
             TopMost = true;
             KeyPreview = true;
 
-            Rectangle scr = Screen.PrimaryScreen.Bounds;
-            Bounds = scr;
+            Bounds = MonitorLayout.Union(_areas);
+            _origin = Location;
+            Rectangle scr = MonitorLayout.Find(_areas, null).Bounds;
 
-            int tbW = 620;
+            int tbW = 640;
             int tbH = 48;
-            int tbX = (scr.Width - tbW) / 2;
-            int tbY = 22;
+            int tbX = scr.X + (scr.Width - tbW) / 2;
+            int tbY = scr.Y + 22;
             _toolbarRect = new Rectangle(tbX, tbY, tbW, tbH);
-            _addWinBtnRect = new Rectangle(tbX + tbW - 294, tbY + 9, 108, 30);
-            _resetBtnRect = new Rectangle(tbX + tbW - 178, tbY + 9, 76, 30);
+            _addWinBtnRect = new Rectangle(tbX + tbW - 314, tbY + 9, 108, 30);
+            _resetBtnRect = new Rectangle(tbX + tbW - 198, tbY + 9, 96, 30);
             _finishBtnRect = new Rectangle(tbX + tbW - 94, tbY + 9, 82, 30);
 
             if (scales != null)
@@ -323,10 +329,12 @@ namespace Arkuzo
             _items.Clear();
             if (bounds != null)
             {
-                AddIfPresent(bounds, "clock", "Clock");
-                AddIfPresent(bounds, "pc", "PC Statistics");
-                AddIfPresent(bounds, "weather", "Weather");
-                AddIfPresent(bounds, "agents", "AI Agents");
+                AddIfPresent(bounds, "clock", Lang.T("Clock"));
+                AddIfPresent(bounds, "pc", Lang.T("PC Statistics"));
+                AddIfPresent(bounds, "weather", Lang.T("Weather"));
+                AddIfPresent(bounds, "gpu", Lang.T("Graphics card"));
+                AddIfPresent(bounds, "agents", Lang.T("AI Agents"));
+                AddIfPresent(bounds, "music", Lang.T("Galaxy Music"));
             }
             _items.AddRange(preservedWindows);
         }
@@ -346,12 +354,27 @@ namespace Arkuzo
             }
         }
 
+        private MouseEventArgs ToScreen(MouseEventArgs e)
+        {
+            return new MouseEventArgs(e.Button, e.Clicks, e.X + _origin.X, e.Y + _origin.Y, e.Delta);
+        }
+
+        // Built-in widgets are drawn by the wallpaper, so they can only live on monitors that show one.
+        private Rectangle AreaAt(DragItem it, Point pt)
+        {
+            return MonitorLayout.At(_areas, pt, !it.IsWindowWidget).Bounds;
+        }
+
+        private Rectangle AreaOf(Rectangle rect)
+        {
+            return MonitorLayout.Of(_areas, rect, false).Bounds;
+        }
+
         private Rectangle GetResizeHandleHitRect(Rectangle box)
         {
-            int vw = Math.Max(40, Width);
-            int vh = Math.Max(40, Height);
-            int rx = Math.Min(vw - 24, box.Right - 14);
-            int ry = Math.Min(vh - 24, box.Bottom - 14);
+            Rectangle area = AreaOf(box);
+            int rx = Math.Min(area.Right - 24, box.Right - 14);
+            int ry = Math.Min(area.Bottom - 24, box.Bottom - 14);
             return new Rectangle(rx, ry, 26, 26);
         }
 
@@ -377,10 +400,10 @@ namespace Arkuzo
             return ResizeMode.None;
         }
 
-        private static Rectangle GetCloseBtnRect(Rectangle box)
+        private Rectangle GetCloseBtnRect(Rectangle box)
         {
             int y = box.Y - 26;
-            if (y < 6) y = box.Y + 4;
+            if (y < AreaOf(box).Top + 6) y = box.Y + 4;
             return new Rectangle(box.Right - 22, y, 22, 22);
         }
 
@@ -396,6 +419,7 @@ namespace Arkuzo
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
+            e = ToScreen(e);
             if (e.Button != MouseButtons.Left) return;
 
             if (_finishBtnRect.Contains(e.Location))
@@ -480,6 +504,7 @@ namespace Arkuzo
                 {
                     _dragging = it;
                     _dragOffset = new Point(e.X - it.Rect.X, e.Y - it.Rect.Y);
+                    _dragStartSize = it.Rect.Size;
                     Capture = true;
                     RedrawLayered();
                     return;
@@ -490,25 +515,27 @@ namespace Arkuzo
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            e = ToScreen(e);
             if (_chipDragging != null)
             {
-                int vw = Math.Max(1, Width);
-                int vh = Math.Max(1, Height);
+                Rectangle area = MonitorLayout.At(_areas, e.Location, false).Bounds;
+                int minX = area.Left + EdgePad, maxX = area.Right - EdgePad;
+                int minY = area.Top + EdgePad, maxY = area.Bottom - EdgePad;
                 int distMoved = Math.Abs(e.X - _chipDragStart.X) + Math.Abs(e.Y - _chipDragStart.Y);
                 if (distMoved > 8)
                 {
                     _chipDraggedOut = true;
-                    int pw = Math.Min(560, Math.Max(300, vw / 3));
-                    int ph = Math.Min(380, Math.Max(220, vh / 3));
-                    int px = ClampCoord(e.X - pw / 2, EdgePad, Math.Max(EdgePad, vw - pw - EdgePad));
-                    int py = ClampCoord(e.Y - 24, EdgePad, Math.Max(EdgePad, vh - ph - EdgePad));
+                    int pw = Math.Min(560, Math.Max(300, area.Width / 3));
+                    int ph = Math.Min(380, Math.Max(220, area.Height / 3));
+                    int px = ClampCoord(e.X - pw / 2, minX, maxX - pw);
+                    int py = ClampCoord(e.Y - 24, minY, maxY - ph);
 
                     _snapX = null;
                     _snapY = null;
-                    if (Math.Abs(px - EdgePad) <= SnapDist) { px = EdgePad; _snapX = EdgePad; }
-                    else if (Math.Abs((px + pw) - (vw - EdgePad)) <= SnapDist) { px = vw - EdgePad - pw; _snapX = vw - EdgePad; }
-                    if (Math.Abs(py - EdgePad) <= SnapDist) { py = EdgePad; _snapY = EdgePad; }
-                    else if (Math.Abs((py + ph) - (vh - EdgePad)) <= SnapDist) { py = vh - EdgePad - ph; _snapY = vh - EdgePad; }
+                    if (Math.Abs(px - minX) <= SnapDist) { px = minX; _snapX = minX; }
+                    else if (Math.Abs((px + pw) - maxX) <= SnapDist) { px = maxX - pw; _snapX = maxX; }
+                    if (Math.Abs(py - minY) <= SnapDist) { py = minY; _snapY = minY; }
+                    else if (Math.Abs((py + ph) - maxY) <= SnapDist) { py = maxY - ph; _snapY = maxY; }
                     for (int i = 0; i < _items.Count; i++)
                     {
                         DragItem other = _items[i];
@@ -526,8 +553,9 @@ namespace Arkuzo
 
             if (_resizing != null)
             {
-                int vw = Math.Max(1, Width);
-                int vh = Math.Max(1, Height);
+                Rectangle area = AreaOf(_resizeStartRect);
+                int minX = area.Left + EdgePad, maxX = area.Right - EdgePad;
+                int minY = area.Top + EdgePad, maxY = area.Bottom - EdgePad;
                 int dx = e.X - _resizeStartMouse.X;
                 int dy = e.Y - _resizeStartMouse.Y;
 
@@ -545,13 +573,13 @@ namespace Arkuzo
                     bool moveT = _resizeMode == ResizeMode.N || _resizeMode == ResizeMode.NW || _resizeMode == ResizeMode.NE;
                     bool moveB = _resizeMode == ResizeMode.S || _resizeMode == ResizeMode.SW || _resizeMode == ResizeMode.SE;
 
-                    if (moveL) left = Math.Max(EdgePad, Math.Min(right - minW, left + dx));
-                    if (moveR) right = Math.Min(vw - EdgePad, Math.Max(left + minW, right + dx));
-                    if (moveT) top = Math.Max(EdgePad, Math.Min(bottom - minH, top + dy));
-                    if (moveB) bottom = Math.Min(vh - EdgePad, Math.Max(top + minH, bottom + dy));
+                    if (moveL) left = Math.Max(minX, Math.Min(right - minW, left + dx));
+                    if (moveR) right = Math.Min(maxX, Math.Max(left + minW, right + dx));
+                    if (moveT) top = Math.Max(minY, Math.Min(bottom - minH, top + dy));
+                    if (moveB) bottom = Math.Min(maxY, Math.Max(top + minH, bottom + dy));
 
-                    List<int> winXTargets = new List<int> { EdgePad, vw - EdgePad, vw / 2 };
-                    List<int> winYTargets = new List<int> { EdgePad, vh - EdgePad, vh / 2 };
+                    List<int> winXTargets = new List<int> { minX, maxX, (minX + maxX) / 2 };
+                    List<int> winYTargets = new List<int> { minY, maxY, (minY + maxY) / 2 };
                     for (int i = 0; i < _items.Count; i++)
                     {
                         DragItem other = _items[i];
@@ -621,18 +649,18 @@ namespace Arkuzo
                 double candW = Math.Max(36.0, baseW * ratio);
                 double candH = Math.Max(28.0, baseH * ratio);
 
-                int candX = ClampCoord(_resizeStartRect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - (int)Math.Round(candW)));
-                int candY = ClampCoord(_resizeStartRect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - (int)Math.Round(candH)));
+                int candX = ClampCoord(_resizeStartRect.X, minX, maxX - (int)Math.Round(candW));
+                int candY = ClampCoord(_resizeStartRect.Y, minY, maxY - (int)Math.Round(candH));
 
                 // Collect magnetic snapline targets (screen edges, centers, sibling widget edges)
                 List<int> xTargets = new List<int>();
-                xTargets.Add(EdgePad);
-                xTargets.Add(vw - EdgePad);
-                xTargets.Add(vw / 2);
+                xTargets.Add(minX);
+                xTargets.Add(maxX);
+                xTargets.Add((minX + maxX) / 2);
                 List<int> yTargets = new List<int>();
-                yTargets.Add(EdgePad);
-                yTargets.Add(vh - EdgePad);
-                yTargets.Add(vh / 2);
+                yTargets.Add(minY);
+                yTargets.Add(maxY);
+                yTargets.Add((minY + maxY) / 2);
                 for (int i = 0; i < _items.Count; i++)
                 {
                     DragItem other = _items[i];
@@ -656,13 +684,13 @@ namespace Arkuzo
                     double dist = Math.Abs(edgeX - tx);
                     if (dist <= SnapDist && dist < bestDelta)
                     {
-                        double targetW = rightClamped ? ((vw - EdgePad) - tx) : (tx - candX);
+                        double targetW = rightClamped ? (maxX - tx) : (tx - candX);
                         if (targetW >= 36.0)
                         {
                             double sc = ClampScale(_resizeStartScale * (targetW / baseW));
                             double actualW = baseW * (sc / _resizeStartScale);
                             int actualX = rightClamped
-                                ? ClampCoord(_resizeStartRect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - (int)Math.Round(actualW)))
+                                ? ClampCoord(_resizeStartRect.X, minX, maxX - (int)Math.Round(actualW))
                                 : candX;
                             double actualEdge = rightClamped ? actualX : (actualX + actualW);
                             if (Math.Abs(actualEdge - tx) <= 2.5)
@@ -683,13 +711,13 @@ namespace Arkuzo
                     double dist = Math.Abs(edgeY - ty);
                     if (dist <= SnapDist && dist < bestDelta)
                     {
-                        double targetH = bottomClamped ? ((vh - EdgePad) - ty) : (ty - candY);
+                        double targetH = bottomClamped ? (maxY - ty) : (ty - candY);
                         if (targetH >= 28.0)
                         {
                             double sc = ClampScale(_resizeStartScale * (targetH / baseH));
                             double actualH = baseH * (sc / _resizeStartScale);
                             int actualY = bottomClamped
-                                ? ClampCoord(_resizeStartRect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - (int)Math.Round(actualH)))
+                                ? ClampCoord(_resizeStartRect.Y, minY, maxY - (int)Math.Round(actualH))
                                 : candY;
                             double actualEdge = bottomClamped ? actualY : (actualY + actualH);
                             if (Math.Abs(actualEdge - ty) <= 2.5)
@@ -705,10 +733,10 @@ namespace Arkuzo
                 if (hasSnap) newScale = snappedScale;
 
                 double finalRatio = newScale / _resizeStartScale;
-                int newW = Math.Max(36, Math.Min(Math.Max(36, vw - EdgePad * 2), (int)Math.Round(baseW * finalRatio)));
-                int newH = Math.Max(28, Math.Min(Math.Max(28, vh - EdgePad * 2), (int)Math.Round(baseH * finalRatio)));
-                int newX = ClampCoord(_resizeStartRect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - newW));
-                int newY = ClampCoord(_resizeStartRect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - newH));
+                int newW = Math.Max(36, Math.Min(Math.Max(36, maxX - minX), (int)Math.Round(baseW * finalRatio)));
+                int newH = Math.Max(28, Math.Min(Math.Max(28, maxY - minY), (int)Math.Round(baseH * finalRatio)));
+                int newX = ClampCoord(_resizeStartRect.X, minX, maxX - newW);
+                int newY = ClampCoord(_resizeStartRect.Y, minY, maxY - newH);
 
                 _snapX = null;
                 _snapY = null;
@@ -747,26 +775,32 @@ namespace Arkuzo
 
             if (_dragging != null)
             {
-                int vw = Math.Max(1, Width);
-                int vh = Math.Max(1, Height);
+                Rectangle area = AreaAt(_dragging, e.Location);
+                int minX = area.Left + EdgePad, maxX = area.Right - EdgePad;
+                int minY = area.Top + EdgePad, maxY = area.Bottom - EdgePad;
+                if (_dragging.IsWindowWidget)
+                {
+                    _dragging.Rect.Width = Math.Min(_dragStartSize.Width, maxX - minX);
+                    _dragging.Rect.Height = Math.Min(_dragStartSize.Height, maxY - minY);
+                }
                 int nx = e.X - _dragOffset.X;
                 int ny = e.Y - _dragOffset.Y;
 
-                nx = ClampCoord(nx, EdgePad, Math.Max(EdgePad, vw - _dragging.Rect.Width - EdgePad));
-                ny = ClampCoord(ny, EdgePad, Math.Max(EdgePad, vh - _dragging.Rect.Height - EdgePad));
+                nx = ClampCoord(nx, minX, maxX - _dragging.Rect.Width);
+                ny = ClampCoord(ny, minY, maxY - _dragging.Rect.Height);
 
                 _snapX = null;
                 _snapY = null;
 
-                int centerTargetX = (vw - _dragging.Rect.Width) / 2;
-                int centerTargetY = (vh - _dragging.Rect.Height) / 2;
-                if (Math.Abs(nx - EdgePad) <= SnapDist) { nx = EdgePad; _snapX = EdgePad; }
-                else if (Math.Abs((nx + _dragging.Rect.Width) - (vw - EdgePad)) <= SnapDist) { nx = vw - EdgePad - _dragging.Rect.Width; _snapX = vw - EdgePad; }
-                else if (Math.Abs(nx - centerTargetX) <= SnapDist) { nx = centerTargetX; _snapX = vw / 2; }
+                int centerTargetX = (minX + maxX - _dragging.Rect.Width) / 2;
+                int centerTargetY = (minY + maxY - _dragging.Rect.Height) / 2;
+                if (Math.Abs(nx - minX) <= SnapDist) { nx = minX; _snapX = minX; }
+                else if (Math.Abs((nx + _dragging.Rect.Width) - maxX) <= SnapDist) { nx = maxX - _dragging.Rect.Width; _snapX = maxX; }
+                else if (Math.Abs(nx - centerTargetX) <= SnapDist) { nx = centerTargetX; _snapX = (minX + maxX) / 2; }
 
-                if (Math.Abs(ny - EdgePad) <= SnapDist) { ny = EdgePad; _snapY = EdgePad; }
-                else if (Math.Abs((ny + _dragging.Rect.Height) - (vh - EdgePad)) <= SnapDist) { ny = vh - EdgePad - _dragging.Rect.Height; _snapY = vh - EdgePad; }
-                else if (Math.Abs(ny - centerTargetY) <= SnapDist) { ny = centerTargetY; _snapY = vh / 2; }
+                if (Math.Abs(ny - minY) <= SnapDist) { ny = minY; _snapY = minY; }
+                else if (Math.Abs((ny + _dragging.Rect.Height) - maxY) <= SnapDist) { ny = maxY - _dragging.Rect.Height; _snapY = maxY; }
+                else if (Math.Abs(ny - centerTargetY) <= SnapDist) { ny = centerTargetY; _snapY = (minY + maxY) / 2; }
 
                 for (int i = 0; i < _items.Count; i++)
                 {
@@ -880,14 +914,15 @@ namespace Arkuzo
 
                 if (!dragged)
                 {
-                    int vw = Math.Max(1, Width);
-                    int vh = Math.Max(1, Height);
-                    int pw = Math.Min(560, Math.Max(300, vw / 3));
-                    int ph = Math.Min(380, Math.Max(220, vh / 3));
+                    Rectangle area = MonitorLayout.Find(_areas, null).Bounds;
+                    int minX = area.Left + EdgePad, maxX = area.Right - EdgePad;
+                    int minY = area.Top + EdgePad, maxY = area.Bottom - EdgePad;
+                    int pw = Math.Min(560, Math.Max(300, area.Width / 3));
+                    int ph = Math.Min(380, Math.Max(220, area.Height / 3));
                     int offset = (_items.Count % 5) * 28;
                     dropRect = new Rectangle(
-                        ClampCoord(60 + offset, EdgePad, Math.Max(EdgePad, vw - pw - EdgePad)),
-                        ClampCoord(96 + offset, EdgePad, Math.Max(EdgePad, vh - ph - EdgePad)),
+                        ClampCoord(area.X + 60 + offset, minX, maxX - pw),
+                        ClampCoord(area.Y + 96 + offset, minY, maxY - ph),
                         pw, ph);
                 }
 
@@ -906,6 +941,7 @@ namespace Arkuzo
                 Capture = false;
                 EmitTransform(finished);
                 RedrawLayered();
+                if (DragFinished != null) DragFinished();
             }
             else if (_dragging != null)
             {
@@ -916,27 +952,30 @@ namespace Arkuzo
                 Capture = false;
                 EmitPosition(finished);
                 RedrawLayered();
+                if (DragFinished != null) DragFinished();
             }
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
+            e = ToScreen(e);
             if (_dragging != null || _resizing != null) return;
-            int vw = Math.Max(1, Width);
-            int vh = Math.Max(1, Height);
             for (int i = _items.Count - 1; i >= 0; i--)
             {
                 DragItem it = _items[i];
+                Rectangle area = AreaOf(it.Rect);
+                int minX = area.Left + EdgePad, maxX = area.Right - EdgePad;
+                int minY = area.Top + EdgePad, maxY = area.Bottom - EdgePad;
                 if (Rectangle.Inflate(it.Rect, 6, 6).Contains(e.Location))
                 {
                     if (it.IsWindowWidget)
                     {
                         double factor = e.Delta > 0 ? 1.06 : 0.94;
-                        int newW = Math.Max(200, Math.Min(Math.Max(200, vw - EdgePad * 2), (int)Math.Round(it.Rect.Width * factor)));
-                        int newH = Math.Max(140, Math.Min(Math.Max(140, vh - EdgePad * 2), (int)Math.Round(it.Rect.Height * factor)));
-                        int newX = ClampCoord(it.Rect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - newW));
-                        int newY = ClampCoord(it.Rect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - newH));
+                        int newW = Math.Max(200, Math.Min(Math.Max(200, maxX - minX), (int)Math.Round(it.Rect.Width * factor)));
+                        int newH = Math.Max(140, Math.Min(Math.Max(140, maxY - minY), (int)Math.Round(it.Rect.Height * factor)));
+                        int newX = ClampCoord(it.Rect.X, minX, maxX - newW);
+                        int newY = ClampCoord(it.Rect.Y, minY, maxY - newH);
                         it.Rect = new Rectangle(newX, newY, newW, newH);
                         EmitTransform(it);
                         RedrawLayered();
@@ -945,10 +984,10 @@ namespace Arkuzo
                     double oldSc = it.Scale > 0.1 ? it.Scale : 1.0;
                     double nextSc = ClampScale(oldSc + (e.Delta > 0 ? 0.05 : -0.05));
                     double ratio = nextSc / oldSc;
-                    int nw = Math.Max(36, Math.Min(Math.Max(36, vw - EdgePad * 2), (int)Math.Round(it.Rect.Width * ratio)));
-                    int nh = Math.Max(28, Math.Min(Math.Max(28, vh - EdgePad * 2), (int)Math.Round(it.Rect.Height * ratio)));
-                    int nx = ClampCoord(it.Rect.X, EdgePad, Math.Max(EdgePad, vw - EdgePad - nw));
-                    int ny = ClampCoord(it.Rect.Y, EdgePad, Math.Max(EdgePad, vh - EdgePad - nh));
+                    int nw = Math.Max(36, Math.Min(Math.Max(36, maxX - minX), (int)Math.Round(it.Rect.Width * ratio)));
+                    int nh = Math.Max(28, Math.Min(Math.Max(28, maxY - minY), (int)Math.Round(it.Rect.Height * ratio)));
+                    int nx = ClampCoord(it.Rect.X, minX, maxX - nw);
+                    int ny = ClampCoord(it.Rect.Y, minY, maxY - nh);
                     it.Scale = nextSc;
                     _scales[it.Key] = nextSc;
                     it.Rect = new Rectangle(nx, ny, nw, nh);
@@ -981,9 +1020,10 @@ namespace Arkuzo
                 return;
             }
             if (PositionChanged == null) return;
-            double nx = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.X / Math.Max(1, Width)));
-            double ny = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.Y / Math.Max(1, Height)));
-            PositionChanged(it.Key, Math.Round(nx, 4), Math.Round(ny, 4));
+            MonitorArea area = MonitorLayout.Of(_areas, it.Rect, true);
+            double nx = Math.Max(0.0, Math.Min(1.0, (double)(it.Rect.X - area.Bounds.X) / area.Bounds.Width));
+            double ny = Math.Max(0.0, Math.Min(1.0, (double)(it.Rect.Y - area.Bounds.Y) / area.Bounds.Height));
+            PositionChanged(it.Key, area.Device, Math.Round(nx, 4), Math.Round(ny, 4));
         }
 
         private void EmitTransform(DragItem it)
@@ -994,12 +1034,13 @@ namespace Arkuzo
                 if (WindowRectChanged != null) WindowRectChanged(it.Key, it.Rect);
                 return;
             }
-            double nx = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.X / Math.Max(1, Width)));
-            double ny = Math.Max(0.0, Math.Min(1.0, (double)it.Rect.Y / Math.Max(1, Height)));
+            MonitorArea area = MonitorLayout.Of(_areas, it.Rect, true);
+            double nx = Math.Max(0.0, Math.Min(1.0, (double)(it.Rect.X - area.Bounds.X) / area.Bounds.Width));
+            double ny = Math.Max(0.0, Math.Min(1.0, (double)(it.Rect.Y - area.Bounds.Y) / area.Bounds.Height));
             double sc = Math.Round(it.Scale, 3);
             if (TransformChanged != null)
             {
-                TransformChanged(it.Key, Math.Round(nx, 4), Math.Round(ny, 4), sc);
+                TransformChanged(it.Key, area.Device, Math.Round(nx, 4), Math.Round(ny, 4), sc);
             }
             else if (ScaleChanged != null)
             {
@@ -1066,13 +1107,14 @@ namespace Arkuzo
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
                 g.Clear(Color.FromArgb(20, 6, 10, 18));
+                g.TranslateTransform(-_origin.X, -_origin.Y);
 
                 if (_snapX.HasValue)
                 {
                     using (Pen sp = new Pen(Color.FromArgb(180, 56, 189, 248), 1.5f))
                     {
                         sp.DashStyle = DashStyle.Dash;
-                        g.DrawLine(sp, _snapX.Value, 0, _snapX.Value, bmp.Height);
+                        g.DrawLine(sp, _snapX.Value, _origin.Y, _snapX.Value, _origin.Y + bmp.Height);
                     }
                 }
                 if (_snapY.HasValue)
@@ -1080,7 +1122,7 @@ namespace Arkuzo
                     using (Pen sp = new Pen(Color.FromArgb(180, 56, 189, 248), 1.5f))
                     {
                         sp.DashStyle = DashStyle.Dash;
-                        g.DrawLine(sp, 0, _snapY.Value, bmp.Width, _snapY.Value);
+                        g.DrawLine(sp, _origin.X, _snapY.Value, _origin.X + bmp.Width, _snapY.Value);
                     }
                 }
 
@@ -1094,7 +1136,8 @@ namespace Arkuzo
                         bool closingThis = it.IsWindowWidget && (_hoverKey == it.Key && _hoverClose);
                         Rectangle box = Rectangle.Inflate(it.Rect, 4, 4);
 
-                        using (GraphicsPath path = RoundedRect(box, 14))
+                        // Pinned windows have rounded corners (radius 16): draw the frame right on their edge.
+                        using (GraphicsPath path = it.IsWindowWidget ? RoundedRect(new Rectangle(it.Rect.X - 1, it.Rect.Y - 1, it.Rect.Width + 1, it.Rect.Height + 1), 17) : RoundedRect(box, 14))
                         {
                             using (SolidBrush fill = new SolidBrush(Color.FromArgb(active ? 26 : 10, 56, 189, 248)))
                             {
@@ -1144,7 +1187,7 @@ namespace Arkuzo
                         int pillW = (int)Math.Ceiling(ts.Width) + 16;
                         int pillH = 22;
                         int pillY = box.Y - pillH - 4;
-                        if (pillY < 8) pillY = box.Y + 6;
+                        if (pillY < AreaOf(box).Top + 8) pillY = box.Y + 6;
                         Rectangle pill = new Rectangle(box.X, pillY, pillW, pillH);
 
                         using (GraphicsPath pp = RoundedRect(pill, 7))
@@ -1184,7 +1227,7 @@ namespace Arkuzo
                 using (Font msgFont = new Font("Segoe UI", 9.6f, FontStyle.Regular))
                 using (SolidBrush msgBrush = new SolidBrush(Color.FromArgb(235, 232, 240, 250)))
                 {
-                    g.DrawString("Drag widgets · corner to resize", msgFont, msgBrush, _toolbarRect.X + 18, _toolbarRect.Y + 14);
+                    g.DrawString(Lang.T("Drag widgets · corner to resize"), msgFont, msgBrush, _toolbarRect.X + 18, _toolbarRect.Y + 14);
                 }
 
                 using (Font btnFont = new Font("Segoe UI", 9.3f, FontStyle.Bold))
@@ -1203,7 +1246,7 @@ namespace Arkuzo
                     }
                     using (SolidBrush atb = new SolidBrush(Color.FromArgb(255, 186, 230, 253)))
                     {
-                        g.DrawString("+ Add Window", btnFont, atb, _addWinBtnRect, sf);
+                        g.DrawString(Lang.T("+ Add Window"), btnFont, atb, _addWinBtnRect, sf);
                     }
 
                     using (GraphicsPath rp = RoundedRect(_resetBtnRect, 8))
@@ -1213,7 +1256,7 @@ namespace Arkuzo
                         g.FillPath(rbg, rp);
                         g.DrawPath(rbd, rp);
                     }
-                    g.DrawString("Reset", btnFont, rtb, _resetBtnRect, sf);
+                    g.DrawString(Lang.T("Reset"), btnFont, rtb, _resetBtnRect, sf);
 
                     using (GraphicsPath fp = RoundedRect(_finishBtnRect, 8))
                     using (SolidBrush fbg = new SolidBrush(_hoverFinish ? Color.FromArgb(255, 102, 207, 252) : Color.FromArgb(255, 56, 189, 248)))
@@ -1222,7 +1265,7 @@ namespace Arkuzo
                     }
                     using (SolidBrush ftb = new SolidBrush(Color.FromArgb(255, 6, 19, 31)))
                     {
-                        g.DrawString("Finish", btnFont, ftb, _finishBtnRect, sf);
+                        g.DrawString(Lang.T("Finish"), btnFont, ftb, _finishBtnRect, sf);
                     }
                 }
 
@@ -1244,7 +1287,7 @@ namespace Arkuzo
                         if (_chips.Count == 0)
                         {
                             StringFormat csf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                            g.DrawString("No eligible open windows found — open an app and reopen this menu", chipSubFont, subBrush, _drawerRect, csf);
+                            g.DrawString(Lang.T("No eligible open windows found — open an app and reopen this menu"), chipSubFont, subBrush, _drawerRect, csf);
                         }
                         else
                         {
@@ -1285,7 +1328,7 @@ namespace Arkuzo
                                 g.DrawString(lbl, chipTitleFont, titleBrush, chip.Rect.X + 38, chip.Rect.Y + 4);
                                 g.DrawString(ttl, chipSubFont, subBrush, chip.Rect.X + 38, chip.Rect.Y + 20);
                             }
-                            g.DrawString("Drag a window chip onto the desktop or click to pin framelessly", chipSubFont, subBrush, _drawerRect.X + 16, _drawerRect.Bottom - 22);
+                            g.DrawString(Lang.T("Drag a window chip onto the desktop or click to pin framelessly"), chipSubFont, subBrush, _drawerRect.X + 16, _drawerRect.Bottom - 22);
                         }
                     }
                 }

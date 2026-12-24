@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+
+namespace Arkuzo
+{
+    // Damaged settings, broken themes and failed replacements must never cost the user anything.
+    internal static class SettingsTest
+    {
+        private static int _failed;
+
+        private static void Check(bool ok, string what)
+        {
+            Console.WriteLine((ok ? "ok    " : "FAIL  ") + what);
+            if (!ok) _failed++;
+        }
+
+        private static WallpaperStore Store(string root)
+        {
+            WallpaperStore s = new WallpaperStore();
+            Set(s, "_dataDir", root);
+            Set(s, "_configPath", Path.Combine(root, "config.json"));
+            Set(s, "_builtInRoot", Path.Combine(root, "wallpapers"));
+            Set(s, "_workshopRoot", Path.Combine(root, "workshop"));
+            return s;
+        }
+
+        private static void Set(WallpaperStore s, string field, object value)
+        {
+            typeof(WallpaperStore).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance).SetValue(s, value);
+        }
+
+        private static WallpaperStore Loaded(string root)
+        {
+            WallpaperStore s = Store(root);
+            s.Load();
+            return s;
+        }
+
+        private static void Theme(string folder, string name, string manifest)
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "index.html"), name);
+            File.WriteAllText(Path.Combine(folder, "octos.json"), manifest ?? "{\"name\":\"" + name + "\"}");
+        }
+
+        private static int Main()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "arkuzo-settings-" + Guid.NewGuid().ToString("N"));
+            string config = Path.Combine(root, "config.json");
+            Directory.CreateDirectory(root);
+            Log.Folder = root;
+            try
+            {
+                Theme(Path.Combine(root, "wallpapers", "Good"), "Good", null);
+                Theme(Path.Combine(root, "wallpapers", "BadEntry"), "BadEntry", "{\"name\":\"x\",\"entry\":\"a|b<>.html\"}");
+                Theme(Path.Combine(root, "wallpapers", "BadImage"), "BadImage", "{\"name\":\"x\",\"image\":\"a|b\\u0000.png\"}");
+                Theme(Path.Combine(root, "wallpapers", "BadJson"), "BadJson", "{\"name\":");
+
+                WallpaperStore s = Loaded(root);
+                Check(s.Find("Good") != null, "broken theme folders do not hide the good ones or stop the start");
+                Check(s.Find("BadJson") != null, "a theme with a damaged octos.json still shows its page");
+
+                s.Favorites.Add("Good");
+                s.SaveConfig();
+                s.Favorites.Add("BadJson");
+                s.SaveConfig();
+                Check(Loaded(root).Favorites.Count == 2 && !File.Exists(config + ".new"), "settings are saved and read back");
+
+                File.WriteAllText(config, "{\"favorites\":[\"Go");
+                Check(Loaded(root).Favorites.Count == 1, "a half-written file falls back to the previous settings");
+                File.Delete(config);
+                Check(Loaded(root).Favorites.Count == 1, "a missing file falls back to the previous settings");
+                File.WriteAllText(config, "");
+                s = Loaded(root);
+                Check(s.Favorites.Count == 1, "an empty file falls back to the previous settings");
+                s.SaveConfig();
+                Check(Loaded(root).Favorites.Count == 1, "saving repairs the damaged file");
+
+                File.WriteAllText(config, "{\"autoPause\":\"maybe\",\"runAsAdmin\":7,\"favorites\":[\"Good\"],\"overlay\":{\"showPc\":false},"
+                    + "\"optionValues\":{\"Good\":{\"Speed\":1,\"speed\":2}},\"pinnedWindows\":[{\"id\":\"a\",\"autoLaunch\":\"?\"}]}");
+                s = Loaded(root);
+                Check(s.AutoPause && !s.RunAsAdmin && s.Favorites.Count == 1 && !s.IsWidgetOn("pc") && s.OptionValues.ContainsKey("Good") && s.PinnedWindows.Count == 1,
+                    "one wrong value does not lose the ones after it");
+
+                using (File.Open(config, FileMode.Open, FileAccess.Read, FileShare.Read)) s.SaveConfig();
+                Check(Loaded(root).Favorites.Count == 1, "a locked file keeps its settings");
+
+                // The theme that is being replaced is in use.
+                string import = Path.Combine(root, "imported"), pack = Path.Combine(root, "pack"), zip = Path.Combine(root, "One.zip");
+                Theme(pack, "One", null);
+                ZipFile.CreateFromDirectory(pack, zip);
+                string dest = ThemeImport.Unzip(zip, import, s.TryReadTheme)[0];
+                File.WriteAllText(Path.Combine(dest, "index.html"), "mine");
+                using (File.Open(Path.Combine(dest, "index.html"), FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    bool threw = false;
+                    try { ThemeImport.Unzip(zip, import, s.TryReadTheme); } catch (IOException) { threw = true; }
+                    Check(threw && s.TryReadTheme(dest) != null && File.Exists(Path.Combine(dest, "octos.json")), "a replacement that fails leaves the old theme whole");
+                }
+                Check(ThemeImport.Unzip(zip, import, s.TryReadTheme)[0] == dest && File.ReadAllText(Path.Combine(dest, "index.html")) == "One"
+                    && Directory.GetDirectories(import).Length == 1, "a replacement that works leaves nothing behind");
+
+                // Deleting themes.
+                s = Loaded(root);
+                string imports = s.ImportRoot, mine = Path.Combine(imports, "Mine"), foreign = Path.Combine(root, "elsewhere", "Foreign");
+                Theme(mine, "Mine", null);
+                Theme(foreign, "Foreign", null);
+                Theme(Path.Combine(root, "workshop", "Good"), "Good from the Workshop", null);
+                Theme(Path.Combine(root, "workshop", "Online"), "Online", null);
+                s.AddCustomFolder(mine);
+                s.AddCustomFolder(foreign);
+                s.SelectedId = "Good";
+                s.MonitorThemes["D1"] = "Good";
+                Check(s.Wallpapers.Count == 6, "built-in, Workshop and own themes are listed");
+                List<string> copies = s.DeleteThemes(new string[] { "Good", "Online", s.Wallpapers.Find(delegate(WallpaperItem w) { return w.Name == "Foreign"; }).Id, "unknown" });
+                Check(copies.Count == 0 && s.Wallpapers.Count == 3 && s.Find("Good") == null && File.Exists(Path.Combine(foreign, "index.html"))
+                    && File.Exists(Path.Combine(root, "wallpapers", "Good", "index.html")), "deleted themes are gone, but the user's own folder and the app's files stay");
+                Check(!Directory.Exists(Path.Combine(root, "workshop", "Online")) && !Directory.Exists(Path.Combine(root, "workshop", "Good")), "Workshop themes are deleted, also one hidden behind a built-in theme");
+                Check(s.GetSelected() != null && !s.MonitorThemes.ContainsKey("D1") && !s.Favorites.Contains("Good"), "another theme takes over and nothing points at the deleted one");
+                s = Loaded(root);
+                Check(s.Find("Good") == null && s.Wallpapers.Count == 3, "deleted themes stay deleted after a restart");
+                copies = s.DeleteThemes(s.Wallpapers.ConvertAll(delegate(WallpaperItem w) { return w.Id; }));
+                Check(s.Wallpapers.Count == 0 && s.GetSelected() == null && copies.Count == 1 && copies[0] == mine, "all themes can be deleted; only imported copies are handed out for deletion");
+                s = Loaded(root);
+                s.RestoreThemes();
+                Check(s.Wallpapers.Count == 3 && s.GetSelected() != null, "the built-in themes come back");
+
+                // Widget profiles.
+                s.PinnedWindows.Clear();
+                s.PinnedWindows.Add(new PinnedWindowConfig { Id = "win-1", ProcessName = "notes", ExePath = "C:\\notes.exe", Monitor = "D1", X = .1, Y = .2, W = .3, H = .4 });
+                s.SetOverlayOption("showPc", true);
+                s.SetOverlayOption("clockX", .25);
+                s.SetOverlayOption("weatherLocation", "Home");
+                Check(s.SaveProfile(" Work ") && !s.SaveProfile("  "), "a profile needs a name");
+                Check((bool)s.DescribeProfiles()[0]["current"] && ((List<string>)s.DescribeProfiles()[0]["apps"])[0] == "notes", "a new profile is the current one and lists its apps");
+                s.PinnedWindows[0].Title = "Another title";
+                Check((bool)s.DescribeProfiles()[0]["current"], "a changed window title is no change");
+                s.PinnedWindows[0].X = .5;
+                s.SetOverlayOption("showPc", false);
+                s.SetOverlayOption("clockX", .75);
+                s.SetOverlayOption("weatherLocation", "Holiday");
+                Check(!(bool)s.DescribeProfiles()[0]["current"], "moving a widget leaves the profile");
+                s.SaveProfile("Play");
+                s = Loaded(root);
+                List<PinnedWindowConfig> windows = s.UseProfile("work");
+                Check(s.WidgetProfiles.Count == 2 && windows.Count == 1 && windows[0].Id == "win-1" && windows[0].X == .1 && windows[0].ExePath == "C:\\notes.exe" && s.IsWidgetOn("pc")
+                    && s.OverlayNumber("clockX", 0) == .25, "a profile brings back widgets and app windows after a restart");
+                Check((string)s.Overlay["weatherLocation"] == "Holiday", "the weather location is not part of a profile");
+                s.PinnedWindows.Clear();
+                s.PinnedWindows.AddRange(windows);
+                Check((bool)s.DescribeProfiles()[0]["current"] && !(bool)s.DescribeProfiles()[1]["current"], "the used profile is the current one");
+                s.PinnedWindows[0].X = .3;
+                Check(s.UseProfile("Work")[0].X == .1, "a profile does not change with the live widgets");
+                Check(!s.RenameProfile("Work", "play") && s.RenameProfile("Work", "WORK") && s.RenameProfile("WORK", "Office") && s.FindProfile("Office") != null, "names stay unique");
+                s.SaveProfile("office");
+                Check(s.WidgetProfiles.Count == 2, "saving under a known name replaces the profile");
+                s.DeleteProfile("Office");
+                Check(Loaded(root).WidgetProfiles.Count == 1 && s.UseProfile("Office") == null, "deleted profiles are gone");
+                File.WriteAllText(config, "{\"widgetProfiles\":[5,{\"name\":\"a\"},{\"name\":7,\"overlay\":{},\"windows\":[]},{\"name\":\"ok\",\"overlay\":{\"showPc\":\"?\"},\"windows\":[3]}],\"favorites\":[\"Good\"]}");
+                s = Loaded(root);
+                Check(s.WidgetProfiles.Count == 1 && s.DescribeProfiles().Count == 1 && s.UseProfile("ok").Count == 0 && s.Favorites.Count == 1, "damaged profiles do no harm");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch (IOException) { }
+            }
+            // The native texts share the window's German list.
+            string app = Environment.GetEnvironmentVariable("ARKUZO_ROOT") ?? Directory.GetCurrentDirectory();
+            Lang.Use("en", app);
+            Check(Lang.T("Open Arkuzo") == "Open Arkuzo", "English stays English");
+            Lang.Use("de", app);
+            foreach (string text in new string[] { "Open Arkuzo", "Check for Updates", "Pause / Resume", "Exit", "Reset", "Finish", "+ Add Window", "Videos and pictures", "All files",
+                "Drag widgets \u00b7 corner to resize", "Arkuzo v1.8.0 Available", "Version 1.8.0 is ready. Click to view & install.", "(+4 more \u2014 click to open)",
+                "Arkuzo could not install version 1.8.0 because it did not start properly.\n\nYour previous version is back. To try again, choose \"Check for updates\" in Settings." })
+                Check(Lang.T(text) != text && !Lang.T(text).Contains("previous") && !Lang.T(text).Contains("$"), "German: " + Lang.T(text).Replace("\n", " "));
+            Check(Lang.T("Some other text") == "Some other text" && Lang.Normalize("fr") == "auto", "unknown texts and languages are harmless");
+            Console.WriteLine(_failed == 0 ? "Settings checks passed." : _failed + " failed");
+            return _failed;
+        }
+    }
+}

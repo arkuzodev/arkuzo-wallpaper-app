@@ -25,6 +25,12 @@ namespace Arkuzo
         [STAThread]
         private static void Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == UpdateInstaller.HelperArg)
+            {
+                UpdateInstaller.Apply();
+                return;
+            }
+
             try
             {
                 // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
@@ -38,8 +44,22 @@ namespace Arkuzo
                 try { SetProcessDPIAware(); } catch { }
             }
 
+            foreach (string arg in args)
+            {
+                int pid;
+                if (arg.StartsWith(Elevation.WaitArg) && int.TryParse(arg.Substring(Elevation.WaitArg.Length), out pid)) Elevation.WaitForPrevious(pid);
+            }
+
             bool createdNew = false;
-            Mutex mutex = new Mutex(true, "Local\\ArkuzoWallpaperHost", out createdNew);
+            Mutex mutex = null;
+            try
+            {
+                mutex = new Mutex(true, "Local\\ArkuzoWallpaperHost", out createdNew);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Arkuzo already runs with administrator rights.
+            }
             if (!createdNew)
             {
                 IntPtr existing = FindWindow(null, "Arkuzo");
@@ -55,11 +75,11 @@ namespace Arkuzo
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += delegate(object s, System.Threading.ThreadExceptionEventArgs ex)
             {
-                LogCrash("ThreadException", ex.Exception);
+                Log.Write("ThreadException", ex.Exception);
             };
             AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs ex)
             {
-                LogCrash("UnhandledException", ex.ExceptionObject as Exception);
+                Log.Write("UnhandledException", ex.ExceptionObject as Exception);
             };
 
             bool startMinimized = false;
@@ -103,6 +123,12 @@ namespace Arkuzo
 
             RunApp(startMinimized, noUpdate);
 
+            if (Elevation.RestartNormally)
+            {
+                mutex.Dispose();
+                Elevation.WaitForWebView();
+                Elevation.OpenAsUser(Application.ExecutablePath);
+            }
             GC.KeepAlive(mutex);
         }
 
@@ -111,23 +137,20 @@ namespace Arkuzo
         {
             WallpaperStore store = new WallpaperStore();
             store.Load();
+            Lang.Use(store.Language, store.AppDir);
+
+            if (store.RunAsAdmin && !Elevation.IsAdmin)
+            {
+                if (Elevation.RestartAsAdmin(startMinimized, noUpdate)) return;
+                // Declined: carry on normally instead of asking again at every start.
+                store.RunAsAdmin = false;
+                store.SaveConfig();
+            }
 
             using (ManagerForm form = new ManagerForm(store, startMinimized, noUpdate))
             {
                 Application.Run(form);
             }
-        }
-
-        private static void LogCrash(string kind, Exception ex)
-        {
-            try
-            {
-                string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arkuzo");
-                System.IO.Directory.CreateDirectory(dir);
-                string path = System.IO.Path.Combine(dir, "crash.log");
-                System.IO.File.AppendAllText(path, DateTime.Now.ToString("s") + " [" + kind + "] " + (ex != null ? ex.ToString() : "null") + Environment.NewLine);
-            }
-            catch { }
         }
     }
 }

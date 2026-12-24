@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Management;
+using System.Runtime.InteropServices;
 
 namespace Arkuzo
 {
@@ -10,7 +11,6 @@ namespace Arkuzo
         {
             public int Pid;
             public int Ppid;
-            public string Name;
             public string NameLower;
             public string CmdLower;
             public long MemMb;
@@ -26,81 +26,129 @@ namespace Arkuzo
             "npm.exe", "npx.exe", "bun.exe", "dotnet.exe", "rustc.exe"
         };
 
-        public List<Dictionary<string, object>> Scan(Dictionary<int, double> procCpuPct)
+        private sealed class KnownProcess
+        {
+            public int Ppid;
+            public string Name, Command;
+            public DateTime StartedUtc;
+        }
+
+        private readonly Dictionary<int, KnownProcess> _known = new Dictionary<int, KnownProcess>();
+
+        // Must name every program TryClassify can recognise.
+        private static readonly HashSet<string> Candidates = new HashSet<string>
+        {
+            "node.exe", "bun.exe", "python.exe", "python3.exe", "claude.exe", "antigravity.exe", "cursor.exe",
+            "windsurf.exe", "gemini.exe", "opencode.exe", "aider.exe", "copilot.exe", "ollama.exe"
+        };
+
+        private static bool MayBeAgent(string name)
+        {
+            return Candidates.Contains(name) || name.StartsWith("codex", StringComparison.Ordinal);
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct ProcessEntry
+        {
+            public uint Size, Usage, Pid;
+            public IntPtr Heap;
+            public uint Module, Threads, Ppid;
+            public int Priority;
+            public uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint pid);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32FirstW(IntPtr snapshot, ref ProcessEntry entry);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool Process32NextW(IntPtr snapshot, ref ProcessEntry entry);
+        [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+
+        private static List<ProcNode> Snapshot()
+        {
+            List<ProcNode> list = new List<ProcNode>();
+            IntPtr snap = CreateToolhelp32Snapshot(2, 0);
+            if (snap == new IntPtr(-1)) return list;
+            try
+            {
+                ProcessEntry e = new ProcessEntry();
+                e.Size = (uint)Marshal.SizeOf(typeof(ProcessEntry));
+                for (bool more = Process32FirstW(snap, ref e); more; more = Process32NextW(snap, ref e))
+                {
+                    if (e.Pid == 0) continue;
+                    ProcNode node = new ProcNode();
+                    node.Pid = (int)e.Pid;
+                    node.Ppid = (int)e.Ppid;
+                    node.NameLower = e.Name.ToLowerInvariant();
+                    node.CmdLower = "";
+                    list.Add(node);
+                }
+            }
+            finally { CloseHandle(snap); }
+            return list;
+        }
+
+        private void ReadCommandLines()
+        {
+            string where = "Name LIKE 'codex%'";
+            foreach (string name in Candidates) where += " OR Name='" + name + "'";
+            try
+            {
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(
+                    "SELECT ProcessId, ParentProcessId, Name, CommandLine, CreationDate FROM Win32_Process WHERE " + where))
+                using (ManagementObjectCollection found = searcher.Get())
+                {
+                    foreach (ManagementBaseObject obj in found)
+                    {
+                        using (obj)
+                        {
+                            KnownProcess known = new KnownProcess();
+                            known.Ppid = Convert.ToInt32(obj["ParentProcessId"] ?? 0);
+                            known.Name = Convert.ToString(obj["Name"] ?? "").ToLowerInvariant();
+                            known.Command = Convert.ToString(obj["CommandLine"] ?? "").ToLowerInvariant();
+                            known.StartedUtc = obj["CreationDate"] == null ? DateTime.UtcNow
+                                : ManagementDateTimeConverter.ToDateTime(Convert.ToString(obj["CreationDate"])).ToUniversalTime();
+                            _known[Convert.ToInt32(obj["ProcessId"])] = known;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Write("agents", ex); }
+        }
+
+        public List<Dictionary<string, object>> Scan(Dictionary<int, double> procCpuPct, Dictionary<int, long> procMemMb)
         {
             List<Dictionary<string, object>> result = new List<Dictionary<string, object>>();
             Dictionary<int, ProcNode> byPid = new Dictionary<int, ProcNode>();
             Dictionary<int, List<int>> childrenByPid = new Dictionary<int, List<int>>();
             DateTime nowUtc = DateTime.UtcNow;
 
-            try
+            // The process list itself is cheap. Command lines are not, and they never change: each is asked for once.
+            bool unknown = false;
+            foreach (ProcNode node in Snapshot())
             {
-                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(
-                    "SELECT ProcessId, ParentProcessId, Name, CommandLine, WorkingSetSize, CreationDate FROM Win32_Process"))
-                {
-                    using (ManagementObjectCollection moc = searcher.Get())
-                    {
-                        foreach (ManagementBaseObject obj in moc)
-                        {
-                            try
-                            {
-                                int pid = Convert.ToInt32(obj["ProcessId"]);
-                                if (pid <= 0) continue;
-                                int ppid = obj["ParentProcessId"] != null ? Convert.ToInt32(obj["ParentProcessId"]) : 0;
-                                string name = Convert.ToString(obj["Name"] ?? "");
-                                string cmd = Convert.ToString(obj["CommandLine"] ?? "");
-                                long ws = obj["WorkingSetSize"] != null ? Convert.ToInt64(obj["WorkingSetSize"]) : 0L;
-
-                                long uptime = 0;
-                                object cdate = obj["CreationDate"];
-                                if (cdate != null)
-                                {
-                                    try
-                                    {
-                                        DateTime dt = ManagementDateTimeConverter.ToDateTime(Convert.ToString(cdate)).ToUniversalTime();
-                                        uptime = Math.Max(0L, (long)(nowUtc - dt).TotalSeconds);
-                                    }
-                                    catch { }
-                                }
-
-                                ProcNode node = new ProcNode();
-                                node.Pid = pid;
-                                node.Ppid = ppid;
-                                node.Name = name;
-                                node.NameLower = name.ToLowerInvariant();
-                                node.CmdLower = cmd.ToLowerInvariant();
-                                node.MemMb = ws / 1048576L;
-                                node.UptimeSec = uptime;
-
-                                string fKey, fName;
-                                if (TryClassify(node.NameLower, node.CmdLower, out fKey, out fName))
-                                {
-                                    node.FamilyKey = fKey;
-                                    node.FamilyName = fName;
-                                }
-
-                                byPid[pid] = node;
-                                List<int> list;
-                                if (!childrenByPid.TryGetValue(ppid, out list))
-                                {
-                                    list = new List<int>();
-                                    childrenByPid[ppid] = list;
-                                }
-                                list.Add(pid);
-                            }
-                            catch { }
-                            finally
-                            {
-                                IDisposable disp = obj as IDisposable;
-                                if (disp != null) disp.Dispose();
-                            }
-                        }
-                    }
-                }
+                byPid[node.Pid] = node;
+                KnownProcess known;
+                if (MayBeAgent(node.NameLower) && (!_known.TryGetValue(node.Pid, out known) || known.Ppid != node.Ppid || known.Name != node.NameLower)) unknown = true;
+                long mem;
+                if (procMemMb != null && procMemMb.TryGetValue(node.Pid, out mem)) node.MemMb = mem;
+                List<int> list;
+                if (!childrenByPid.TryGetValue(node.Ppid, out list)) childrenByPid[node.Ppid] = list = new List<int>();
+                list.Add(node.Pid);
             }
-            catch
+            if (unknown) ReadCommandLines();
+            foreach (int pid in new List<int>(_known.Keys))
             {
-                return result;
+                ProcNode node;
+                KnownProcess known = _known[pid];
+                if (!byPid.TryGetValue(pid, out node) || node.NameLower != known.Name || node.Ppid != known.Ppid) { _known.Remove(pid); continue; }
+                node.CmdLower = known.Command;
+                node.UptimeSec = Math.Max(0L, (long)(nowUtc - known.StartedUtc).TotalSeconds);
+                string fKey, fName;
+                if (TryClassify(node.NameLower, node.CmdLower, out fKey, out fName))
+                {
+                    node.FamilyKey = fKey;
+                    node.FamilyName = fName;
+                }
             }
 
             // Collect candidate roots and collapse any descendant that shares an ancestor of the same agent family

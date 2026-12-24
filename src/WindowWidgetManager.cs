@@ -3,6 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -31,16 +33,222 @@ namespace Arkuzo
         public long OrigExStyle;
         public Rectangle OrigRect;
         public bool OrigTopMost;
-        public int TopCropPx;
         public HashSet<IntPtr> ClippedSiblings = new HashSet<IntPtr>();
         public IntPtr LocationHook;
-        public int LastClipOuterW;
-        public int LastClipOuterH;
+        public Rectangle LastClipRect;
+        // Empty border the app leaves inside its window. Slots and outlines use the visible part.
+        public Padding Insets;
         public int OrigBackdropType;
         public int OrigDarkMode;
+        public PinnedContourOverlay Contour;
     }
 
-    internal sealed class WindowWidgetManager : IDisposable
+    internal sealed class PinnedContourOverlay : Form
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT { public int x, y; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct SIZE { public int cx, cy; }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        private struct BLENDFUNCTION
+        {
+            public byte BlendOp;
+            public byte BlendFlags;
+            public byte SourceConstantAlpha;
+            public byte AlphaFormat;
+        }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize,
+            IntPtr hdcSrc, ref POINT pprSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDC(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateCompatibleDC(IntPtr hDC);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteDC(IntPtr hdc);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr SelectObject(IntPtr hDC, IntPtr hObject);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+
+        private const int WS_EX_LAYERED = 0x00080000;
+        private const int WS_EX_TRANSPARENT = 0x00000020;
+        private const int WS_EX_TOOLWINDOW = 0x00000080;
+        private const int WS_EX_NOACTIVATE = 0x08000000;
+        private const int ULW_ALPHA = 0x00000002;
+        private const byte AC_SRC_OVER = 0x00;
+        private const byte AC_SRC_ALPHA = 0x01;
+        private const uint SWP_NOSIZE = 0x0001;
+        private const uint SWP_NOZORDER = 0x0004;
+        private const uint SWP_NOACTIVATE = 0x0010;
+        private const uint SWP_SHOWWINDOW = 0x0040;
+        private const int SW_HIDE = 0;
+        private const int SW_SHOWNOACTIVATE = 4;
+        private const int Pad = 3;
+
+        private int _lastW;
+        private int _lastH;
+        private bool _rendered;
+
+        // Solid background for apps that draw on the Windows 11 material, which is lost without a frame. Empty for all others.
+        internal readonly Color Fill;
+
+        public PinnedContourOverlay(Color fill)
+        {
+            Fill = fill;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+                return cp;
+            }
+        }
+
+        public void HideOverlay()
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            ShowWindow(Handle, SW_HIDE);
+        }
+
+        public void UpdateContour(Rectangle visibleScreenRect)
+        {
+            if (IsDisposed || visibleScreenRect.Width < 40 || visibleScreenRect.Height < 40) return;
+
+            int tx = visibleScreenRect.X - Pad;
+            int ty = visibleScreenRect.Y - Pad;
+            int tw = visibleScreenRect.Width + Pad * 2;
+            int th = visibleScreenRect.Height + Pad * 2;
+
+            if (!IsHandleCreated)
+            {
+                IntPtr unused = Handle;
+            }
+            ShowWindow(Handle, SW_SHOWNOACTIVATE);
+
+            if (_rendered && tw == _lastW && th == _lastH)
+            {
+                SetWindowPos(Handle, IntPtr.Zero, tx, ty, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                return;
+            }
+
+            _lastW = tw;
+            _lastH = th;
+            _rendered = true;
+
+            using (Bitmap bmp = new Bitmap(tw, th, PixelFormat.Format32bppPArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.Clear(Color.Transparent);
+
+                    float vw = visibleScreenRect.Width;
+                    float vh = visibleScreenRect.Height;
+
+                    using (GraphicsPath shadowPath = RoundedRectPath(Pad - 0.6f, Pad - 0.6f, vw + 1.2f, vh + 1.2f, 16.5f))
+                    using (Pen shadowPen = new Pen(Color.FromArgb(68, 0, 0, 0), 2.4f))
+                    {
+                        g.DrawPath(shadowPen, shadowPath);
+                    }
+
+                    using (GraphicsPath collarPath = RoundedRectPath(Pad, Pad, vw, vh, 16.0f))
+                    using (Pen collarPen = new Pen(Color.FromArgb(150, 11, 15, 24), 1.8f))
+                    using (Brush fillBrush = new SolidBrush(Fill))
+                    {
+                        if (!Fill.IsEmpty) g.FillPath(fillBrush, collarPath);
+                        g.DrawPath(collarPen, collarPath);
+                    }
+
+                    using (GraphicsPath rimPath = RoundedRectPath(Pad + 0.55f, Pad + 0.55f, vw - 1.1f, vh - 1.1f, 15.5f))
+                    using (LinearGradientBrush rimBrush = new LinearGradientBrush(
+                        new PointF(0f, 0f), new PointF(tw, th),
+                        Color.FromArgb(68, 255, 255, 255),
+                        Color.FromArgb(26, 255, 255, 255)))
+                    using (Pen rimPen = new Pen(rimBrush, 1.15f))
+                    {
+                        g.DrawPath(rimPen, rimPath);
+                    }
+                }
+
+                IntPtr screenDc = IntPtr.Zero;
+                IntPtr memDc = IntPtr.Zero;
+                IntPtr hBitmap = IntPtr.Zero;
+                IntPtr oldBitmap = IntPtr.Zero;
+                try
+                {
+                    screenDc = GetDC(IntPtr.Zero);
+                    memDc = CreateCompatibleDC(screenDc);
+                    hBitmap = bmp.GetHbitmap(Color.FromArgb(0));
+                    oldBitmap = SelectObject(memDc, hBitmap);
+
+                    SIZE size = new SIZE { cx = tw, cy = th };
+                    POINT topPos = new POINT { x = tx, y = ty };
+                    POINT ptSrc = new POINT { x = 0, y = 0 };
+                    BLENDFUNCTION blend = new BLENDFUNCTION
+                    {
+                        BlendOp = AC_SRC_OVER,
+                        BlendFlags = 0,
+                        SourceConstantAlpha = 255,
+                        AlphaFormat = AC_SRC_ALPHA
+                    };
+                    UpdateLayeredWindow(Handle, screenDc, ref topPos, ref size, memDc, ref ptSrc, 0, ref blend, ULW_ALPHA);
+                }
+                finally
+                {
+                    if (oldBitmap != IntPtr.Zero) SelectObject(memDc, oldBitmap);
+                    if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
+                    if (memDc != IntPtr.Zero) DeleteDC(memDc);
+                    if (screenDc != IntPtr.Zero) ReleaseDC(IntPtr.Zero, screenDc);
+                }
+            }
+        }
+
+        private static GraphicsPath RoundedRectPath(float x, float y, float w, float h, float r)
+        {
+            GraphicsPath gp = new GraphicsPath();
+            float d = Math.Min(r * 2f, Math.Min(w, h));
+            if (d <= 0.5f)
+            {
+                gp.AddRectangle(new RectangleF(x, y, w, h));
+                return gp;
+            }
+            gp.AddArc(x, y, d, d, 180, 90);
+            gp.AddArc(x + w - d, y, d, d, 270, 90);
+            gp.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+            gp.AddArc(x, y + h - d, d, d, 90, 90);
+            gp.CloseFigure();
+            return gp;
+        }
+    }
+
+    internal sealed partial class WindowWidgetManager : IDisposable
     {
         private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
         private delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
@@ -73,7 +281,7 @@ namespace Arkuzo
         private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
         [DllImport("user32.dll")]
-        private static extern bool IsWindow(IntPtr hWnd);
+        internal static extern bool IsWindow(IntPtr hWnd);
 
         [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
@@ -219,6 +427,7 @@ namespace Arkuzo
         private const int SW_SHOWMINNOACTIVE = 7;
         private const int SW_RESTORE = 9;
         private const uint WM_SIZE = 0x0005;
+        private const uint WM_CANCELMODE = 0x001F;
         private const uint WM_GETICON = 0x007F;
         private const uint WM_SYSCOMMAND = 0x0112;
         private const int SC_MINIMIZE = 0xF020;
@@ -245,10 +454,12 @@ namespace Arkuzo
         private const int DWMSBT_NONE = 1;
         private const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
         private const int DWMWA_COLOR_DEFAULT = unchecked((int)0xFFFFFFFF);
-        private const int DWMWCP_ROUND = 2;
+        private const int DWMWCP_DEFAULT = 0;
+        private const int DWMWCP_DONOTROUND = 1;
         private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
         private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+        private const uint EVENT_SYSTEM_MOVESIZESTART = 0x000A;
         private const uint EVENT_SYSTEM_MOVESIZEEND = 0x000B;
         private const uint EVENT_SYSTEM_MINIMIZEEND = 0x0017;
         private const uint EVENT_OBJECT_DESTROY = 0x8001;
@@ -339,7 +550,7 @@ namespace Arkuzo
             if (_hooks.Count > 0) return;
             uint flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
             IntPtr h1 = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventProc, 0, 0, flags);
-            IntPtr h2 = SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND, IntPtr.Zero, _winEventProc, 0, 0, flags);
+            IntPtr h2 = SetWinEventHook(EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND, IntPtr.Zero, _winEventProc, 0, 0, flags);
             IntPtr h3 = SetWinEventHook(EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, _winEventProc, 0, 0, flags);
             IntPtr h4 = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_DESTROY, IntPtr.Zero, _winEventProc, 0, 0, flags);
             if (h1 != IntPtr.Zero) _hooks.Add(h1);
@@ -368,6 +579,7 @@ namespace Arkuzo
                     string id = closed.Config.Id;
                     _active.Remove(id);
                     RemovePerPinnedHook(closed);
+                    DisposeContour(closed);
                     _lastManualClose[id] = DateTime.UtcNow;
                     SaveRestoreState();
                     if (_inAdjustMode && PinnedWindowClosed != null)
@@ -403,7 +615,7 @@ namespace Arkuzo
                     if (pinnedFg != null && !_inAdjustMode)
                     {
                         // Keep pinned window above wallpaper at bottom z-order
-                        PushToDesktopBottom(pinnedFg.Hwnd);
+                        PushToDesktopBottom(pinnedFg);
                     }
                 }
                 if (_active.Count > 0 && !_inAdjustMode)
@@ -423,6 +635,15 @@ namespace Arkuzo
                 return;
             }
 
+            // Pinned windows only move in Adjust Mode: stop a drag as it starts and undo what got through.
+            if ((eventType == EVENT_SYSTEM_MOVESIZESTART || eventType == EVENT_SYSTEM_MOVESIZEEND) && !_inAdjustMode)
+            {
+                ActivePinnedWindow moved = FindActiveByHwnd(hwnd);
+                if (moved != null && eventType == EVENT_SYSTEM_MOVESIZESTART) PostMessage(hwnd, WM_CANCELMODE, IntPtr.Zero, IntPtr.Zero);
+                else if (moved != null) EnsurePinnedAppearance(moved, true);
+                return;
+            }
+
             if (eventType == EVENT_SYSTEM_MOVESIZEEND && _inAdjustMode && hwnd != IntPtr.Zero && idObject == 0)
             {
                 if (IsPinnedWindow(hwnd)) return;
@@ -439,7 +660,7 @@ namespace Arkuzo
                 PinnedWindowConfig cfg = PinWindow(hwnd, rect);
                 if (cfg != null && ExternalWindowDropped != null)
                 {
-                    ExternalWindowDropped(cfg, rect);
+                    ExternalWindowDropped(cfg, GetPinnedRects()[cfg.Id]);
                 }
             }
         }
@@ -478,7 +699,9 @@ namespace Arkuzo
                     continue;
                 }
 
-                if (!cfg.AutoLaunch) continue;
+                if (!cfg.AutoLaunch || (cfg.NeedsAdmin && !Elevation.IsAdmin)) continue;
+                // Already running, but with administrator rights we lack: starting it again would not help.
+                if (FindMatchingWindow(cfg) != IntPtr.Zero) continue;
 
                 string aumid = ResolveLaunchAumid(cfg);
                 bool hasExe = !string.IsNullOrEmpty(cfg.ExePath) && File.Exists(cfg.ExePath);
@@ -498,18 +721,14 @@ namespace Arkuzo
                 _lastLaunchAttempt[cfg.Id] = now;
                 try
                 {
-                    ProcessStartInfo psi;
                     if (!string.IsNullOrEmpty(aumid))
                     {
-                        psi = new ProcessStartInfo("explorer.exe", "shell:AppsFolder\\" + aumid);
-                        psi.UseShellExecute = true;
+                        Process.Start(new ProcessStartInfo("explorer.exe", "shell:AppsFolder\\" + aumid) { UseShellExecute = true });
                     }
                     else
                     {
-                        psi = new ProcessStartInfo(cfg.ExePath);
-                        psi.UseShellExecute = true;
+                        Elevation.OpenAsUser(cfg.ExePath);
                     }
-                    Process.Start(psi);
                     _pendingAutoBind.Add(cfg.Id);
                     needWatch = true;
                 }
@@ -582,9 +801,23 @@ namespace Arkuzo
             }
         }
 
+        internal void RepositionPinned()
+        {
+            if (_disposed || _inAdjustMode) return;
+            foreach (ActivePinnedWindow apw in _active.Values)
+            {
+                EnsurePinnedAppearance(apw, true);
+            }
+        }
+
         internal void EnsurePinnedAppearance(ActivePinnedWindow apw, bool forceReposition)
         {
-            if (apw == null || !IsWindow(apw.Hwnd) || IsIconic(apw.Hwnd)) return;
+            if (apw == null || !IsWindow(apw.Hwnd)) return;
+            if (IsIconic(apw.Hwnd) || !IsWindowVisible(apw.Hwnd))
+            {
+                if (apw.Contour != null) apw.Contour.HideOverlay();
+                return;
+            }
             long curStyle = GetWindowLongPtr64(apw.Hwnd, GWL_STYLE).ToInt64();
             long framelessMask = WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER | WS_MAXIMIZE | WS_MINIMIZE;
             bool styleReset = (curStyle & (WS_CAPTION | WS_THICKFRAME | WS_BORDER)) != 0;
@@ -598,24 +831,22 @@ namespace Arkuzo
             if (forceReposition || styleReset)
             {
                 ApplyFramelessDwmAttributes(apw.Hwnd);
-                Rectangle outer = VisibleToOuterRect(ToScreenRect(apw.Config), apw.TopCropPx);
-                bool restoreThick = (apw.OrigStyle & WS_THICKFRAME) != 0;
                 long framelessStyle = GetWindowLongPtr64(apw.Hwnd, GWL_STYLE).ToInt64() & ~framelessMask;
-                ResizeFramelessWindow(apw.Hwnd, HWND_BOTTOM, outer, framelessStyle, restoreThick);
-                ApplyCleanClipRegion(apw);
+                PlaceVisible(apw, HWND_BOTTOM, ToScreenRect(MonitorLayout.Current(), apw.Config), framelessStyle);
                 return;
             }
 
             RECT rgnBox;
             int rgnType = GetWindowRgnBox(apw.Hwnd, out rgnBox);
             RECT wr;
-            int curW = 0, curH = 0;
-            if (GetWindowRect(apw.Hwnd, out wr))
+            GetWindowRect(apw.Hwnd, out wr);
+            // Some apps move themselves while dragged. Only the position counts: fighting over the size could loop.
+            if (new Point(wr.Left, wr.Top) != apw.LastClipRect.Location)
             {
-                curW = wr.Right - wr.Left;
-                curH = wr.Bottom - wr.Top;
+                EnsurePinnedAppearance(apw, true);
+                return;
             }
-            if (rgnType == 0 || curW != apw.LastClipOuterW || curH != apw.LastClipOuterH)
+            if (rgnType == 0 || Rectangle.FromLTRB(wr.Left, wr.Top, wr.Right, wr.Bottom) != apw.LastClipRect)
             {
                 ApplyFramelessDwmAttributes(apw.Hwnd);
                 ApplyCleanClipRegion(apw);
@@ -684,12 +915,11 @@ namespace Arkuzo
                     RECT r;
                     if (GetWindowRect(apw.Hwnd, out r))
                     {
-                        Rectangle outer = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
-                        map[cfg.Id] = OuterToVisibleRect(outer, apw.TopCropPx);
+                        map[cfg.Id] = ToVisible(r, apw.Insets);
                         continue;
                     }
                 }
-                map[cfg.Id] = ToScreenRect(cfg);
+                map[cfg.Id] = ToScreenRect(MonitorLayout.Current(), cfg);
             }
             return map;
         }
@@ -749,6 +979,7 @@ namespace Arkuzo
             if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return null;
             ActivePinnedWindow already = FindActiveByHwnd(hwnd);
             if (already != null) return already.Config;
+            if (!CanControl(hwnd)) return null;
 
             uint pid;
             GetWindowThreadProcessId(hwnd, out pid);
@@ -781,7 +1012,8 @@ namespace Arkuzo
             cfg.ClassName = GetWindowClass(hwnd);
             cfg.Aumid = TryGetProcessAumid(pid);
             cfg.AutoLaunch = true;
-            ApplyScreenRectToConfig(cfg, targetRect);
+            cfg.NeedsAdmin = Elevation.IsAdminProcess(pid);
+            ApplyScreenRectToConfig(MonitorLayout.Current(), cfg, targetRect);
 
             ActivePinnedWindow apw = new ActivePinnedWindow();
             apw.Config = cfg;
@@ -791,7 +1023,6 @@ namespace Arkuzo
             apw.OrigExStyle = origExStyle;
             apw.OrigRect = origRect;
             apw.OrigTopMost = (origExStyle & WS_EX_TOPMOST) != 0;
-            apw.TopCropPx = ComputeTopBarCropPx(hwnd, cfg.ClassName, cfg.ProcessName);
             CaptureOrigDwmAttributes(apw);
 
             _active[cfg.Id] = apw;
@@ -802,8 +1033,7 @@ namespace Arkuzo
             RECT actualR;
             if (GetWindowRect(hwnd, out actualR))
             {
-                Rectangle outerActual = Rectangle.FromLTRB(actualR.Left, actualR.Top, actualR.Right, actualR.Bottom);
-                ApplyScreenRectToConfig(cfg, OuterToVisibleRect(outerActual, apw.TopCropPx));
+                ApplyScreenRectToConfig(MonitorLayout.Current(), cfg, ToVisible(actualR, apw.Insets));
             }
 
             _store.SaveConfig();
@@ -812,10 +1042,16 @@ namespace Arkuzo
             return cfg;
         }
 
+        // Windows refuses even a call that changes nothing when the window belongs to an admin app and we are not one.
+        internal static bool CanControl(IntPtr hwnd)
+        {
+            return SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+
         private void BindExistingWindow(PinnedWindowConfig cfg, IntPtr hwnd)
         {
-            if (cfg == null || hwnd == IntPtr.Zero || !IsWindow(hwnd)) return;
-            Rectangle origRect = GetNormalWindowRect(hwnd, ToScreenRect(cfg));
+            if (cfg == null || hwnd == IntPtr.Zero || !IsWindow(hwnd) || !CanControl(hwnd)) return;
+            Rectangle origRect = GetNormalWindowRect(hwnd, ToScreenRect(MonitorLayout.Current(), cfg));
             if (IsIconic(hwnd) || IsZoomed(hwnd))
             {
                 ShowWindow(hwnd, SW_SHOWNORMAL);
@@ -843,12 +1079,11 @@ namespace Arkuzo
             apw.OrigExStyle = origExStyle;
             apw.OrigRect = origRect;
             apw.OrigTopMost = (origExStyle & WS_EX_TOPMOST) != 0;
-            apw.TopCropPx = ComputeTopBarCropPx(hwnd, cfg.ClassName, cfg.ProcessName);
             CaptureOrigDwmAttributes(apw);
 
             _active[cfg.Id] = apw;
             InstallPerPinnedHook(apw);
-            Rectangle targetRect = ToScreenRect(cfg);
+            Rectangle targetRect = ToScreenRect(MonitorLayout.Current(), cfg);
             ApplyPinnedWindowStyles(apw, targetRect);
             SaveRestoreState();
             ScheduleChildFillSettle(apw);
@@ -861,27 +1096,24 @@ namespace Arkuzo
             if (!_active.TryGetValue(id, out apw) || !IsWindow(apw.Hwnd))
             {
                 PinnedWindowConfig cfg = FindConfig(id);
-                if (cfg != null) ApplyScreenRectToConfig(cfg, targetRect);
+                if (cfg != null) ApplyScreenRectToConfig(MonitorLayout.Current(), cfg, targetRect);
                 return targetRect;
             }
 
             if (IsZoomed(apw.Hwnd)) ShowWindow(apw.Hwnd, SW_SHOWNORMAL);
 
             IntPtr zAfter = _inAdjustMode ? HWND_NOTOPMOST : HWND_BOTTOM;
-            bool restoreThick = (apw.OrigStyle & WS_THICKFRAME) != 0;
             long curStyle = GetWindowLongPtr64(apw.Hwnd, GWL_STYLE).ToInt64();
             long framelessStyle = curStyle & ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER | WS_MAXIMIZE | WS_MINIMIZE);
 
-            Rectangle outerTarget = VisibleToOuterRect(targetRect, apw.TopCropPx);
-            ResizeFramelessWindow(apw.Hwnd, zAfter, outerTarget, framelessStyle, restoreThick);
-            ApplyCleanClipRegion(apw);
+            PlaceVisible(apw, zAfter, targetRect, framelessStyle);
 
             RECT actualR;
             Rectangle actualVisible = GetWindowRect(apw.Hwnd, out actualR)
-                ? OuterToVisibleRect(Rectangle.FromLTRB(actualR.Left, actualR.Top, actualR.Right, actualR.Bottom), apw.TopCropPx)
+                ? ToVisible(actualR, apw.Insets)
                 : targetRect;
 
-            ApplyScreenRectToConfig(apw.Config, actualVisible);
+            ApplyScreenRectToConfig(MonitorLayout.Current(), apw.Config, actualVisible);
             return actualVisible;
         }
 
@@ -893,6 +1125,7 @@ namespace Arkuzo
             {
                 _active.Remove(id);
                 RemovePerPinnedHook(apw);
+                DisposeContour(apw);
                 RestoreOriginalWindowState(apw, minimizeAfterRestore);
             }
             for (int i = _store.PinnedWindows.Count - 1; i >= 0; i--)
@@ -926,8 +1159,9 @@ namespace Arkuzo
             foreach (ActivePinnedWindow apw in _active.Values)
             {
                 if (!IsWindow(apw.Hwnd)) continue;
+                if (active && apw.Contour != null) apw.Contour.HideOverlay();
                 if (IsIconic(apw.Hwnd)) ShowWindow(apw.Hwnd, SW_SHOWNOACTIVATE);
-                Rectangle r = VisibleToOuterRect(ToScreenRect(apw.Config), apw.TopCropPx);
+                Rectangle r = ToOuter(ToScreenRect(MonitorLayout.Current(), apw.Config), apw.Insets);
                 SetWindowPos(apw.Hwnd, active ? HWND_NOTOPMOST : HWND_BOTTOM, r.X, r.Y, r.Width, r.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                 ApplyCleanClipRegion(apw);
             }
@@ -951,7 +1185,6 @@ namespace Arkuzo
             bool toggleHide = _store.HidePinnedFromTaskbar && ((apw.OrigExStyle & WS_EX_TOOLWINDOW) == 0);
             if (toggleHide) ShowWindow(hwnd, SW_HIDE);
 
-            bool restoreThick = (apw.OrigStyle & WS_THICKFRAME) != 0;
             SetWindowLongPtr64(hwnd, GWL_STYLE, new IntPtr(newStyle));
             SetWindowLongPtr64(hwnd, GWL_EXSTYLE, new IntPtr(newExStyle));
 
@@ -960,15 +1193,13 @@ namespace Arkuzo
             if (toggleHide) ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 
             IntPtr zAfter = _inAdjustMode ? HWND_NOTOPMOST : HWND_BOTTOM;
-            Rectangle outerTarget = VisibleToOuterRect(targetRect, apw.TopCropPx);
-            ResizeFramelessWindow(hwnd, zAfter, outerTarget, newStyle, restoreThick);
+            PlaceVisible(apw, zAfter, targetRect, newStyle);
 
             RECT actualR;
             if (GetWindowRect(hwnd, out actualR))
             {
-                Rectangle scr = Screen.PrimaryScreen.Bounds;
-                Rectangle outerActual = Rectangle.FromLTRB(actualR.Left, actualR.Top, actualR.Right, actualR.Bottom);
-                Rectangle vis = OuterToVisibleRect(outerActual, apw.TopCropPx);
+                Rectangle scr = MonitorLayout.Find(MonitorLayout.Current(), apw.Config.Monitor).Bounds;
+                Rectangle vis = ToVisible(actualR, apw.Insets);
                 int vx = vis.X;
                 int vy = vis.Y;
                 int vw = vis.Width;
@@ -978,11 +1209,35 @@ namespace Arkuzo
                 if (vy + vh > scr.Bottom - 8) { vy = Math.Max(scr.Top + 8, scr.Bottom - 8 - vh); shifted = true; }
                 if (shifted)
                 {
-                    Rectangle shiftedOuter = VisibleToOuterRect(new Rectangle(vx, vy, vw, vh), apw.TopCropPx);
-                    SetWindowPos(hwnd, zAfter, shiftedOuter.X, shiftedOuter.Y, shiftedOuter.Width, shiftedOuter.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    Rectangle outer = ToOuter(new Rectangle(vx, vy, vw, vh), apw.Insets);
+                    SetWindowPos(hwnd, zAfter, outer.X, outer.Y, outer.Width, outer.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                    ApplyCleanClipRegion(apw);
                 }
             }
-            ApplyCleanClipRegion(apw);
+        }
+
+        private static Rectangle ToVisible(RECT outer, Padding p)
+        {
+            return Rectangle.FromLTRB(outer.Left + p.Left, outer.Top + p.Top, outer.Right - p.Right, outer.Bottom - p.Bottom);
+        }
+
+        private static Rectangle ToOuter(Rectangle visible, Padding p)
+        {
+            return Rectangle.FromLTRB(visible.Left - p.Left, visible.Top - p.Top, visible.Right + p.Right, visible.Bottom + p.Bottom);
+        }
+
+        // Sizes the window so that its visible part fills the rectangle.
+        private void PlaceVisible(ActivePinnedWindow apw, IntPtr zAfter, Rectangle visible, long framelessStyle)
+        {
+            bool restoreThick = (apw.OrigStyle & WS_THICKFRAME) != 0;
+            // The border is only known once the window has its new size (and DPI), so a change needs a second pass.
+            for (int pass = 0; pass < 2; pass++)
+            {
+                Padding before = apw.Insets;
+                ResizeFramelessWindow(apw.Hwnd, zAfter, ToOuter(visible, before), framelessStyle, restoreThick);
+                ApplyCleanClipRegion(apw);
+                if (apw.Insets == before) return;
+            }
         }
 
         private static void ResizeFramelessWindow(IntPtr hwnd, IntPtr zAfter, Rectangle targetRect, long framelessStyle, bool allowThickFallback)
@@ -1092,85 +1347,15 @@ namespace Arkuzo
                         RedrawWindow(apw.Hwnd, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW);
                     }
                 }
+                Padding before = apw.Insets;
                 ApplyCleanClipRegion(apw);
+                if (apw.Insets != before)
+                {
+                    PlaceVisible(apw, _inAdjustMode ? HWND_NOTOPMOST : HWND_BOTTOM, ToScreenRect(MonitorLayout.Current(), apw.Config),
+                        GetWindowLongPtr64(apw.Hwnd, GWL_STYLE).ToInt64());
+                }
             };
             t.Start();
-        }
-
-        internal static int ComputeTopBarCropPx(IntPtr hwnd, string className, string procName)
-        {
-            int basePx = 0;
-            string cls = className ?? "";
-            string proc = procName ?? "";
-
-            if (cls.Equals("WinUIDesktopWin32WindowClass", StringComparison.OrdinalIgnoreCase) ||
-                cls.Equals("ApplicationFrameWindow", StringComparison.OrdinalIgnoreCase) ||
-                proc.StartsWith("WhatsApp", StringComparison.OrdinalIgnoreCase))
-            {
-                basePx = 42;
-            }
-            else if (cls.Equals("CASCADIA_HOSTING_WINDOW_CLASS", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("WindowsTerminal", StringComparison.OrdinalIgnoreCase))
-            {
-                basePx = 38;
-            }
-            else if (cls.Equals("SDL_app", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("steamwebhelper", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("steam", StringComparison.OrdinalIgnoreCase))
-            {
-                basePx = 38;
-            }
-            else if (proc.Equals("Antigravity", StringComparison.OrdinalIgnoreCase))
-            {
-                basePx = 48;
-            }
-            else if (cls.Equals("Chrome_WidgetWin_1", StringComparison.OrdinalIgnoreCase) ||
-                     cls.Equals("Chrome_WidgetWin_0", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Discord", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Spotify", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Code", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("chrome", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("msedge", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("brave", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("opera", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("vivaldi", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Slack", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Notion", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Obsidian", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("ms-teams", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Telegram", StringComparison.OrdinalIgnoreCase) ||
-                     proc.Equals("Zed", StringComparison.OrdinalIgnoreCase))
-            {
-                basePx = 40;
-            }
-
-            if (basePx <= 0) return 0;
-
-            double scale = 1.0;
-            try
-            {
-                if (hwnd != IntPtr.Zero)
-                {
-                    uint dpi = GetDpiForWindow(hwnd);
-                    if (dpi >= 96) scale = dpi / 96.0;
-                }
-            }
-            catch { }
-            return (int)Math.Round(basePx * scale);
-        }
-
-        private static Rectangle VisibleToOuterRect(Rectangle visible, int topCrop)
-        {
-            int crop = Math.Max(0, topCrop);
-            if (crop == 0) return visible;
-            return new Rectangle(visible.X, visible.Y - crop, visible.Width, visible.Height + crop);
-        }
-
-        private static Rectangle OuterToVisibleRect(Rectangle outer, int topCrop)
-        {
-            int crop = Math.Max(0, Math.Min(topCrop, Math.Max(0, outer.Height - 60)));
-            if (crop == 0) return outer;
-            return new Rectangle(outer.X, outer.Y + crop, outer.Width, outer.Height - crop);
         }
 
         private void ApplyCleanClipRegion(ActivePinnedWindow apw)
@@ -1206,9 +1391,6 @@ namespace Arkuzo
                 if (cby > clipTop + 60 && cby <= outerH) clipBottom = Math.Min(clipBottom, cby);
             }
 
-            int desiredTop = clientTop + Math.Max(0, apw.TopCropPx);
-            clipTop = Math.Max(clipTop, Math.Min(desiredTop, Math.Max(0, clipBottom - 60)));
-
             int clientW = Math.Max(1, clipRight - clipLeft);
             int clientH = Math.Max(1, clipBottom - clientTop);
             int bestArea = 0;
@@ -1240,11 +1422,9 @@ namespace Arkuzo
             if (bestArea > 0)
             {
                 int cLeft = bestChild.Left - wr.Left;
-                int cTop = bestChild.Top - wr.Top;
                 int cRight = bestChild.Right - wr.Left;
                 int cBottom = bestChild.Bottom - wr.Top;
                 if (cLeft > clipLeft && (cLeft - clipLeft) <= 40) clipLeft = cLeft;
-                if (cTop > clipTop && (cTop - clipTop) <= 110) clipTop = cTop;
                 if (cRight < clipRight && (clipRight - cRight) <= 64) clipRight = cRight;
                 if (cBottom < clipBottom && (clipBottom - cBottom) <= 64) clipBottom = cBottom;
             }
@@ -1260,6 +1440,7 @@ namespace Arkuzo
                 catch { }
                 int pad = (int)Math.Round(8 * dpiScale);
                 clipLeft += pad;
+                clipTop += pad;
                 clipRight -= pad;
                 clipBottom -= pad;
             }
@@ -1267,10 +1448,10 @@ namespace Arkuzo
             if (clipRight - clipLeft < 60) { clipLeft = 0; clipRight = outerW; }
             if (clipBottom - clipTop < 60) { clipTop = 0; clipBottom = outerH; }
 
-            apw.LastClipOuterW = outerW;
-            apw.LastClipOuterH = outerH;
+            apw.Insets = new Padding(clipLeft, clipTop, outerW - clipRight, outerH - clipBottom);
+            apw.LastClipRect = Rectangle.FromLTRB(wr.Left, wr.Top, wr.Right, wr.Bottom);
 
-            IntPtr hRgn = CreateRoundRectRgn(clipLeft, clipTop, clipRight + 1, clipBottom + 1, 24, 24);
+            IntPtr hRgn = CreateRoundRectRgn(clipLeft, clipTop, clipRight + 1, clipBottom + 1, 32, 32);
             if (hRgn != IntPtr.Zero)
             {
                 if (SetWindowRgn(apw.Hwnd, hRgn, true) == 0)
@@ -1311,7 +1492,7 @@ namespace Arkuzo
                         int sbottom = (wr.Top + clipBottom) - sr.Top;
                         if (sright - sl >= 60 && sbottom - st >= 60)
                         {
-                            IntPtr sibRgn = CreateRoundRectRgn(sl, st, sright + 1, sbottom + 1, 24, 24);
+                            IntPtr sibRgn = CreateRoundRectRgn(sl, st, sright + 1, sbottom + 1, 32, 32);
                             if (sibRgn != IntPtr.Zero)
                             {
                                 if (SetWindowRgn(sibHwnd, sibRgn, true) == 0)
@@ -1328,6 +1509,55 @@ namespace Arkuzo
                     return true;
                 }, IntPtr.Zero);
             }
+
+            SyncContourForPinned(apw, new Rectangle(wr.Left + clipLeft, wr.Top + clipTop, clipRight - clipLeft, clipBottom - clipTop));
+        }
+
+        private static void DisposeContour(ActivePinnedWindow apw)
+        {
+            if (apw == null || apw.Contour == null) return;
+            try
+            {
+                if (!apw.Contour.IsDisposed)
+                {
+                    apw.Contour.HideOverlay();
+                    apw.Contour.Dispose();
+                }
+            }
+            catch { }
+            apw.Contour = null;
+        }
+
+        private void SyncContourForPinned(ActivePinnedWindow apw, Rectangle visibleScreenRect)
+        {
+            bool usesMaterial = apw != null && apw.OrigBackdropType > DWMSBT_NONE;
+            if (_disposed || (_inAdjustMode && !usesMaterial) || apw == null || !IsWindow(apw.Hwnd) || !IsWindowVisible(apw.Hwnd) || IsIconic(apw.Hwnd))
+            {
+                if (apw != null && apw.Contour != null) apw.Contour.HideOverlay();
+                return;
+            }
+
+            if (apw.Contour == null || apw.Contour.IsDisposed)
+            {
+                apw.Contour = new PinnedContourOverlay(!usesMaterial ? Color.Empty : apw.OrigDarkMode != 0 ? Color.FromArgb(32, 32, 32) : Color.FromArgb(243, 243, 243));
+            }
+            apw.Contour.UpdateContour(visibleScreenRect);
+            if (_inAdjustMode)
+            {
+                SetWindowPos(apw.Contour.Handle, apw.Hwnd, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                return;
+            }
+            PushToDesktopBottom(apw);
+        }
+
+        internal IntPtr GetContourHandleForTest(string id)
+        {
+            ActivePinnedWindow apw;
+            if (string.IsNullOrEmpty(id) || !_active.TryGetValue(id, out apw) || apw.Contour == null || apw.Contour.IsDisposed || !apw.Contour.IsHandleCreated)
+            {
+                return IntPtr.Zero;
+            }
+            return apw.Contour.Handle;
         }
 
         private void ApplyTaskbarVisibility(ActivePinnedWindow apw, bool hide)
@@ -1372,6 +1602,8 @@ namespace Arkuzo
                 DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref origDark, sizeof(int));
                 int defBorder = DWMWA_COLOR_DEFAULT;
                 DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref defBorder, sizeof(int));
+                int defCorner = DWMWCP_DEFAULT;
+                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref defCorner, sizeof(int));
             }
             catch { }
             foreach (IntPtr sib in apw.ClippedSiblings)
@@ -1438,14 +1670,27 @@ namespace Arkuzo
                 DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
                 int noBorder = DWMWA_COLOR_NONE;
                 DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref noBorder, sizeof(int));
+                // Windows 11 corner rounding also draws a ring and shadow around the outer window size.
+                int noRound = DWMWCP_DONOTROUND;
+                DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref noRound, sizeof(int));
             }
             catch { }
         }
 
-        private void PushToDesktopBottom(IntPtr hwnd)
+        private void PushToDesktopBottom(ActivePinnedWindow apw)
         {
-            if (!IsWindow(hwnd)) return;
-            SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if (apw == null || !IsWindow(apw.Hwnd)) return;
+            if (apw.Contour != null && !apw.Contour.IsDisposed && apw.Contour.IsHandleCreated && !_inAdjustMode)
+            {
+                // A solid background belongs behind the app, a plain outline on top of it.
+                if (apw.Contour.Fill != Color.Empty) SetWindowPos(apw.Hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+                SetWindowPos(apw.Contour.Handle, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                if (apw.Contour.Fill == Color.Empty) SetWindowPos(apw.Hwnd, apw.Contour.Handle, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            else
+            {
+                SetWindowPos(apw.Hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
         }
 
         private bool IsEligibleCandidate(IntPtr hwnd, bool allowMinimized)
@@ -1554,10 +1799,12 @@ namespace Arkuzo
             return null;
         }
 
-        private static void ApplyScreenRectToConfig(PinnedWindowConfig cfg, Rectangle rect)
+        internal static void ApplyScreenRectToConfig(List<MonitorArea> areas, PinnedWindowConfig cfg, Rectangle rect)
         {
             if (cfg == null || rect.X <= -16000 || rect.Y <= -16000 || rect.Width < 120 || rect.Height < 80) return;
-            Rectangle scr = Screen.PrimaryScreen.Bounds;
+            MonitorArea area = MonitorLayout.Of(areas, rect, false);
+            Rectangle scr = area.Bounds;
+            cfg.Monitor = area.Device;
             int sw = Math.Max(1, scr.Width);
             int sh = Math.Max(1, scr.Height);
             double w = Math.Max(0.10, Math.Min(0.95, (double)rect.Width / sw));
@@ -1627,9 +1874,9 @@ namespace Arkuzo
             return "";
         }
 
-        private static Rectangle ToScreenRect(PinnedWindowConfig cfg)
+        internal static Rectangle ToScreenRect(List<MonitorArea> areas, PinnedWindowConfig cfg)
         {
-            Rectangle scr = Screen.PrimaryScreen.Bounds;
+            Rectangle scr = MonitorLayout.Find(areas, cfg.Monitor).Bounds;
             int x = scr.X + (int)Math.Round(cfg.X * scr.Width);
             int y = scr.Y + (int)Math.Round(cfg.Y * scr.Height);
             int w = Math.Max(180, (int)Math.Round(cfg.W * scr.Width));
@@ -1783,7 +2030,7 @@ namespace Arkuzo
                 }
                 File.WriteAllText(_restorePath, _json.Serialize(list), Encoding.UTF8);
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Remembering pinned windows", ex); }
         }
 
         private void RecoverOrphanedWindows()
@@ -1818,7 +2065,7 @@ namespace Arkuzo
                 }
                 File.Delete(_restorePath);
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Restoring pinned windows", ex); }
         }
 
         public void Dispose()
@@ -1855,6 +2102,7 @@ namespace Arkuzo
             for (int i = 0; i < copy.Count; i++)
             {
                 RemovePerPinnedHook(copy[i]);
+                DisposeContour(copy[i]);
                 RestoreOriginalWindowState(copy[i], false);
             }
             try { if (File.Exists(_restorePath)) File.Delete(_restorePath); } catch { }

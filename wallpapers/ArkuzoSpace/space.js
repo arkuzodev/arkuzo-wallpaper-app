@@ -14,24 +14,32 @@
 
   var THEMES = {
     'Singularity': {
+      view: [0.40, 0.51, 0.21, 0.205], inc: 0.33,                // centre x and y, tilt, size; how far the disk is opened
+      sky: 'milkyway', drift: [0.02, -0.06, 0.55, 0.42],          // photograph, shift, turn and brightness
       tintCore: [1.0, 1.0, 1.0],
       tintMid: [0.89, 0.92, 0.96],
       tintNeb: [0.84, 0.88, 0.94],
       fallback: 'radial-gradient(circle at 40% 51%, #000 0%, #000 18%, rgba(255,255,255,0.55) 19.5%, rgba(160,175,200,0.12) 32%, #000 58%)'
     },
     'Gargantua': {
+      view: [0.50, 0.47, 0.055, 0.262], inc: 0.17,                // centre x and y, tilt, size; how far the disk is opened
+      sky: 'milkyway', drift: [-0.10, 0.10, -0.45, 0.34],          // photograph, shift, turn and brightness
       tintCore: [1.0, 0.96, 0.88],
       tintMid: [1.0, 0.75, 0.44],
       tintNeb: [0.76, 0.62, 0.50],
       fallback: 'radial-gradient(circle at 40% 51%, #000 0%, #000 18%, rgba(255,210,150,0.55) 19.5%, rgba(180,110,60,0.12) 32%, #000 58%)'
     },
     'Cryo Rift': {
+      view: [0.62, 0.55, -0.34, 0.165], inc: 0.46,                // centre x and y, tilt, size; how far the disk is opened
+      sky: 'nebula', drift: [-0.10, 0.04, 0.0, 1.5],          // photograph, shift, turn and brightness
       tintCore: [0.95, 0.99, 1.0],
       tintMid: [0.58, 0.86, 1.0],
       tintNeb: [0.46, 0.72, 0.92],
       fallback: 'radial-gradient(circle at 40% 51%, #000 0%, #000 18%, rgba(150,220,255,0.55) 19.5%, rgba(60,120,180,0.12) 32%, #000 58%)'
     },
     'Abyssal Violet': {
+      view: [0.45, 0.46, 0.46, 0.185], inc: 0.60,                // centre x and y, tilt, size; how far the disk is opened
+      sky: 'nebula', drift: [0.12, 0.02, 2.7, 1.7],          // photograph, shift, turn and brightness
       tintCore: [0.98, 0.96, 1.0],
       tintMid: [0.80, 0.68, 1.0],
       tintNeb: [0.64, 0.52, 0.88],
@@ -39,6 +47,7 @@
     }
   };
 
+  var diskTint = [1,1,1];
   var cfg = {
     theme: 'Singularity',
     stars: 75,
@@ -106,6 +115,11 @@
     'uniform vec3 uTintNeb;',
     'uniform vec3 uActCol;',
     'uniform sampler2D uNoise;',
+    'uniform sampler2D uSky;',
+    'uniform sampler2D uPlasma;',
+    'uniform vec4 uView;',
+    'uniform float uInc;',
+    'uniform vec4 uDrift;',
     '',
     'float noise2(vec2 p) {',
     '  vec2 i = floor(p);',
@@ -175,22 +189,19 @@
     '  return v;',
     '}',
     '',
-    'float ridged4(vec2 p) {',
+    '// w = noise cells per pixel. Octaves finer than a pixel fade to their mean, or they draw line patterns.',
+    'float ridged4(vec2 p, float w) {',
     '  float v = 0.0;',
     '  float a = 0.5;',
     '  mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);',
     '  for (int i = 0; i < 4; i++) {',
     '    float n = 1.0 - abs(noise2(p) * 2.0 - 1.0);',
-    '    v += a * n * n;',
+    '    v += a * mix(n * n, 0.40, smoothstep(0.22, 0.60, w));',
     '    p = rot * p * 2.10 + vec2(23.1, 11.9);',
+    '    w *= 2.10;',
     '    a *= 0.5;',
     '  }',
     '  return v;',
-    '}',
-    '',
-    'float nebulaCloud(vec2 p) {',
-    '  vec2 w1 = fbm3_2(p);',
-    '  return fbm3(p * 1.35 + w1 * (1.1 + 0.7 * uTurb));',
     '}',
     '',
     'float starGrid(vec2 sp, float scale, float density, float size) {',
@@ -207,14 +218,14 @@
     '',
     'void main() {',
     '  float aspect = uRes.x / max(uRes.y, 1.0);',
-    '  vec2 raw = vUv - vec2(0.40, 0.51) + uParallax * 0.010;',
+    '  vec2 raw = vUv - uView.xy + uParallax * 0.010;',
     '  raw.x *= aspect;',
     '',
-    '  float roll = 0.21;',
+    '  float roll = uView.z;',
     '  float cr = cos(roll), sr = sin(roll);',
     '  vec2 p = vec2(cr * raw.x + sr * raw.y, -sr * raw.x + cr * raw.y);',
     '',
-    '  const float RS = 0.205;',
+    '  float RS = uView.w;',
     '  float r2 = dot(p, p);',
     '  float r = sqrt(r2);',
     '  float px = 1.4 / max(uRes.y, 1.0);',
@@ -226,25 +237,14 @@
     '  vec3 col = vec3(0.0);',
     '',
     '  if (uNebula > 0.01 && outside > 0.001) {',
-    '    vec2 nUv = raw;',
-    '    float hudCalm = 1.0 - 0.62 * smoothstep(0.24, 0.82, nUv.x);',
-    '    vec2 lightDir = normalize(-nUv + vec2(1e-4));',
-    '',
-    '    // Upper-right & lower-left deep-space dust cliffs with directional rim lighting',
-    '    float urMask = smoothstep(0.06, 0.56, nUv.x * 0.68 + nUv.y * 0.94 - 0.25) * smoothstep(1.30, 0.42, length(nUv));',
-    '    float llMask = smoothstep(0.06, 0.54, -nUv.x * 0.68 - nUv.y * 0.96 - 0.22) * smoothstep(1.30, 0.40, length(nUv));',
-    '    float cliffMask = max(urMask, llMask);',
-    '',
-    '    if (cliffMask > 0.005) {',
-    '      vec2 np = nUv * 3.9 + vec2(uTime * 0.0025, -uTime * 0.0018);',
-    '      float d0 = nebulaCloud(np);',
-    '      float d1 = nebulaCloud(np + lightDir * 0.055);',
-    '      float rim = clamp((d0 - d1) * 5.2, 0.0, 1.0) * smoothstep(0.32, 0.72, d0);',
-    '      float ridge = pow(clamp(ridged4(np * 1.45) - 0.12, 0.0, 1.0), 2.8) * smoothstep(0.35, 0.78, d0);',
-    '      float darkBody = smoothstep(0.38, 0.76, d0);',
-    '      float neb = (rim * 1.35 + ridge * 0.85) * cliffMask * uNebula * hudCalm * (1.0 - darkBody * 0.35);',
-    '      col += uTintNeb * neb;',
-    '    }',
+    '    // A photographed sky, bent around the hole and wrapped into a bright ring close to it',
+    '    vec2 bent = raw * (1.0 - (RS * RS * 0.92) / (r2 + 0.012));',
+    '    float cs = cos(uDrift.z), sn = sin(uDrift.z);',
+    '    bent = vec2(cs * bent.x + sn * bent.y, -sn * bent.x + cs * bent.y) * vec2(0.50, 0.75) + 0.5 + uDrift.xy;',
+    '    vec3 sky = texture2D(uSky, bent + uParallax * 0.004).rgb;',
+    '    sky *= sky;',
+    '    float edge = smoothstep(0.0, 0.10, bent.x) * smoothstep(1.0, 0.90, bent.x) * smoothstep(0.0, 0.10, bent.y) * smoothstep(1.0, 0.90, bent.y);',
+    '    col += mix(sky, dot(sky, vec3(0.45, 0.35, 0.20)) * uTintNeb * 1.6, 0.62) * uNebula * edge * 1.9 * uDrift.w;',
     '  }',
     '',
     '  if (uStars > 0.01 && outside > 0.001) {',
@@ -274,13 +274,15 @@
     '      vec2 w1 = fbm4_2(wIn);',
     '      vec2 warp = w1 * (0.40 + 0.85 * uTurb);',
     '',
-    '      float th1 = ridged4(vec2(vPos * 34.0 + warp.y * 1.35, uFlow * 1.35 - tFlow));',
-    '      float th2 = ridged4(vec2(vPos * 74.0 + warp.y * 2.15, uFlow * 2.25 - tFlow * 1.35));',
+    '      float th1 = ridged4(vec2(vPos * 34.0 + warp.y * 1.35, uFlow * 1.35 - tFlow), 34.0 * px);',
+    '      float th2 = ridged4(vec2(vPos * 74.0 + warp.y * 2.15, uFlow * 2.25 - tFlow * 1.35), 74.0 * px);',
     '      float eddy = fbm4(vec2(uFlow * 3.4 - tFlow * 0.85 + warp.x * 0.9, vPos * 14.5 + warp.y));',
     '',
     '      float threads = pow(clamp(th1 * 0.50 + th2 * 0.38 + eddy * 0.24, 0.0, 1.35), 1.95);',
     '      // Razor-crisp photon-sphere edge hugging r = RS directly',
     '      float rimHug = exp(-pow(vPos / 0.018, 2.0)) * smoothstep(0.68, 0.12, abs(uFlow) * 0.65);',
+    '      // Away from the hole the bright edge breaks up into gas instead of a white bar',
+    '      rimHug *= mix(0.10 + 0.85 * threads, 1.0, smoothstep(1.75 * RS, 1.02 * RS, r));',
     '      float archDust = smoothstep(0.42, 0.80, fbm4(vec2(vPos * 19.0 + warp.y, uFlow * 2.1 - tFlow * 0.5)));',
     '',
     '      float archLum = (threads * 1.22 * (1.0 - archDust * 0.60) + rimHug * (1.45 + 0.65 * threads)) * archMask * archEnv;',
@@ -296,7 +298,7 @@
     '  // =========================================================================',
     '  // LAYER 4: Seamless Sweeping Foreground Spiral Disk (Guarded 144Hz Fast Path)',
     '  // =========================================================================',
-    '  float inc = 0.33;',
+    '  float inc = uInc;',
     '  vec2 dp = vec2(p.x, (p.y + 0.14 * RS) / inc);',
     '  float rd = length(dp);',
     '  float dThreads = 0.5;',
@@ -307,17 +309,29 @@
     '  if (frontMask * outerFade > 0.002 && rd > RS * 0.78) {',
     '    float phi = atan(dp.y, dp.x);',
     '    float omega = 0.78 * pow(RS / max(rd, RS), 1.25);',
-    '    float sp = phi - uTime * omega + 5.2 * log(max(rd / RS, 0.2));',
+    '    float wind = 5.2 * log(max(rd / RS, 0.2));',
+    '    float sp = phi - uTime * 0.40 + wind;            // the wide spiral turns as one, or it would be wound up to noise within minutes',
+    '    float wpx = px * (abs(dp.y) / inc + abs(dp.x)) / max(rd, 0.001);',
     '    vec2 sc = vec2(cos(sp), sin(sp));',
     '    vec2 sc2 = vec2(cos(sp * 2.0 - 0.8), sin(sp * 2.0 - 0.8));',
     '',
     '    vec2 wIn = sc * (1.25 + rd * 2.6) + vec2(rd * 4.5, -uTime * 0.16);',
     '    vec2 dWarp = fbm4_2(wIn) * (0.48 + 0.98 * uTurb);',
     '',
-    '    float f1 = ridged4(vec2(rd * 26.0 + dWarp.x * 1.25, sc.x * 1.8 + sc.y * 1.8 + dWarp.y * 0.75));',
-    '    float f2 = ridged4(vec2(rd * 62.0 + dWarp.y * 1.9, sc2.x * 2.2 - sc2.y * 2.2 + dWarp.x * 0.95));',
+    '    float f1 = ridged4(vec2(rd * 26.0 + dWarp.x * 1.25, sc.x * 1.8 + sc.y * 1.8 + dWarp.y * 0.75), 26.0 * wpx);',
+    '    float f2 = ridged4(vec2(rd * 62.0 + dWarp.y * 1.9, sc2.x * 2.2 - sc2.y * 2.2 + dWarp.x * 0.95), 62.0 * wpx);',
     '    float f3 = fbm4(sc * (2.5 + rd * 3.4) + dWarp * 1.4);',
     '    dThreads = pow(clamp(f1 * 0.48 + f2 * 0.38 + f3 * 0.24, 0.0, 1.35), 2.05);',
+    '',
+    '    // Glowing plasma sheared by the true orbital speed: two copies take turns, so it never winds up',
+    '    float plasma = 0.0;',
+    '    for (int i = 0; i < 2; i++) {',
+    '      float k = fract(uTime * 0.055 + float(i) * 0.5);',
+    '      float a = phi - (k - 0.5) * 18.0 * omega + wind * 0.62 + float(i) * 2.4;',
+    '      vec2 at = vec2(cos(a), sin(a)) * rd * 2.3 + dWarp * 0.045;',
+    '      plasma += texture2D(uPlasma, at).r * (1.0 - abs(2.0 * k - 1.0));',
+    '    }',
+    '    dThreads *= 0.62 + 1.15 * plasma;',
     '',
     '    float innerCut = smoothstep(RS * 0.96, RS * 1.48, rd + (f3 - 0.5) * 0.18 * RS);',
     '    float diskEnv = frontMask * innerCut * outerFade;',
@@ -328,8 +342,8 @@
     '      float occ = clamp((dustLane * 0.90 + dThreads * 0.68) * diskEnv * 1.38, 0.0, 0.98);',
     '',
     '      float innerRim = exp(-pow((rd - RS * 1.16) / (RS * 0.28), 2.0));',
-    '      float tangentBeam = 1.0 + 0.85 * exp(-pow((abs(p.x) - RS * 1.04) / (RS * 0.30), 2.0)) * smoothstep(0.15 * RS, -0.35 * RS, p.y);',
-    '      float lum = (dThreads * (0.95 + 1.45 * innerRim) * tangentBeam + innerRim * 0.38 * (0.4 + 0.6 * dThreads)) * diskEnv * (1.0 - dustLane * 0.65);',
+    '      float tangentBeam = 1.0 + 0.45 * exp(-pow((abs(p.x) - RS * 1.04) / (RS * 0.30), 2.0)) * smoothstep(0.15 * RS, -0.35 * RS, p.y);',
+    '      float lum = (dThreads * (0.95 + 0.95 * innerRim) * tangentBeam + innerRim * (0.10 + 0.55 * plasma) * (0.3 + 0.7 * dThreads)) * diskEnv * (1.0 - dustLane * 0.65);',
     '      vec3 diskCol = mix(uTintMid, uTintCore, clamp(innerRim * 0.85 + dThreads * 0.70, 0.0, 1.0)) * lum * 1.32;',
     '',
     '      col = col * (1.0 - occ) + diskCol;',
@@ -345,10 +359,10 @@
     '    // Filament-modulated shoulder intensity along the tight inner tangent',
     '    float shoulderL = exp(-dot((p - vec2(-1.04 * RS, -0.05 * RS)) * vec2(1.1, 0.8), (p - vec2(-1.04 * RS, -0.05 * RS)) * vec2(1.1, 0.8)) / (0.045 * RS * RS));',
     '    float shoulderR = exp(-dot((p - vec2(1.03 * RS, -0.20 * RS)) * vec2(1.1, 0.8), (p - vec2(1.03 * RS, -0.20 * RS)) * vec2(1.1, 0.8)) / (0.060 * RS * RS));',
-    '    float texMod = 0.42 + 0.58 * dThreads;',
+    '    float texMod = 0.25 + 0.95 * dThreads;',
     '    // Whisper-subtle horizontal anamorphic glint along tilted disk equator',
     '    float anamorphic = exp(-abs(p.y) * 28.0) * exp(-abs(p.x) * 2.8) * 0.16;',
-    '    float flares = (rimGlow * 0.72 + (shoulderL * 0.75 + shoulderR * 1.05) * texMod + anamorphic) * outside * (1.0 + 0.20 * uAct);',
+    '    float flares = (rimGlow * 0.72 + (shoulderL * 0.34 + shoulderR * 0.46) * texMod + anamorphic) * outside * (1.0 + 0.20 * uAct);',
     '    col += mix(uTintCore, uActCol, 0.10 * uAct) * flares;',
     '  }',
     '',
@@ -429,15 +443,16 @@
     'uniform vec2 uRes;',
     'uniform vec2 uParallax;',
     'uniform float uTime;',
+    'uniform vec3 uHole;',
     'varying float vAlpha;',
     'varying float vBright;',
     'varying float vSizePx;',
     'void main() {',
     '  float sx = aStarPos.x * uRes.x + uParallax.x * 4.0;',
     '  float sy = aStarPos.y * uRes.y - uParallax.y * 4.0;',
-    '  float bhX = uRes.x * 0.40;',
-    '  float bhY = uRes.y * 0.49;',
-    '  float maskR = uRes.y * 0.215;',
+    '  float bhX = uRes.x * uHole.x;',
+    '  float bhY = uRes.y * uHole.y;',
+    '  float maskR = uRes.y * uHole.z;',
     '  float distBH = length(vec2(sx - bhX, sy - bhY));',
     '  float edgeFade = clamp((distBH - maskR) / (maskR * 0.45), 0.0, 1.0);',
     '  float tw = 0.72 + 0.28 * sin(uTime * aStarMeta.w + aStarMeta.z);',
@@ -506,6 +521,37 @@
     return tex;
   }
 
+  // A photograph on the active texture unit; black until it has arrived.
+  function picture(name, wrap) {
+    var tex = gl.createTexture();
+    var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(3));
+    var image = new Image();
+    image.onload = function () {
+      if (!gl.isTexture(tex)) return;                 // another scene was picked meanwhile
+      gl.activeTexture(unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
+      if (isPaused) drawGL(simTime);
+    };
+    image.src = name + '.webp';
+    return tex;
+  }
+  var skyTex = null;
+  var skyName = '';
+  function showSky(name) {
+    gl.activeTexture(gl.TEXTURE4);
+    if (name !== skyName) {
+      if (skyTex) gl.deleteTexture(skyTex);
+      skyTex = picture(name, gl.CLAMP_TO_EDGE);
+      skyName = name;
+    }
+  }
+
   function compileShader(type, src) {
     var s = gl.createShader(type);
     gl.shaderSource(s, src);
@@ -568,11 +614,11 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
-      progs.scene = linkProgram(QUAD_VS, SCENE_FS, ['uRes', 'uTime', 'uNebula', 'uTurb', 'uStars', 'uAct', 'uParallax', 'uTintCore', 'uTintMid', 'uTintNeb', 'uActCol', 'uNoise']);
+      progs.scene = linkProgram(QUAD_VS, SCENE_FS, ['uRes', 'uTime', 'uNebula', 'uTurb', 'uStars', 'uAct', 'uParallax', 'uTintCore', 'uTintMid', 'uTintNeb', 'uActCol', 'uNoise', 'uSky', 'uPlasma', 'uView', 'uInc', 'uDrift']);
       progs.bright = linkProgram(QUAD_VS, BRIGHT_FS, ['uTex']);
       progs.blur = linkProgram(QUAD_VS, BLUR_FS, ['uTex', 'uDir']);
       progs.comp = linkProgram(QUAD_VS, COMP_FS, ['uScene', 'uBloom1', 'uBloom2', 'uBloom', 'uTime']);
-      progs.stars = linkProgram(STAR_VS, STAR_FS, ['uRes', 'uParallax', 'uTime']);
+      progs.stars = linkProgram(STAR_VS, STAR_FS, ['uRes', 'uParallax', 'uTime', 'uHole']);
       progs.meteor = linkProgram(METEOR_VS, METEOR_FS, ['uRes']);
       if (!progs.scene || !progs.bright || !progs.blur || !progs.comp || !progs.stars || !progs.meteor) return false;
 
@@ -582,6 +628,8 @@
       progs.meteor.aAlong = gl.getAttribLocation(progs.meteor.prog, 'aAlong');
 
       noiseTex = createNoiseTexture();
+      gl.activeTexture(gl.TEXTURE5); picture('plasma', gl.REPEAT);
+      gl.activeTexture(gl.TEXTURE0);
       starBuf = gl.createBuffer();
       meteorBuf = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, meteorBuf);
@@ -601,6 +649,8 @@
   }
 
   glReady = initWebGL();
+  glCanvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); isPaused = true; });
+  glCanvas.addEventListener('webglcontextrestored', function () { location.reload(); });
   if (glReady) {
     glCanvas.style.display = 'block';
     if (fallbackEl) fallbackEl.style.display = 'none';
@@ -806,6 +856,12 @@
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, noiseTex);
     gl.uniform1i(progs.scene.u.uNoise, 3);
+    showSky(pal.sky);
+    gl.uniform1i(progs.scene.u.uSky, 4);
+    gl.uniform1i(progs.scene.u.uPlasma, 5);
+    gl.uniform4fv(progs.scene.u.uView, pal.view);
+    gl.uniform1f(progs.scene.u.uInc, pal.inc);
+    gl.uniform4fv(progs.scene.u.uDrift, pal.drift);
     gl.uniform2f(progs.scene.u.uRes, fbos.scene.w, fbos.scene.h);
     gl.uniform1f(progs.scene.u.uTime, simTime);
     gl.uniform1f(progs.scene.u.uNebula, Math.max(0, Math.min(1, cfg.nebula / 100)));
@@ -814,7 +870,8 @@
     gl.uniform1f(progs.scene.u.uAct, activitySmooth);
     gl.uniform2f(progs.scene.u.uParallax, camX, -camY);
     gl.uniform3fv(progs.scene.u.uTintCore, pal.tintCore);
-    gl.uniform3fv(progs.scene.u.uTintMid, pal.tintMid);
+    gl.uniform3f(progs.scene.u.uTintMid, pal.tintMid[0] * diskTint[0],
+      pal.tintMid[1] * diskTint[1], pal.tintMid[2] * diskTint[2]);
     gl.uniform3fv(progs.scene.u.uTintNeb, pal.tintNeb);
     gl.uniform3fv(progs.scene.u.uActCol, actRgbSmooth);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -885,6 +942,7 @@
       gl.vertexAttribPointer(progs.stars.aBright, 1, gl.FLOAT, false, 28, 24);
       gl.uniform2f(progs.stars.u.uRes, glCanvas.width, glCanvas.height);
       gl.uniform2f(progs.stars.u.uParallax, camX, -camY);
+      gl.uniform3f(progs.stars.u.uHole, pal.view[0], 1 - pal.view[1], pal.view[3] * 1.05);
       gl.uniform1f(progs.stars.u.uTime, simTime);
       gl.drawArrays(gl.POINTS, 0, starCountGL);
       gl.disableVertexAttribArray(progs.stars.aStarPos);
@@ -937,23 +995,14 @@
   var rafId = 0;
   var timerId = 0;
 
+  var deadline = 0;
   function scheduleNext(now, minStep) {
     if (isPaused || document.hidden) return;
-    if (minStep <= 10) {
-      rafId = requestAnimationFrame(frame);
-      return;
-    }
-    var wait = minStep - (now - lastFrame) - 4;
-    if (wait > 5) {
-      timerId = setTimeout(function () {
-        timerId = 0;
-        if (!isPaused && !document.hidden && !rafId) {
-          rafId = requestAnimationFrame(frame);
-        }
-      }, Math.floor(wait));
-    } else {
-      rafId = requestAnimationFrame(frame);
-    }
+    deadline = Math.max(now, (deadline || now) + minStep);
+    timerId = setTimeout(function () {
+      timerId = 0;
+      if (!isPaused && !document.hidden && !rafId) rafId = requestAnimationFrame(frame);
+    }, Math.max(0, deadline - performance.now() - 4));
   }
 
   function frame(now) {
@@ -961,29 +1010,27 @@
     if (isPaused || document.hidden) return;
     var targetFps = Math.max(15, Math.min(240, cfg.fps || 60));
     var effectiveFps = (isIdle || (now - lastInteractionAt > 20000)) ? Math.min(targetFps, 24) : targetFps;
-    var uncapped = effectiveFps >= 140;
     var minStep = 1000 / effectiveFps;
-    if (uncapped || !lastFrame || now - lastFrame >= minStep - 1.5) {
-      var dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0.016;
-      lastFrame = now;
-      simTime += dt * (cfg.speed / 35);
+    var dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0.016;
+    lastFrame = now;
+    simTime += dt * (cfg.speed / 35);
+    if (simTime > 20000) { simTime -= 20000; nextMeteorAt -= 20000; }   // shader numbers stay exact after days
 
-      var ease = 1 - Math.exp(-dt * 3.5);
-      camX += (mouseX - camX) * ease;
-      camY += (mouseY - camY) * ease;
-      activitySmooth += (activityTarget - activitySmooth) * ease;
-      for (var k = 0; k < 3; k++) {
-        actRgbSmooth[k] += (actRgbTarget[k] - actRgbSmooth[k]) * ease;
-      }
+    var ease = 1 - Math.exp(-dt * 3.5);
+    camX += (mouseX - camX) * ease;
+    camY += (mouseY - camY) * ease;
+    activitySmooth += (activityTarget - activitySmooth) * ease;
+    for (var k = 0; k < 3; k++) {
+      actRgbSmooth[k] += (actRgbTarget[k] - actRgbSmooth[k]) * ease;
+    }
 
-      if (glReady) {
-        stepMeteors(simTime, dt);
-        drawGL(simTime);
-      } else if (meteors.length > 0 || !lastStarFrame || now - lastStarFrame >= 50) {
-        var starDt = lastStarFrame ? Math.min(0.2, (now - lastStarFrame) / 1000) : dt;
-        lastStarFrame = now;
-        drawStars(simTime, starDt);
-      }
+    if (glReady) {
+      stepMeteors(simTime, dt);
+      drawGL(simTime);
+    } else if (meteors.length > 0 || !lastStarFrame || now - lastStarFrame >= 50) {
+      var starDt = lastStarFrame ? Math.min(0.2, (now - lastStarFrame) / 1000) : dt;
+      lastStarFrame = now;
+      drawStars(simTime, starDt);
     }
     scheduleNext(now, minStep);
   }
@@ -1039,6 +1086,16 @@
     },
     setOptions: function (opts) {
       if (!opts) return;
+      if (/^#[0-9a-f]{6}$/i.test(opts.diskTint)) {
+        var tint = parseInt(opts.diskTint.slice(1), 16);
+        diskTint[0] = (tint >> 16) / 255;
+        diskTint[1] = ((tint >> 8) & 255) / 255;
+        diskTint[2] = (tint & 255) / 255;
+        if (Object.keys(opts).length === 1) {
+          if (isPaused) drawGL(simTime);
+          return;
+        }
+      }
       lastInteractionAt = performance.now();
       var rebuild = false;
       if (opts.theme && THEMES[opts.theme]) {

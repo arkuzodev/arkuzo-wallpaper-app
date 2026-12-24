@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Web.Script.Serialization;
-using Microsoft.Win32;
 
 namespace Arkuzo
 {
@@ -27,12 +26,14 @@ namespace Arkuzo
         public string ExePath;
         public string ProcessName;
         public string ClassName;
+        public string Monitor;
         public double X;
         public double Y;
         public double W;
         public double H;
         public bool AutoLaunch = true;
         public string Aumid;
+        public bool NeedsAdmin;
     }
 
     internal sealed class WallpaperItem
@@ -47,12 +48,15 @@ namespace Arkuzo
         public bool IsBuiltIn;
         public bool IsWorkshop;
         public bool WantsAudio;
+        /// <summary>The checkbox that turns sound on. Null: the theme always wants it.</summary>
+        public string AudioOption;
         public List<WallpaperOptionDef> Options = new List<WallpaperOptionDef>();
     }
 
-    internal sealed class WallpaperStore
+    internal sealed partial class WallpaperStore
     {
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
+        private System.Windows.Forms.Timer _saveTimer;
         private readonly string _appDir;
         private readonly string _builtInRoot;
         private readonly string _workshopRoot;
@@ -62,13 +66,20 @@ namespace Arkuzo
         public List<WallpaperItem> Wallpapers { get; private set; }
         public string SelectedId { get; set; }
         public bool AutoPause { get; set; }
+        public string Language { get; set; }       // auto, en or de
         public string SkippedVersion { get; set; }
         public string UpdateChannel { get; set; }
         public string InstalledChannel { get; set; }
         public List<string> CustomFolders { get; private set; }
         public List<string> Favorites { get; private set; }
+        public List<string> InternetThemes { get; private set; }     // imported themes that may reach any website
         public List<string> DisabledMonitors { get; private set; }
         public bool HidePinnedFromTaskbar { get; set; }
+        public bool RunAsAdmin { get; set; }
+        public string Quality { get; set; }
+        public string BatteryMode { get; set; }
+        public bool OnBattery { get; set; }     // the current power state, never saved
+        public RenderLimits Limits { get { return RenderLimits.For(Quality, BatteryMode, OnBattery); } }
         public List<PinnedWindowConfig> PinnedWindows { get; private set; }
         public Dictionary<string, Dictionary<string, object>> OptionValues { get; private set; }
         public Dictionary<string, object> Overlay { get; private set; }
@@ -77,6 +88,7 @@ namespace Arkuzo
         public string WorkshopRoot { get { return _workshopRoot; } }
         public string AppDir { get { return _appDir; } }
         public string DataDir { get { return _dataDir; } }
+        public string ImportRoot { get { return Path.Combine(_dataDir, "imported"); } }
 
         public WallpaperStore()
         {
@@ -88,13 +100,17 @@ namespace Arkuzo
             Wallpapers = new List<WallpaperItem>();
             CustomFolders = new List<string>();
             Favorites = new List<string>();
+            InternetThemes = new List<string>();
             DisabledMonitors = new List<string>();
             HidePinnedFromTaskbar = true;
             PinnedWindows = new List<PinnedWindowConfig>();
             OptionValues = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
             Overlay = CreateDefaultOverlay();
             AutoPause = true;
+            Quality = RenderLimits.NormalizeQuality(null);
+            BatteryMode = RenderLimits.NormalizeBatteryMode(null);
             SkippedVersion = "";
+            Language = "auto";
             UpdateChannel = AutoUpdater.MainChannel;
             InstalledChannel = AutoUpdater.MainChannel;
             SelectedId = "ArkuzoSpace";
@@ -122,9 +138,18 @@ namespace Arkuzo
             d["widgetScale"] = 100;
             d["widgetStyle"] = "Obsidian Glass";
             d["showAgents"] = false;
+            d["showMusic"] = false;
+            d["musicVideo"] = false;
+            d["musicX"] = 0.39;
+            d["musicY"] = 0.87;
+            d["musicScale"] = 1.0;
             d["agentsX"] = 0.03;
             d["agentsY"] = 0.04;
             d["agentsScale"] = 1.0;
+            d["showGpu"] = false;
+            d["gpuX"] = 0.58;
+            d["gpuY"] = 0.19;
+            d["gpuScale"] = 1.0;
             return d;
         }
 
@@ -142,6 +167,13 @@ namespace Arkuzo
             Overlay["agentsX"] = 0.03;
             Overlay["agentsY"] = 0.04;
             Overlay["agentsScale"] = 1.0;
+            Overlay["gpuX"] = 0.58;
+            Overlay["gpuY"] = 0.19;
+            Overlay["gpuScale"] = 1.0;
+            Overlay["musicX"] = 0.39;
+            Overlay["musicY"] = 0.87;
+            Overlay["musicScale"] = 1.0;
+            foreach (string key in new string[] { "clock", "pc", "weather", "gpu", "agents", "music" }) Overlay.Remove(key + "Monitor");
             SaveConfig();
         }
 
@@ -149,7 +181,7 @@ namespace Arkuzo
         {
             if (string.IsNullOrEmpty(key)) return;
             Overlay[key] = value;
-            SaveConfig();
+            SaveSoon();
         }
 
         public bool IsMonitorEnabled(string deviceName)
@@ -185,18 +217,19 @@ namespace Arkuzo
             SaveConfig();
         }
 
-        public bool IsPcOverlayEnabled()
+        /// <summary>key: clock, pc, weather, gpu, agents or music.</summary>
+        public bool IsWidgetOn(string key)
         {
-            if (Overlay == null || !Overlay.ContainsKey("showPc") || Overlay["showPc"] == null) return true;
-            try { return Convert.ToBoolean(Overlay["showPc"]); }
-            catch { return true; }
+            object value;
+            try { return Overlay.TryGetValue("show" + char.ToUpperInvariant(key[0]) + key.Substring(1), out value) && Convert.ToBoolean(value); }
+            catch (FormatException) { return false; }
         }
 
-        public bool IsAgentsOverlayEnabled()
+        public double OverlayNumber(string key, double fallback)
         {
-            if (Overlay == null || !Overlay.ContainsKey("showAgents") || Overlay["showAgents"] == null) return false;
-            try { return Convert.ToBoolean(Overlay["showAgents"]); }
-            catch { return false; }
+            object value;
+            try { return Overlay.TryGetValue(key, out value) && value != null ? Convert.ToDouble(value) : fallback; }
+            catch (FormatException) { return fallback; }
         }
 
         public void Load()
@@ -214,6 +247,7 @@ namespace Arkuzo
                 Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
                 foreach (string d in dirs)
                 {
+                    if (HiddenThemes.Exists(delegate(string h) { return Same(h, Path.GetFileName(d)); })) continue;
                     WallpaperItem item = TryReadWallpaper(d, true);
                     if (item != null) Wallpapers.Add(item);
                 }
@@ -257,6 +291,17 @@ namespace Arkuzo
             }
         }
 
+        /// <summary>Changes whenever something the library shows has changed on disk.</summary>
+        public string LibrarySignature()
+        {
+            StringBuilder sb = new StringBuilder(_json.Serialize(Wallpapers));
+            foreach (WallpaperItem item in Wallpapers)
+            {
+                if (item.ImageFile != null) sb.Append('|').Append(File.GetLastWriteTimeUtc(item.ImageFile).Ticks);
+            }
+            return sb.ToString();
+        }
+
         public WallpaperItem GetSelected()
         {
             for (int i = 0; i < Wallpapers.Count; i++)
@@ -281,19 +326,6 @@ namespace Arkuzo
             SaveConfig();
         }
 
-        public void RemoveCustomFolder(string folder)
-        {
-            for (int i = CustomFolders.Count - 1; i >= 0; i--)
-            {
-                if (string.Equals(CustomFolders[i], folder, StringComparison.OrdinalIgnoreCase))
-                {
-                    CustomFolders.RemoveAt(i);
-                }
-            }
-            RefreshWallpapers();
-            SaveConfig();
-        }
-
         public void ToggleFavorite(string id)
         {
             if (string.IsNullOrEmpty(id)) return;
@@ -311,7 +343,16 @@ namespace Arkuzo
             SaveConfig();
         }
 
+        /// <summary>What a page gets: the user's values, limited by the quality preset and battery mode.</summary>
         public Dictionary<string, object> GetEffectiveOptions(WallpaperItem item)
+        {
+            Dictionary<string, object> res = GetUserOptions(item);
+            foreach (string id in new List<string>(res.Keys)) res[id] = Limits.Apply(id, res[id]);
+            return res;
+        }
+
+        /// <summary>What the settings show: the user's own values.</summary>
+        public Dictionary<string, object> GetUserOptions(WallpaperItem item)
         {
             Dictionary<string, object> res = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
             if (item == null) return res;
@@ -331,6 +372,13 @@ namespace Arkuzo
             return res;
         }
 
+        public bool NeedsSound(WallpaperItem item)
+        {
+            if (item == null || !item.WantsAudio || item.AudioOption == null) return item != null && item.WantsAudio;
+            object on;
+            return GetUserOptions(item).TryGetValue(item.AudioOption, out on) && true.Equals(on);
+        }
+
         public void SetOptionValue(string wallpaperId, string optionId, object value)
         {
             Dictionary<string, object> dict;
@@ -340,10 +388,26 @@ namespace Arkuzo
                 OptionValues[wallpaperId] = dict;
             }
             dict[optionId] = value;
-            SaveConfig();
+            SaveSoon();
         }
 
+        public WallpaperItem TryReadTheme(string folder)
+        {
+            return TryReadWallpaper(folder, false);
+        }
+
+        // One broken theme folder must not keep the app from starting.
         private WallpaperItem TryReadWallpaper(string folder, bool builtIn)
+        {
+            try { return ReadWallpaper(folder, builtIn); }
+            catch (Exception ex)
+            {
+                Log.Write("Theme " + folder, ex);
+                return null;
+            }
+        }
+
+        private WallpaperItem ReadWallpaper(string folder, bool builtIn)
         {
             string manifestPath = Path.Combine(folder, "octos.json");
             string indexPath = Path.Combine(folder, "index.html");
@@ -353,6 +417,7 @@ namespace Arkuzo
             string desc = "";
             string img = Path.Combine(folder, "image.png");
             bool wantsAudio = false;
+            string audioOption = null;
             List<WallpaperOptionDef> opts = new List<WallpaperOptionDef>();
 
             if (File.Exists(manifestPath))
@@ -369,7 +434,10 @@ namespace Arkuzo
                         if (root.ContainsKey("entry") && root["entry"] != null) entry = Convert.ToString(root["entry"]);
                         if (root.ContainsKey("audio") && root["audio"] != null)
                         {
-                            try { wantsAudio = Convert.ToBoolean(root["audio"]); } catch { }
+                            audioOption = root["audio"] as string;
+                            if (bool.TryParse(audioOption, out wantsAudio)) audioOption = null;
+                            else if (audioOption != null) wantsAudio = true;
+                            else try { wantsAudio = Convert.ToBoolean(root["audio"]); } catch { }
                         }
                         if (root.ContainsKey("image") && root["image"] != null)
                         {
@@ -407,7 +475,7 @@ namespace Arkuzo
                         }
                     }
                 }
-                catch { }
+                catch (Exception ex) { Log.Write("octos.json in " + folder, ex); }
             }
             else if (!File.Exists(indexPath))
             {
@@ -418,6 +486,7 @@ namespace Arkuzo
 
             WallpaperItem item = new WallpaperItem();
             item.WantsAudio = wantsAudio;
+            item.AudioOption = audioOption;
             item.Id = builtIn ? Path.GetFileName(folder) : folder;
             item.Name = name;
             item.Author = author;
@@ -451,19 +520,37 @@ namespace Arkuzo
             return fallback;
         }
 
+        private static bool ToBool(object o, bool fallback)
+        {
+            if (o is bool) return (bool)o;
+            bool v;
+            return bool.TryParse(Convert.ToString(o), out v) ? v : fallback;
+        }
+
+        private Dictionary<string, object> ReadConfig(string path)
+        {
+            try
+            {
+                return File.Exists(path) ? _json.Deserialize<Dictionary<string, object>>(File.ReadAllText(path, Encoding.UTF8)) : null;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Reading " + path, ex);
+                return null;
+            }
+        }
+
         private void LoadConfig()
         {
             try
             {
-                if (!File.Exists(_configPath)) return;
-                string raw = File.ReadAllText(_configPath, Encoding.UTF8);
-                Dictionary<string, object> root = _json.Deserialize<Dictionary<string, object>>(raw);
+                Dictionary<string, object> root = ReadConfig(_configPath) ?? ReadConfig(_configPath + ".bak");
                 if (root == null) return;
 
                 if (root.ContainsKey("selectedId") && root["selectedId"] != null)
                     SelectedId = Convert.ToString(root["selectedId"]);
                 if (root.ContainsKey("autoPause"))
-                    AutoPause = Convert.ToBoolean(root["autoPause"]);
+                    AutoPause = ToBool(root["autoPause"], AutoPause);
                 if (root.ContainsKey("skippedVersion") && root["skippedVersion"] != null)
                     SkippedVersion = Convert.ToString(root["skippedVersion"]);
                 if (root.ContainsKey("customFolders") && root["customFolders"] is ArrayList)
@@ -482,6 +569,10 @@ namespace Arkuzo
                         if (!string.IsNullOrEmpty(s)) Favorites.Add(s);
                     }
                 }
+                if (root.ContainsKey("internetThemes") && root["internetThemes"] is ArrayList)
+                {
+                    foreach (object f in (ArrayList)root["internetThemes"]) InternetThemes.Add(Convert.ToString(f));
+                }
                 if (root.ContainsKey("disabledMonitors") && root["disabledMonitors"] is ArrayList)
                 {
                     foreach (object d in (ArrayList)root["disabledMonitors"])
@@ -494,47 +585,19 @@ namespace Arkuzo
                     UpdateChannel = AutoUpdater.NormalizeChannel(Convert.ToString(root["updateChannel"]));
                 if (root.ContainsKey("installedChannel"))
                     InstalledChannel = AutoUpdater.NormalizeChannel(Convert.ToString(root["installedChannel"]));
+                if (root.ContainsKey("runAsAdmin"))
+                    RunAsAdmin = ToBool(root["runAsAdmin"], RunAsAdmin);
+                if (root.ContainsKey("language"))
+                    Language = Lang.Normalize(Convert.ToString(root["language"]));
+                if (root.ContainsKey("quality"))
+                    Quality = RenderLimits.NormalizeQuality(Convert.ToString(root["quality"]));
+                if (root.ContainsKey("batteryMode"))
+                    BatteryMode = RenderLimits.NormalizeBatteryMode(Convert.ToString(root["batteryMode"]));
                 if (root.ContainsKey("hidePinnedFromTaskbar"))
-                    HidePinnedFromTaskbar = Convert.ToBoolean(root["hidePinnedFromTaskbar"]);
+                    HidePinnedFromTaskbar = ToBool(root["hidePinnedFromTaskbar"], HidePinnedFromTaskbar);
                 if (root.ContainsKey("pinnedWindows") && root["pinnedWindows"] is ArrayList)
                 {
-                    foreach (object itemObj in (ArrayList)root["pinnedWindows"])
-                    {
-                        Dictionary<string, object> pw = itemObj as Dictionary<string, object>;
-                        if (pw == null) continue;
-                        string id = pw.ContainsKey("id") ? Convert.ToString(pw["id"]) : "";
-                        if (string.IsNullOrEmpty(id)) continue;
-                        PinnedWindowConfig cfg = new PinnedWindowConfig();
-                        cfg.Id = id;
-                        cfg.Title = pw.ContainsKey("title") ? Convert.ToString(pw["title"]) : "";
-                        cfg.ExePath = pw.ContainsKey("exePath") ? Convert.ToString(pw["exePath"]) : "";
-                        cfg.ProcessName = pw.ContainsKey("processName") ? Convert.ToString(pw["processName"]) : "";
-                        cfg.ClassName = pw.ContainsKey("className") ? Convert.ToString(pw["className"]) : "";
-                        cfg.Aumid = pw.ContainsKey("aumid") ? Convert.ToString(pw["aumid"]) : "";
-                        double rx = pw.ContainsKey("x") ? ToDouble(pw["x"], 0.1) : 0.1;
-                        double ry = pw.ContainsKey("y") ? ToDouble(pw["y"], 0.1) : 0.1;
-                        double rw = pw.ContainsKey("w") ? ToDouble(pw["w"], 0.3) : 0.3;
-                        double rh = pw.ContainsKey("h") ? ToDouble(pw["h"], 0.3) : 0.3;
-                        bool corrupted = rx >= 0.92 || ry >= 0.92 || rw < 0.08 || rh < 0.08 ||
-                            (rx >= 0.99 && ry >= 0.99 && rw >= 0.99 && rh >= 0.99);
-                        if (corrupted)
-                        {
-                            int idx = PinnedWindows.Count;
-                            cfg.W = 0.34;
-                            cfg.H = 0.44;
-                            cfg.X = Math.Min(0.55, 0.08 + (idx % 4) * 0.06);
-                            cfg.Y = Math.Min(0.45, 0.10 + (idx % 4) * 0.05);
-                        }
-                        else
-                        {
-                            cfg.W = Math.Max(0.10, Math.Min(0.95, rw));
-                            cfg.H = Math.Max(0.10, Math.Min(0.95, rh));
-                            cfg.X = Math.Max(0.0, Math.Min(Math.Min(0.88, Math.Max(0.0, 1.0 - cfg.W)), rx));
-                            cfg.Y = Math.Max(0.0, Math.Min(Math.Min(0.88, Math.Max(0.0, 1.0 - cfg.H)), ry));
-                        }
-                        cfg.AutoLaunch = !pw.ContainsKey("autoLaunch") || Convert.ToBoolean(pw["autoLaunch"]);
-                        PinnedWindows.Add(cfg);
-                    }
+                    PinnedWindows.AddRange(ReadPinned((ArrayList)root["pinnedWindows"]));
                 }
                 if (root.ContainsKey("optionValues") && root["optionValues"] is Dictionary<string, object>)
                 {
@@ -544,7 +607,9 @@ namespace Arkuzo
                         Dictionary<string, object> inner = kv.Value as Dictionary<string, object>;
                         if (inner != null)
                         {
-                            OptionValues[kv.Key] = new Dictionary<string, object>(inner, StringComparer.OrdinalIgnoreCase);
+                            Dictionary<string, object> values = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                            foreach (KeyValuePair<string, object> v in inner) values[v.Key] = v.Value;
+                            OptionValues[kv.Key] = values;
                         }
                     }
                 }
@@ -556,12 +621,108 @@ namespace Arkuzo
                         Overlay[kv.Key] = kv.Value;
                     }
                 }
+                LoadThemePlan(root);
+                LoadProfiles(root);
+                if (root.ContainsKey("hiddenThemes") && root["hiddenThemes"] is ArrayList)
+                {
+                    foreach (object id in (ArrayList)root["hiddenThemes"]) HiddenThemes.Add(Convert.ToString(id));
+                }
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Loading settings", ex); }
+        }
+
+        private List<PinnedWindowConfig> ReadPinned(ArrayList items)
+        {
+            List<PinnedWindowConfig> list = new List<PinnedWindowConfig>();
+            foreach (object itemObj in items)
+            {
+                Dictionary<string, object> pw = itemObj as Dictionary<string, object>;
+                if (pw == null) continue;
+                string id = pw.ContainsKey("id") ? Convert.ToString(pw["id"]) : "";
+                if (string.IsNullOrEmpty(id)) continue;
+                PinnedWindowConfig cfg = new PinnedWindowConfig();
+                cfg.Id = id;
+                cfg.Title = pw.ContainsKey("title") ? Convert.ToString(pw["title"]) : "";
+                cfg.ExePath = pw.ContainsKey("exePath") ? Convert.ToString(pw["exePath"]) : "";
+                cfg.ProcessName = pw.ContainsKey("processName") ? Convert.ToString(pw["processName"]) : "";
+                cfg.ClassName = pw.ContainsKey("className") ? Convert.ToString(pw["className"]) : "";
+                cfg.Aumid = pw.ContainsKey("aumid") ? Convert.ToString(pw["aumid"]) : "";
+                cfg.NeedsAdmin = pw.ContainsKey("needsAdmin") && ToBool(pw["needsAdmin"], false);
+                cfg.Monitor = pw.ContainsKey("monitor") ? Convert.ToString(pw["monitor"]) : "";
+                double rx = pw.ContainsKey("x") ? ToDouble(pw["x"], 0.1) : 0.1;
+                double ry = pw.ContainsKey("y") ? ToDouble(pw["y"], 0.1) : 0.1;
+                double rw = pw.ContainsKey("w") ? ToDouble(pw["w"], 0.3) : 0.3;
+                double rh = pw.ContainsKey("h") ? ToDouble(pw["h"], 0.3) : 0.3;
+                bool corrupted = rx >= 0.92 || ry >= 0.92 || rw < 0.08 || rh < 0.08 ||
+                    (rx >= 0.99 && ry >= 0.99 && rw >= 0.99 && rh >= 0.99);
+                if (corrupted)
+                {
+                    int idx = list.Count;
+                    cfg.W = 0.34;
+                    cfg.H = 0.44;
+                    cfg.X = Math.Min(0.55, 0.08 + (idx % 4) * 0.06);
+                    cfg.Y = Math.Min(0.45, 0.10 + (idx % 4) * 0.05);
+                }
+                else
+                {
+                    cfg.W = Math.Max(0.10, Math.Min(0.95, rw));
+                    cfg.H = Math.Max(0.10, Math.Min(0.95, rh));
+                    cfg.X = Math.Max(0.0, Math.Min(Math.Min(0.88, Math.Max(0.0, 1.0 - cfg.W)), rx));
+                    cfg.Y = Math.Max(0.0, Math.Min(Math.Min(0.88, Math.Max(0.0, 1.0 - cfg.H)), ry));
+                }
+                cfg.AutoLaunch = !pw.ContainsKey("autoLaunch") || ToBool(pw["autoLaunch"], true);
+                list.Add(cfg);
+            }
+            return list;
+        }
+
+        private static List<Dictionary<string, object>> PinnedToConfig(List<PinnedWindowConfig> windows)
+        {
+            List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
+            for (int i = 0; i < windows.Count; i++)
+            {
+                PinnedWindowConfig pw = windows[i];
+                if (pw == null || string.IsNullOrEmpty(pw.Id)) continue;
+                Dictionary<string, object> d = new Dictionary<string, object>();
+                d["id"] = pw.Id;
+                d["title"] = pw.Title ?? "";
+                d["exePath"] = pw.ExePath ?? "";
+                d["processName"] = pw.ProcessName ?? "";
+                d["className"] = pw.ClassName ?? "";
+                d["monitor"] = pw.Monitor ?? "";
+                d["x"] = Math.Round(pw.X, 4);
+                d["y"] = Math.Round(pw.Y, 4);
+                d["w"] = Math.Round(pw.W, 4);
+                d["h"] = Math.Round(pw.H, 4);
+                d["autoLaunch"] = pw.AutoLaunch;
+                d["aumid"] = pw.Aumid ?? "";
+                d["needsAdmin"] = pw.NeedsAdmin;
+                list.Add(d);
+            }
+            return list;
+        }
+
+        /// <summary>For values that change many times a second, such as a slider: writes half a second after the last one.</summary>
+        public void SaveSoon()
+        {
+            if (_saveTimer == null)
+            {
+                _saveTimer = new System.Windows.Forms.Timer { Interval = 500 };
+                _saveTimer.Tick += delegate { SaveConfig(); };
+            }
+            _saveTimer.Stop();
+            _saveTimer.Start();
+        }
+
+        /// <summary>Before the app ends.</summary>
+        public void SavePending()
+        {
+            if (_saveTimer != null && _saveTimer.Enabled) SaveConfig();
         }
 
         public void SaveConfig()
         {
+            if (_saveTimer != null) _saveTimer.Stop();
             try
             {
                 Directory.CreateDirectory(_dataDir);
@@ -573,68 +734,31 @@ namespace Arkuzo
                 root["installedChannel"] = InstalledChannel;
                 root["customFolders"] = CustomFolders;
                 root["favorites"] = Favorites;
+                root["language"] = Language;
+                root["internetThemes"] = InternetThemes;
                 root["disabledMonitors"] = DisabledMonitors;
                 root["hidePinnedFromTaskbar"] = HidePinnedFromTaskbar;
-                List<Dictionary<string, object>> pwList = new List<Dictionary<string, object>>();
-                for (int i = 0; i < PinnedWindows.Count; i++)
-                {
-                    PinnedWindowConfig pw = PinnedWindows[i];
-                    if (pw == null || string.IsNullOrEmpty(pw.Id)) continue;
-                    Dictionary<string, object> d = new Dictionary<string, object>();
-                    d["id"] = pw.Id;
-                    d["title"] = pw.Title ?? "";
-                    d["exePath"] = pw.ExePath ?? "";
-                    d["processName"] = pw.ProcessName ?? "";
-                    d["className"] = pw.ClassName ?? "";
-                    d["x"] = Math.Round(pw.X, 4);
-                    d["y"] = Math.Round(pw.Y, 4);
-                    d["w"] = Math.Round(pw.W, 4);
-                    d["h"] = Math.Round(pw.H, 4);
-                    d["autoLaunch"] = pw.AutoLaunch;
-                    d["aumid"] = pw.Aumid ?? "";
-                    pwList.Add(d);
-                }
-                root["pinnedWindows"] = pwList;
+                root["runAsAdmin"] = RunAsAdmin;
+                root["quality"] = Quality;
+                root["batteryMode"] = BatteryMode;
+                root["pinnedWindows"] = PinnedToConfig(PinnedWindows);
+                root["widgetProfiles"] = WidgetProfiles;
+                root["hiddenThemes"] = HiddenThemes;
                 root["optionValues"] = OptionValues;
                 root["overlay"] = Overlay;
-                File.WriteAllText(_configPath, _json.Serialize(root), Encoding.UTF8);
-            }
-            catch { }
-        }
-
-        public bool IsStartupEnabled()
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
+                SaveThemePlan(root);
+                // A crash or power cut while writing must never leave a half-written file behind.
+                string temp = _configPath + ".new";
+                byte[] bytes = Encoding.UTF8.GetBytes(_json.Serialize(root));
+                using (FileStream f = new FileStream(temp, FileMode.Create, FileAccess.Write))
                 {
-                    if (key == null) return false;
-                    object val = key.GetValue("Arkuzo");
-                    return val != null && !string.IsNullOrEmpty(Convert.ToString(val));
+                    f.Write(bytes, 0, bytes.Length);
+                    f.Flush(true);
                 }
+                if (File.Exists(_configPath)) File.Replace(temp, _configPath, _configPath + ".bak");
+                else File.Move(temp, _configPath);
             }
-            catch { return false; }
-        }
-
-        public void SetStartupEnabled(bool enable)
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
-                {
-                    if (key == null) return;
-                    if (enable)
-                    {
-                        string exe = Path.Combine(_appDir, "Arkuzo.exe");
-                        key.SetValue("Arkuzo", "\"" + exe + "\" --minimized");
-                    }
-                    else
-                    {
-                        key.DeleteValue("Arkuzo", false);
-                    }
-                }
-            }
-            catch { }
+            catch (Exception ex) { Log.Write("Saving settings", ex); }
         }
     }
 }

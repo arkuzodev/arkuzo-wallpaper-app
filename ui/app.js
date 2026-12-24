@@ -8,6 +8,7 @@
     paused: false,
     autoPause: true,
     hidePinnedFromTaskbar: true,
+    runAsAdmin: false,
     startup: false,
     resolution: '1920×1080',
     monitors: [],
@@ -52,6 +53,7 @@
   var togAutoPause = document.getElementById('tog-autopause');
   var togStartup = document.getElementById('tog-startup');
   var togHideTaskbar = document.getElementById('tog-hide-taskbar');
+  var togAdmin = document.getElementById('tog-admin');
   var appVersionEl = document.getElementById('app-version');
   var btnCheckUpdate = document.getElementById('btn-check-update');
   var channelWrap = document.getElementById('channel-wrap');
@@ -80,125 +82,17 @@
   var isInstallingUpdate = false;
 
   function send(msg) {
-    function renderWorkshop() {
-    workshopGrid.innerHTML = '';
-    if (workshopError) {
-      wsStatus.hidden = false;
-      wsStatus.textContent = workshopError;
-    } else if (!workshopItems.length) {
-      wsStatus.hidden = false;
-      wsStatus.innerHTML = 'No optional themes found in <code>workshop/</code> on GitHub yet. Drop any theme folder (with <code>index.html</code> and <code>octos.json</code>) into <code>workshop/</code> and push to <code>main</code>, then click Refresh.';
-    } else {
-      wsStatus.hidden = true;
-    }
-
-    workshopItems.forEach(function (item) {
-      var isInstalled = !!item.installed;
-      var hasUpdate = isInstalled && !!item.hasUpdate;
-      var isActive = isInstalled && state.selectedId === item.id;
-      var isBusy = !!installingIds[item.id];
-
-      var card = document.createElement('div');
-      card.className = 'ws-card' + (isInstalled ? ' installed' : '');
-
-      var thumbWrap = document.createElement('div');
-      thumbWrap.className = 'ws-thumb-wrap';
-      if (item.imageUrl) {
-        var img = document.createElement('img');
-        img.className = 'ws-thumb';
-        img.src = item.imageUrl;
-        img.alt = item.name;
-        img.onerror = function () { img.style.display = 'none'; };
-        thumbWrap.appendChild(img);
-      }
-
-      if (hasUpdate || isActive || isInstalled) {
-        var badge = document.createElement('span');
-        badge.className = 'ws-badge';
-        badge.textContent = hasUpdate ? ('Update v' + (item.version || '')) : (isActive ? 'Active' : 'Installed');
-        thumbWrap.appendChild(badge);
-      }
-
-      var body = document.createElement('div');
-      body.className = 'ws-body';
-
-      var head = document.createElement('div');
-      head.className = 'ws-title-row';
-      var title = document.createElement('b');
-      title.textContent = item.name || item.id;
-      var auth = document.createElement('span');
-      auth.className = 'ws-author';
-      auth.textContent = (item.author || 'Arkuzo') + (item.version ? ' · v' + item.version : '');
-      head.appendChild(title);
-      head.appendChild(auth);
-
-      var desc = document.createElement('p');
-      desc.className = 'ws-desc';
-      desc.textContent = item.description || 'Optional online wallpaper theme';
-
-      var actions = document.createElement('div');
-      actions.className = 'ws-actions';
-
-      if (!isInstalled) {
-        var instBtn = document.createElement('button');
-        instBtn.type = 'button';
-        instBtn.className = 'ws-btn-install';
-        instBtn.disabled = isBusy;
-        instBtn.textContent = isBusy ? 'Installing...' : 'Install';
-        instBtn.addEventListener('click', function () {
-          installingIds[item.id] = true;
-          renderWorkshop();
-          send({ type: 'installWorkshopTheme', id: item.id });
-        });
-        actions.appendChild(instBtn);
-      } else {
-        if (hasUpdate) {
-          var updBtn = document.createElement('button');
-          updBtn.type = 'button';
-          updBtn.className = 'ws-btn-install';
-          updBtn.disabled = isBusy;
-          updBtn.textContent = isBusy ? 'Updating...' : 'Update';
-          updBtn.addEventListener('click', function () {
-            installingIds[item.id] = true;
-            renderWorkshop();
-            send({ type: 'installWorkshopTheme', id: item.id });
-          });
-          actions.appendChild(updBtn);
-        }
-
-        var applyBtn = document.createElement('button');
-        applyBtn.type = 'button';
-        applyBtn.className = 'ws-btn-apply';
-        applyBtn.textContent = isActive ? 'Active in Library' : 'Apply Theme';
-        applyBtn.addEventListener('click', function () {
-          send({ type: 'selectWallpaper', id: item.id });
-        });
-
-        var rmBtn = document.createElement('button');
-        rmBtn.type = 'button';
-        rmBtn.className = 'rm-btn';
-        rmBtn.textContent = 'Uninstall';
-        rmBtn.addEventListener('click', function () {
-          send({ type: 'uninstallWorkshopTheme', id: item.id });
-        });
-
-        actions.appendChild(applyBtn);
-        actions.appendChild(rmBtn);
-      }
-
-      body.appendChild(head);
-      body.appendChild(desc);
-      body.appendChild(actions);
-      card.appendChild(thumbWrap);
-      card.appendChild(body);
-      workshopGrid.appendChild(card);
-    });
-  }
-
+  if (msg.type === 'setOption' || msg.type === 'previewOption') msg.theme = lastInspId;
   if (window.chrome && window.chrome.webview) {
       window.chrome.webview.postMessage(msg);
     }
   }
+
+  var displays = window.createDisplays(send, function () {
+    renderGallery();
+    renderInspector();
+    if (workshopLoaded) renderWorkshop();
+  });
 
   // ---------- Frameless Window Drag & Controls ----------
   titlebar.addEventListener('mousedown', function (e) {
@@ -212,6 +106,7 @@
   document.getElementById('btn-close').addEventListener('click', function () { send({ type: 'windowClose' }); });
   statusPill.addEventListener('click', function () { send({ type: 'togglePause' }); });
   document.getElementById('btn-add-folder').addEventListener('click', function () { send({ type: 'addFolder' }); });
+  document.getElementById('btn-add-media').addEventListener('click', function () { send({ type: 'addMedia' }); });
 
   togAutoPause.addEventListener('click', function () {
     state.autoPause = !state.autoPause;
@@ -232,6 +127,12 @@
       send({ type: 'setHidePinnedFromTaskbar', value: state.hidePinnedFromTaskbar });
     });
   }
+
+  togAdmin.addEventListener('click', function () {
+    state.runAsAdmin = !state.runAsAdmin;
+    syncToggle(togAdmin, state.runAsAdmin);
+    send({ type: 'setRunAsAdmin', value: state.runAsAdmin });
+  });
 
   btnCheckUpdate.addEventListener('click', function () {
     btnCheckUpdate.textContent = 'Checking...';
@@ -368,7 +269,7 @@
 
   function switchTab(tab) {
     activeTab = tab;
-    if (tab === 'library' || tab === 'workshop') {
+    if (tab !== 'settings') {
       lastMainTab = tab;
     }
     var onSettings = tab === 'settings';
@@ -380,9 +281,13 @@
     if (!onSettings) positionSlider(navTabs, navSlider);
     viewLibrary.hidden = tab !== 'library';
     viewWorkshop.hidden = tab !== 'workshop';
+    widgetPage.setVisible(tab === 'widgets');
+    document.getElementById('insp-theme').hidden = tab === 'widgets';
+    inspWidgets.hidden = tab !== 'widgets';
     viewSettings.hidden = tab !== 'settings';
-    if (tab === 'workshop' && !workshopLoaded) {
-      requestWorkshop(false);
+    if (tab === 'workshop') {
+      if (workshopLoaded) pollWorkshop();
+      else requestWorkshop(false);
     }
   }
 
@@ -395,6 +300,16 @@
   btnSettings.addEventListener('click', function () {
     switchTab(activeTab === 'settings' ? (lastMainTab || 'library') : 'settings');
   });
+
+  var languageWrap = document.getElementById('language-wrap');
+  languageWrap.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (b) send({ type: 'setLanguage', value: b.dataset.language });
+  });
+  document.getElementById('btn-wg-adjust').addEventListener('click', function () {
+    send({ type: 'startAdjustWidgets' });
+  });
+  document.getElementById('btn-to-widgets').addEventListener('click', function () { switchTab('widgets'); });
 
   if (btnTopAdjust) {
     btnTopAdjust.addEventListener('click', function () {
@@ -418,6 +333,46 @@
       wsStatus.textContent = 'Checking online themes from GitHub...';
     }
     send({ type: 'fetchWorkshop', force: !!force });
+  }
+
+  // Only while the Workshop is open. The host answers when something was published, installed or removed.
+  function pollWorkshop() {
+    if (activeTab === 'workshop' && workshopLoaded) send({ type: 'fetchWorkshop', poll: true });
+  }
+  setInterval(pollWorkshop, 15000);
+
+  // ---------- Drag & Drop Themes ----------
+  var dropOverlay = document.getElementById('drop-overlay');
+  var libStatus = document.getElementById('lib-status');
+  var dropTimer = 0, libStatusTimer = 0;
+
+  function hasFiles(e) {
+    return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0;
+  }
+  document.addEventListener('dragover', function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    dropOverlay.hidden = false;
+    clearTimeout(dropTimer);
+    // dragover repeats while something hovers, so its absence means the drag has left.
+    dropTimer = setTimeout(function () { dropOverlay.hidden = true; }, 400);
+  });
+  document.addEventListener('drop', function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    clearTimeout(dropTimer);
+    dropOverlay.hidden = true;
+    showLibStatus('Adding...');
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessageWithAdditionalObjects({ type: 'dropThemes' }, e.dataTransfer.files);
+    }
+  });
+  function showLibStatus(text) {
+    if (activeTab !== 'library') switchTab('library');
+    clearTimeout(libStatusTimer);
+    libStatus.textContent = text;
+    libStatus.hidden = false;
   }
 
   filterTabs.addEventListener('click', function (e) {
@@ -448,11 +403,12 @@
   // ---------- Renderers ----------
   function renderStatus() {
     statusPill.classList.toggle('paused', !!state.paused);
-    statusText.textContent = state.paused ? 'Paused' : ('Active · ' + (state.resolution || '1920×1080'));
+    statusText.textContent = state.paused ? (state.pausedOnBattery ? 'Paused on battery' : 'Paused') : ('Active · ' + (state.resolution || '1920×1080'));
     if (state.appVersion) appVersionEl.textContent = 'v' + state.appVersion + (state.installedChannel === 'beta' ? ' · Beta' : '') + (state.devMode ? ' · Dev' : '');
     syncToggle(togAutoPause, state.autoPause);
     syncToggle(togStartup, state.startup);
     if (togHideTaskbar) syncToggle(togHideTaskbar, state.hidePinnedFromTaskbar !== false);
+    syncToggle(togAdmin, state.runAsAdmin);
     renderChannel();
   }
 
@@ -523,6 +479,7 @@
       });
 
       row.appendChild(left);
+      displays.describe(m, sub, row);
       row.appendChild(tog);
       monitorList.appendChild(row);
     });
@@ -538,11 +495,17 @@
       return true;
     });
 
+    document.getElementById('lib-hint').textContent = state.runAsAdmin
+      ? 'Windows blocks drag and drop while Arkuzo runs as administrator. Use the add buttons at the bottom of Browse Workshop.'
+      : 'Drop a video, picture, theme folder or .zip file anywhere in this window to add it.';
     wpCount.textContent = '(' + list.length + (list.length === 1 ? ' wallpaper)' : ' wallpapers)');
+    manager.update(list);
     cardGrid.innerHTML = '';
+    manager.empty(cardGrid);
 
     list.forEach(function (w, idx) {
-      var active = w.id === state.selectedId;
+      var active = w.id === displays.themeId();
+      var badgeText = displays.badge(w.id);
       var fav = isFav(w.id);
       var card = document.createElement('div');
       card.className = 'wp-card' + (active ? ' active' : '');
@@ -563,10 +526,10 @@
       scrim.className = 'wp-scrim';
       wrap.appendChild(scrim);
 
-      if (active) {
+      if (badgeText) {
         var badge = document.createElement('span');
         badge.className = 'active-badge';
-        badge.textContent = 'ACTIVE';
+        badge.textContent = badgeText.toUpperCase();
         wrap.appendChild(badge);
       }
 
@@ -585,6 +548,7 @@
       meta.className = 'wp-meta';
       var nm = document.createElement('div');
       nm.className = 'wp-name';
+      nm.translate = false;
       nm.textContent = w.name;
       var au = document.createElement('div');
       au.className = 'wp-author';
@@ -594,9 +558,11 @@
       wrap.appendChild(meta);
 
       card.appendChild(wrap);
-      card.addEventListener('click', function () {
-        if (!active) send({ type: 'selectWallpaper', id: w.id });
-      });
+      if (!manager.card(card, wrap, w)) {
+        card.addEventListener('click', function () {
+          displays.apply(w.id);
+        });
+      }
 
       cardGrid.appendChild(card);
     });
@@ -607,12 +573,12 @@
       var row = document.createElement('div');
       row.className = 'custom-row';
       var info = document.createElement('div');
-      var b = document.createElement('b'); b.textContent = w.name;
+      var b = document.createElement('b'); b.translate = false; b.textContent = w.name;
       var s = document.createElement('span'); s.textContent = w.folderPath;
       info.appendChild(b); info.appendChild(s);
       var rm = document.createElement('button');
       rm.type = 'button'; rm.className = 'rm-btn'; rm.textContent = 'Remove';
-      rm.addEventListener('click', function () { send({ type: 'removeFolder', folder: w.folderPath }); });
+      rm.addEventListener('click', function () { manager.remove([w]); });
       row.appendChild(info); row.appendChild(rm);
       customList.appendChild(row);
     });
@@ -620,8 +586,12 @@
 
   var lastInspId = '';
   function renderInspector() {
-    var item = (state.wallpapers || []).find(function (w) { return w.id === state.selectedId; });
-    if (!item) return;
+    var item = (state.wallpapers || []).find(function (w) { return w.id === displays.themeId(); });
+    if (!item) {
+      lastInspId = '';
+      inspTitle.textContent = inspDesc.textContent = inspOptions.innerHTML = '';
+      return;
+    }
 
     if (lastInspId !== item.id) {
       lastInspId = item.id;
@@ -634,7 +604,17 @@
     inspDesc.textContent = item.description || '';
     inspOptions.innerHTML = '';
 
-    var vals = state.options || {};
+    var vals = displays.options();
+    // Palettes such as Rhythm's have mutually exclusive preset and RGB modes.
+    var customPalette, globalRainbow;
+    function stopIndividualCycles() {
+      inspOptions.querySelectorAll('.color-cycle[aria-pressed=true]').forEach(function (b) { b.click(); });
+    }
+    function editPalette() {
+      if (!customPalette) return;
+      if (globalRainbow && globalRainbow.classList.contains('on')) globalRainbow.click();
+      if (!customPalette.classList.contains('active')) customPalette.click();
+    }
 
     (item.options || []).forEach(function (opt) {
       var val = Object.prototype.hasOwnProperty.call(vals, opt.id) ? vals[opt.id] : opt.value;
@@ -664,8 +644,13 @@
           it.type = 'button';
           it.className = 'select-item' + (ch === String(val) ? ' active' : '');
           it.textContent = ch;
+          if (ch === 'Custom RGB' && opt.id === 'theme') customPalette = it;
           it.addEventListener('click', function (ev) {
             ev.stopPropagation();
+            if (customPalette && opt.id === 'theme' && it !== customPalette) {
+              stopIndividualCycles();
+              if (globalRainbow && globalRainbow.classList.contains('on')) globalRainbow.click();
+            }
             btn.querySelector('span').textContent = ch;
             menu.querySelectorAll('.select-item').forEach(function (x) { x.classList.toggle('active', x === it); });
             wrap.classList.remove('open');
@@ -738,6 +723,7 @@
         row.appendChild(slider);
         row.appendChild(pill);
         rBlk.appendChild(row);
+        if (opt.id.toLowerCase() === 'fps') addFpsHint(rBlk, slider);
         inspOptions.appendChild(rBlk);
       } else if (opt.type === 'checkbox') {
         var tRow = document.createElement('div');
@@ -754,8 +740,10 @@
         tog.setAttribute('aria-checked', on ? 'true' : 'false');
         tog.innerHTML = '<span class="toggle-knob"></span>';
 
+        if (opt.id === 'rainbow') globalRainbow = tog;
         tog.addEventListener('click', function () {
           var next = !tog.classList.contains('on');
+          if (next && tog === globalRainbow && customPalette) stopIndividualCycles();
           syncToggle(tog, next);
           vals[opt.id] = next;
           send({ type: 'setOption', id: opt.id, value: next });
@@ -765,38 +753,24 @@
         tRow.appendChild(tog);
         inspOptions.appendChild(tRow);
       } else if (opt.type === 'color' || opt.type === 'color-picker') {
-        var cRow = document.createElement('div');
-        cRow.className = 'color-row';
-        var cLbl = document.createElement('span');
-        cLbl.className = 'opt-label';
-        cLbl.textContent = opt.label;
-
-        var hex = String(val || '#ffffff');
-        var cBtn = document.createElement('label');
-        cBtn.className = 'color-pill';
-        var sw = document.createElement('span');
-        sw.className = 'color-swatch';
-        sw.style.background = hex;
-        var hx = document.createElement('span');
-        hx.textContent = hex.toUpperCase();
-        var inp = document.createElement('input');
-        inp.type = 'color';
-        inp.className = 'color-input-hidden';
-        inp.value = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#ffffff';
-
-        inp.addEventListener('input', function () {
-          sw.style.background = inp.value;
-          hx.textContent = inp.value.toUpperCase();
-          vals[opt.id] = inp.value;
-          send({ type: 'setOption', id: opt.id, value: inp.value });
+        var previewFrame = 0;
+        var picker = window.createColorPicker(opt, val, function (next, preview) {
+          if (!picker.isConnected || lastInspId !== item.id) return;
+          editPalette();
+          // A drag previews in the wallpaper. Only the final color is persisted.
+          vals[opt.id] = next;
+          if (preview) {
+            if (!previewFrame) previewFrame = requestAnimationFrame(function () {
+              previewFrame = 0;
+              if (picker.isConnected) send({ type: 'previewOption', id: opt.id, value: vals[opt.id] });
+            });
+          } else {
+            cancelAnimationFrame(previewFrame);
+            previewFrame = 0;
+            send({ type: 'setOption', id: opt.id, value: next });
+          }
         });
-
-        cBtn.appendChild(sw);
-        cBtn.appendChild(hx);
-        cBtn.appendChild(inp);
-        cRow.appendChild(cLbl);
-        cRow.appendChild(cBtn);
-        inspOptions.appendChild(cRow);
+        inspOptions.appendChild(picker);
       } else if (opt.type === 'location') {
         var locBlk = document.createElement('div');
         locBlk.className = 'opt-block';
@@ -897,11 +871,33 @@
         inspOptions.appendChild(txtBlk);
       }
     });
+
+    if (item.internet !== undefined) {
+      var netRow = document.createElement('div');
+      netRow.className = 'opt-toggle-row';
+      netRow.innerHTML = '<span class="opt-label">Allow internet access</span><button type="button" class="toggle' + (item.internet ? ' on' : '') +
+        '" role="switch" aria-label="Allow internet access" aria-checked="' + !!item.internet + '"><span class="toggle-knob"></span></button>';
+      netRow.lastChild.addEventListener('click', function () {
+        item.internet = !item.internet;
+        syncToggle(netRow.lastChild, item.internet);
+        send({ type: 'setThemeInternet', id: item.id, value: item.internet });
+      });
+      var netNote = document.createElement('p');
+      netNote.className = 'opt-note';
+      netNote.textContent = 'This theme does not come from Arkuzo. It receives the values of your widgets, so by default it can only load fonts and libraries, not contact other websites.';
+      inspOptions.appendChild(netRow);
+      inspOptions.appendChild(netNote);
+    }
   }
 
   var activeLocationPickers = {};
 
+  function renderWidgetsLink() {
+    document.querySelector('#btn-to-widgets span').textContent = document.getElementById('wg-count').textContent;
+  }
+
   function renderWidgetsInspector() {
+    renderWidgetsLink();
     if (!inspWidgets) return;
     inspWidgets.innerHTML = '';
     var ov = state.overlay || {
@@ -917,13 +913,14 @@
       glassOpacity: 74,
       widgetScale: 100,
       widgetStyle: 'Obsidian Glass',
-      showAgents: false
+      showMusic: false, musicVideo: false, showAgents: false
     };
     state.overlay = ov;
 
     function setOv(key, val, rerender) {
       ov[key] = val;
       send({ type: 'setOverlay', id: key, value: val });
+      widgetPage.update();
       if (rerender) renderWidgetsInspector();
     }
 
@@ -950,7 +947,9 @@
       parent.appendChild(row);
     }
 
-    function addSelect(parent, label, key, choices) {
+    // choices: [value, text]
+    function addSelect(parent, label, key, choices, value) {
+      if (value === undefined) value = ov[key] || choices[0][0];
       var blk = document.createElement('div');
       blk.className = 'opt-block';
       var lbl = document.createElement('span');
@@ -964,7 +963,7 @@
       btn.type = 'button';
       btn.className = 'select-btn';
       btn.innerHTML = '<i class="select-dot"></i><span></span><svg class="select-chev" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      btn.querySelector('span').textContent = String(ov[key] || choices[0]);
+      btn.querySelector('span').textContent = (choices.find(function (c) { return c[0] === value; }) || choices[0])[1];
 
       var menu = document.createElement('div');
       menu.className = 'select-menu';
@@ -972,15 +971,15 @@
       choices.forEach(function (ch) {
         var it = document.createElement('button');
         it.type = 'button';
-        it.className = 'select-item' + (ch === String(ov[key]) ? ' active' : '');
-        it.textContent = ch;
+        it.className = 'select-item' + (ch[0] === value ? ' active' : '');
+        it.textContent = ch[1];
         it.addEventListener('click', function (ev) {
           ev.stopPropagation();
-          btn.querySelector('span').textContent = ch;
+          btn.querySelector('span').textContent = ch[1];
           menu.querySelectorAll('.select-item').forEach(function (x) { x.classList.toggle('active', x === it); });
           wrap.classList.remove('open');
           menu.hidden = true;
-          setOv(key, ch, false);
+          setOv(key, ch[0], false);
         });
         menu.appendChild(it);
       });
@@ -1004,7 +1003,8 @@
       parent.appendChild(blk);
     }
 
-    function addSlider(parent, label, key, min, max, step) {
+    // factor: the setting is stored as a share, shown in percent
+    function addSlider(parent, label, key, min, max, step, factor) {
       var rBlk = document.createElement('div');
       rBlk.className = 'opt-block';
       var rLbl = document.createElement('span');
@@ -1014,7 +1014,7 @@
 
       var row = document.createElement('div');
       row.className = 'range-row';
-      var numVal = Number(ov[key] != null ? ov[key] : min);
+      var numVal = ov[key] == null ? (factor || min) : Math.round(Number(ov[key]) * (factor || 1));
       var slider = document.createElement('input');
       slider.type = 'range';
       slider.className = 'slider';
@@ -1035,7 +1035,7 @@
       slider.addEventListener('input', function () {
         var v = Number(slider.value);
         sync(v);
-        setOv(key, v, false);
+        setOv(key, v / (factor || 1), false);
       });
 
       row.appendChild(slider);
@@ -1044,59 +1044,41 @@
       parent.appendChild(rBlk);
     }
 
-    // Interactive mouse-drag layout button
-    var adjBtn = document.createElement('button');
-    adjBtn.type = 'button';
-    adjBtn.className = 'adjust-pos-btn';
-    adjBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none"><path d="M8 1.5v13M1.5 8h13M8 1.5L6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Adjust Widget Positions</span>';
-    adjBtn.addEventListener('click', function () {
-      send({ type: 'startAdjustWidgets' });
-    });
-    inspWidgets.appendChild(adjBtn);
+    // What belongs to the selected widget only
+    var widget = widgetPage.selected(), key = widget[0], screens = widgetPage.monitors();
+    var title = document.createElement('div');
+    title.className = 'insp-head';
+    title.innerHTML = '<h2></h2><p></p>';
+    title.querySelector('h2').textContent = widget[1];
+    title.querySelector('p').textContent = widget[2];
+    inspWidgets.appendChild(title);
+    var grp = document.createElement('div');
+    grp.className = 'insp-options';
+    inspWidgets.appendChild(grp);
 
-    // 0. Widget Style Selector (10 distinct themes)
-    var styleGrp = document.createElement('div');
-    styleGrp.className = 'widget-group';
-    addSelect(styleGrp, 'Widget Style', 'widgetStyle', [
-      'Obsidian Glass',
-      'Dark Gothic',
-      'Kawaii Pastel',
-      'Soft Cloud',
-      'Cyberpunk HUD',
-      'CRT Terminal',
-      'Frutiger Aero',
-      'Y2K Chrome',
-      'Neo-Brutalist',
-      'Retro 95'
-    ]);
-    inspWidgets.appendChild(styleGrp);
-
-    // 1. Clock group
-    var clkGrp = document.createElement('div');
-    clkGrp.className = 'widget-group';
-    addToggle(clkGrp, 'Show Clock', 'showClock', false);
-    inspWidgets.appendChild(clkGrp);
-
-    // 2. PC Statistics group
-    var pcGrp = document.createElement('div');
-    pcGrp.className = 'widget-group';
-    addToggle(pcGrp, 'Show PC Statistics', 'showPc', true);
-    if (ov.showPc) {
-      var pcSub = document.createElement('div');
-      pcSub.className = 'widget-sub';
-      addToggle(pcSub, 'Show Top Processes', 'showProcesses', false);
-      pcGrp.appendChild(pcSub);
+    function note(text) {
+      var p = document.createElement('p');
+      p.className = 'opt-note';
+      p.textContent = text;
+      grp.appendChild(p);
     }
-    inspWidgets.appendChild(pcGrp);
 
-    // 3. Weather Statistics group
-    var wGrp = document.createElement('div');
-    wGrp.className = 'widget-group';
-    addToggle(wGrp, 'Show Weather Statistics', 'showWeather', true);
-    if (ov.showWeather) {
-      var wSub = document.createElement('div');
-      wSub.className = 'widget-sub';
-      addSelect(wSub, 'Temperature Units', 'weatherUnits', ['Celsius (°C)', 'Fahrenheit (°F)']);
+    addToggle(grp, 'Show on the desktop', 'show' + key[0].toUpperCase() + key.slice(1), true);
+    if (screens.length > 1) {
+      addSelect(grp, 'Display', key + 'Monitor', screens.map(function (m) { return [m.device, m.label]; }), widgetPage.monitorOf(key).device);
+    }
+    addSlider(grp, 'Size', key + 'Scale', 55, 180, 5, 100);
+
+    if (key === 'pc') addToggle(grp, 'Show the busiest programs', 'showProcesses', false);
+    if (key === 'gpu') note('Works with AMD, Intel and NVIDIA. Values your card does not report are left out.');
+    if (key === 'agents') note('Claude Code, Codex and other coding assistants appear while they run on this PC.');
+    if (key === 'music') {
+      addToggle(grp, 'Music video covers', 'musicVideo', false);
+      note('Click the song for controls and lyrics, or the cover for full screen. Artwork and previews come from iTunes, lyrics from LRCLIB.');
+    }
+    if (key === 'weather') {
+      var wSub = grp;
+      addSelect(wSub, 'Temperature units', 'weatherUnits', [['Celsius (°C)', 'Celsius (°C)'], ['Fahrenheit (°F)', 'Fahrenheit (°F)']]);
 
       // Location picker for overlay weather
       var ovLocId = 'overlay:weatherLocation';
@@ -1104,7 +1086,7 @@
       locBlk.className = 'opt-block';
       var locLbl = document.createElement('span');
       locLbl.className = 'opt-label';
-      locLbl.textContent = 'Weather Location';
+      locLbl.textContent = 'City';
       locBlk.appendChild(locLbl);
 
       var parsedLoc = null;
@@ -1118,7 +1100,7 @@
       var locInp = document.createElement('input');
       locInp.type = 'text';
       locInp.className = 'loc-input';
-      locInp.placeholder = 'Search city (or Auto)...';
+      locInp.placeholder = 'Search for a city';
       locInp.value = parsedLoc && parsedLoc.name ? parsedLoc.name : '';
 
       var locBtn = document.createElement('button');
@@ -1134,7 +1116,7 @@
       locHint.className = 'loc-hint';
       locHint.textContent = parsedLoc && typeof parsedLoc.lat === 'number'
         ? ((parsedLoc.source === 'device' ? 'Device GPS · ' : (parsedLoc.source === 'ip' ? 'IP Location · ' : '')) + parsedLoc.lat.toFixed(2) + ', ' + parsedLoc.lon.toFixed(2))
-        : 'Leave empty for automatic local weather';
+        : 'Without a city, your internet address is used to find the place.';
 
       activeLocationPickers[ovLocId] = { input: locInp, menu: locMenu, hint: locHint, btn: locBtn, vals: ov, isOverlay: true, overlayKey: 'weatherLocation' };
 
@@ -1144,7 +1126,7 @@
         clearTimeout(stTimer);
         if (!q) {
           locMenu.hidden = true;
-          locHint.textContent = 'Automatic local weather';
+          locHint.textContent = 'Without a city, your internet address is used to find the place.';
           setOv('weatherLocation', '', false);
           return;
         }
@@ -1168,20 +1150,77 @@
       locBlk.appendChild(locWrap);
       locBlk.appendChild(locHint);
       wSub.appendChild(locBlk);
-      wGrp.appendChild(wSub);
     }
-    inspWidgets.appendChild(wGrp);
 
-    // 4. AI Agents group (disabled by default)
-    var agGrp = document.createElement('div');
-    agGrp.className = 'widget-group';
-    addToggle(agGrp, 'Show AI Agents', 'showAgents', false);
-    inspWidgets.appendChild(agGrp);
-
-    // 5. Shared Glass & Scale
-    addSlider(inspWidgets, 'Widget Glass Opacity', 'glassOpacity', 20, 100, 2);
-    addSlider(inspWidgets, 'Widget Autofit Scale', 'widgetScale', 75, 125, 5);
+    // The look of all widgets
+    var rule = document.createElement('div');
+    rule.className = 'insp-divider';
+    inspWidgets.appendChild(rule);
+    var all = document.createElement('div');
+    all.className = 'insp-section-head';
+    all.innerHTML = '<span>Look of all widgets</span>';
+    inspWidgets.appendChild(all);
+    var styles = [
+      'Obsidian Glass',
+      'Dark Gothic',
+      'Kawaii Pastel',
+      'Soft Cloud',
+      'Cyberpunk HUD',
+      'CRT Terminal',
+      'Frutiger Aero',
+      'Y2K Chrome',
+      'Neo-Brutalist',
+      'Retro 95'
+    ];
+    var grid = document.createElement('div');
+    grid.className = 'skin-grid';
+    styles.forEach(function (name) {
+      var tile = document.createElement('button');
+      tile.type = 'button';
+      tile.setAttribute('aria-pressed', String(name === (ov.widgetStyle || styles[0])));
+      var image = document.createElement('img');
+      image.src = 'widgets/' + name.toLowerCase().replace(/ /g, '-') + '.png';
+      image.alt = '';
+      tile.appendChild(image);
+      tile.appendChild(document.createTextNode(name));
+      tile.onclick = function () {
+        grid.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(tile === b)); });
+        setOv('widgetStyle', name);
+      };
+      grid.appendChild(tile);
+    });
+    inspWidgets.appendChild(grid);
+    addSlider(inspWidgets, 'Opacity', 'glassOpacity', 20, 100, 2);
+    addSlider(inspWidgets, 'Size of all widgets', 'widgetScale', 75, 125, 5);
   }
+
+  var manager = createThemeManager({
+    state: function () { return state; },
+    send: send,
+    render: function (focus) {
+      renderGallery();
+      var card = focus && cardGrid.querySelector('[data-theme="' + CSS.escape(focus) + '"]');
+      if (card) card.focus();
+    }
+  });
+  var widgetProfiles = createWidgetProfiles({ state: function () { return state; }, send: send });
+
+  var widgetPage = createWidgetPage({
+    overlay: function () { return state.overlay || {}; },
+    monitors: function () { return state.monitors || []; },
+    language: function () { return state.language || 'en'; },
+    picture: function (device) {
+      var m = (state.monitors || []).find(function (x) { return x.device === device; });
+      var id = m ? m.theme : state.selectedId;
+      var item = (state.wallpapers || []).find(function (w) { return w.id === id; });
+      return item && item.imageUrl;
+    },
+    set: function (key, value, preview) {
+      state.overlay[key] = value;
+      if (!preview) send({ type: 'setOverlay', id: key, value: value });
+    },
+    onSelect: function () { renderWidgetsInspector(); }
+  });
 
   function renderWorkshop() {
     workshopGrid.innerHTML = '';
@@ -1198,7 +1237,8 @@
     workshopItems.forEach(function (item) {
       var isInstalled = !!item.installed;
       var hasUpdate = isInstalled && !!item.hasUpdate;
-      var isActive = isInstalled && state.selectedId === item.id;
+      var isActive = isInstalled && displays.themeId() === item.id;
+      var inUse = isInstalled && displays.badge(item.id);
       var isBusy = !!installingIds[item.id];
 
       var card = document.createElement('div');
@@ -1215,10 +1255,10 @@
         thumbWrap.appendChild(img);
       }
 
-      if (hasUpdate || isActive || isInstalled) {
+      if (isInstalled) {
         var badge = document.createElement('span');
         badge.className = 'ws-badge';
-        badge.textContent = hasUpdate ? ('Update v' + (item.version || '')) : (isActive ? 'Active' : 'Installed');
+        badge.textContent = hasUpdate ? ('Update v' + (item.version || '')) : (inUse || 'Installed');
         thumbWrap.appendChild(badge);
       }
 
@@ -1228,6 +1268,7 @@
       var head = document.createElement('div');
       head.className = 'ws-title-row';
       var title = document.createElement('b');
+      title.translate = false;
       title.textContent = item.name || item.id;
       var auth = document.createElement('span');
       auth.className = 'ws-author';
@@ -1272,9 +1313,9 @@
         var applyBtn = document.createElement('button');
         applyBtn.type = 'button';
         applyBtn.className = 'ws-btn-apply';
-        applyBtn.textContent = isActive ? 'Active in Library' : 'Apply Theme';
+        applyBtn.textContent = isActive ? 'Active in Library' : displays.applyLabel();
         applyBtn.addEventListener('click', function () {
-          send({ type: 'selectWallpaper', id: item.id });
+          displays.apply(item.id);
         });
 
         var rmBtn = document.createElement('button');
@@ -1304,15 +1345,26 @@
       if (!m || !m.type) return;
       if (m.type === 'state' && m.data) {
         state = m.data;
+        setLanguage(state.language);
+        languageWrap.querySelectorAll('button').forEach(function (b) {
+          b.classList.toggle('active', b.dataset.language === state.languageSetting);
+          b.setAttribute('aria-pressed', String(b.dataset.language === state.languageSetting));
+        });
+        displays.update(state);
         renderStatus();
         renderMonitors();
         renderGallery();
         renderInspector();
+        widgetPage.update();
+        widgetProfiles.update();
         renderWidgetsInspector();
+        renderWidgetsLink();
+        if (workshopLoaded) renderWorkshop();
         positionSlider(navTabs, navSlider);
         positionSlider(filterTabs, filterSlider);
       } else if (m.type === 'status') {
         state.paused = !!m.paused;
+        state.pausedOnBattery = !!m.pausedOnBattery;
         renderStatus();
       } else if (m.type === 'updateAvailable' && m.data) {
         pendingUpdate = m.data;
@@ -1331,6 +1383,10 @@
         updProgWrap.hidden = false;
         updProgBar.style.width = (m.percent || 0) + '%';
         updProgTxt.textContent = m.status || '';
+        if (!m.percent) {   // failed: let the user close the window or try again
+          isInstallingUpdate = false;
+          [btnUpdInstall, btnUpdLater, btnUpdClose, btnUbInstall].forEach(function (b) { b.disabled = false; });
+        }
       } else if (m.type === 'workshopList') {
         workshopLoaded = true;
         btnWsRefresh.disabled = false;
@@ -1338,6 +1394,24 @@
         workshopItems = m.items || [];
         workshopError = m.error || '';
         renderWorkshop();
+      } else if (m.type === 'importProgress') {
+        // Brings up the library once, then leaves the user where they are.
+        if (libStatus.hidden) showLibStatus(m.text);
+        else {
+          clearTimeout(libStatusTimer);
+          libStatus.textContent = m.text;
+        }
+      } else if (m.type === 'themesAdded') {
+        var names = m.names || [];
+        showLibStatus([names.length ? 'Added ' + names.join(', ') + '.' : '', m.foreign ? 'Only add themes from people you trust.' : '', m.error || ''].join(' ').trim());
+        libStatusTimer = setTimeout(function () { libStatus.hidden = true; }, m.error ? 20000 : 7000);
+      } else if (m.type === 'widgetProfiles') {
+        state.widgetProfiles = m.data;
+        widgetProfiles.update();
+      } else if (m.type === 'themesDeleted') {
+        if (!m.failed.length) return;
+        showLibStatus('Could not delete ' + m.failed.join(', ') + '. Close programs that use the files and try again.');
+        libStatusTimer = setTimeout(function () { libStatus.hidden = true; }, 20000);
       } else if (m.type === 'workshopInstallResult') {
         if (m.id) delete installingIds[m.id];
         renderWorkshop();
@@ -1427,7 +1501,7 @@
           name: 'Event Horizon',
           author: 'Arkuzo',
           description: 'Gravitationally lensed black hole with turbulent plasma and GPU bloom.',
-          imageUrl: '../wallpapers/ArkuzoSpace/image.png',
+          imageUrl: '../wallpapers/ArkuzoSpace/image.webp',
           installed: true
         },
         {
@@ -1435,28 +1509,11 @@
           name: 'Live Weather',
           author: 'Arkuzo',
           description: 'Near-realistic volumetric 3D clouds synced to real-time local weather.',
-          imageUrl: '../workshop/LiveWeather/image.png',
+          imageUrl: '../workshop/LiveWeather/image.webp',
           installed: false
         }
       ];
       renderWorkshop();
-    } else if (window.location.search.indexOf('previewWidgets=1') !== -1) {
-      state.overlay = {
-        showClock: true,
-        clockPosition: 'Top Right',
-        showPc: true,
-        showProcesses: true,
-        pcPosition: 'Top Right',
-        showWeather: true,
-        weatherPosition: 'Bottom Left',
-        weatherLocation: '',
-        weatherUnits: 'Celsius (°C)',
-        glassOpacity: 74,
-        widgetScale: 100
-      };
-      renderWidgetsInspector();
-      var sc = document.getElementById('inspector-scroll');
-      if (sc) sc.scrollTop = sc.scrollHeight;
     }
   } catch (e) {}
 

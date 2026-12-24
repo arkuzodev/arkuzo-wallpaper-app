@@ -1,5 +1,51 @@
 # Changelog
 
+## [1.8.0] - 2026-12-24
+- Redesigned widget styles with real materials, a graphics card widget, and a new Widgets page with a live preview
+- Widget profiles save your whole layout, including pinned windows
+- Delete themes one by one or all at once, and restore them later
+- Glasshouse, Last Train and Ember Tide are built in, and Arkuzo Space has new views and skies
+- Use your own videos and pictures as wallpapers
+- Give every display its own theme, or change themes by time, day and night, or shuffle
+- Quality presets, and a battery mode that saves power or pauses
+- German and English interface
+- Updates download only changed files, are checked, and are undone if something goes wrong
+- Damaged settings or themes no longer stop the app from starting
+
+## [1.7.3] - 2026-12-21 (Beta)
+- Preview all ten widget styles in the gallery and resize decorated widgets within screen bounds
+- Add engraved silver and black damask to Dark Gothic, refine Y2K Chrome and restore the original Obsidian Glass look
+- Bundle widget fonts for offline use
+
+## [1.7.2] - 2026-12-20 (Beta)
+- Keep manual pause active when changing wallpapers, settings or widget layouts
+- Resume only uncovered displays and stop audio capture and telemetry when no display needs them
+- Suspend music, clock and weather timers while paused and refresh clocks on resume
+
+## [1.7.1] - 2026-12-19 (Beta)
+- Add Galaxy Music Player in Widgets and move or resize it in Adjust Mode
+- Click the track for playback controls and synced lyrics, or the cover for full screen
+- Enable music video covers for matching tracks
+
+## [1.7.0] - 2026-12-19 (Beta)
+- New switch in Settings: Grant administrator rights, off by default, so apps that run as administrator, such as Task Manager, can be pinned
+- Pinning an administrator app without it now shows a message that points to the switch
+- Apps that draw on the Windows 11 background material, such as Task Manager, keep a solid background while pinned
+
+## [1.6.2] - 2026-12-19 (Beta)
+- Pinned windows stay locked in place after Adjust Mode and can no longer be dragged by their title bar
+- The blue frame, snapping and outline in Adjust Mode now fit the visible window exactly
+- Removed the extra ring and shadow Windows 11 drew around pinned windows
+
+## [1.6.1] - 2026-12-19 (Beta)
+- Pinned windows show their full title bar again instead of having the top cut off
+- Drag a pinned window by its own title bar: the outline follows and the window stays where you drop it
+
+## [1.6.0] - 2026-12-19 (Beta)
+- Multi-monitor Adjust Mode: drag widgets and pinned app windows from one screen to another, with snapping on each screen
+- Each widget remembers its monitor and returns to the main screen if that monitor is unplugged
+- Pinned windows get smooth rounded contours, and browsers keep their title bar
+
 ## [1.5.2] - 2026-12-19
 - Choose your update branch in Settings: Main (default) or Beta (For Testing and Early Features), and switch back at any time
 

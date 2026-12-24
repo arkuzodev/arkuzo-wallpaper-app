@@ -1,16 +1,21 @@
 {
   "name": "Arkuzo Space",
   "author": "Arkuzo",
-  "version": "1.2.0",
-  "description": "Gravitationally lensed black hole with 6-octave turbulent plasma, directional nebula cliffs, and native PC telemetry.",
+  "version": "2.0.0",
+  "description": "A black hole bends the Milky Way behind its glowing disk. Four scenes, each with its own view and sky.",
   "entry": "index.html",
-  "image": "image.png",
+  "image": "image.webp",
   "options": {
     "theme": {
       "type": "select",
       "label": "Space Theme",
       "options": ["Singularity", "Gargantua", "Cryo Rift", "Abyssal Violet"],
       "value": "Singularity"
+    },
+    "diskTint": {
+      "type": "color",
+      "label": "Disk tint",
+      "value": "#ffffff"
     },
     "bloom": {
       "type": "range",

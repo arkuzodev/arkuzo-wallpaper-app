@@ -85,19 +85,16 @@ namespace Arkuzo
 
         public void SetActive(bool enabled)
         {
-            if (_disposed) return;
-            _active = enabled;
-            if (enabled)
-            {
-                EnsureThreadStarted();
-            }
-        }
-
-        private void EnsureThreadStarted()
-        {
             lock (_sync)
             {
-                if (_running || _disposed) return;
+                if (_disposed) return;
+                _active = enabled;
+                if (!enabled) return;
+                if (_running)
+                {
+                    Monitor.Pulse(_sync);
+                    return;
+                }
                 _running = true;
                 _thread = new Thread(CaptureLoop);
                 _thread.IsBackground = true;
@@ -121,10 +118,10 @@ namespace Arkuzo
 
             while (_running && !_disposed)
             {
-                if (!_active)
+                lock (_sync)
                 {
-                    Thread.Sleep(60);
-                    continue;
+                    while (!_active && !_disposed) Monitor.Wait(_sync);
+                    if (_disposed) return;
                 }
 
                 IMMDeviceEnumerator enumerator = null;
@@ -501,9 +498,13 @@ namespace Arkuzo
 
         public void Dispose()
         {
-            _disposed = true;
-            _active = false;
-            _running = false;
+            lock (_sync)
+            {
+                _disposed = true;
+                _active = false;
+                _running = false;
+                Monitor.PulseAll(_sync);
+            }
         }
     }
 }
