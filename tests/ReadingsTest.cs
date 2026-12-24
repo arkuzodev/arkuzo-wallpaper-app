@@ -25,7 +25,7 @@ namespace Arkuzo
                     Console.WriteLine("| " + ms.ToString("0.0") + " ms cpu per reading");
                     double load = Convert.ToDouble(g["load"]), used = Convert.ToDouble(g["memUsed"]), total = Convert.ToDouble(g["memTotal"]);
                     Check(load >= 0 && load <= 100, "load");
-                    Check(used > 0 && (total == 0 || used <= total * 1.1), "memory");
+                    Check(used >= 0 && (total == 0 || used <= total * 1.1), "memory " + used + " of " + total);  // 0 on GitHub's virtual card
                     Check(!g.ContainsKey("temp") || (Convert.ToDouble(g["temp"]) > 5 && Convert.ToDouble(g["temp"]) < 120), "temperature");
                     Check(ms < 40, "too slow");
                 }

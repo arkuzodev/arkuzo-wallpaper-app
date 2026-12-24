@@ -26,7 +26,7 @@ foreach ($test in Get-ChildItem $PSScriptRoot -Filter '*Test.cs') {
   if ($LASTEXITCODE) {
     $failed++
     # Annotations are readable on GitHub without opening the log.
-    if ($env:GITHUB_ACTIONS) { "$($log -match '^(FAIL|Unhandled)' -join ' | ')" | ForEach-Object { "::error title=$($test.BaseName)::exit $LASTEXITCODE $_" } }
+    if ($env:GITHUB_ACTIONS) { "$($log -match '^(FAIL|Unhandled|load=)' -join ' | ')" | ForEach-Object { "::error title=$($test.BaseName)::exit $LASTEXITCODE $_" } }
   }
 }
 exit $failed
