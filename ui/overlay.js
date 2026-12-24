@@ -70,11 +70,11 @@
     '.pc-dot { width: calc(6px * var(--s)); height: calc(6px * var(--s)); border-radius: 50%; background: #38bdf8; box-shadow: 0 0 calc(8px * var(--s)) #38bdf8; }',
 
     '.pc-body { position: relative; z-index: 2; }',
-    '.kpis { display: grid; grid-template-columns: 1fr 1fr; gap: calc(8px * var(--s)); }',
+    '.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(8px * var(--s)); }',
     '.kpi { padding: calc(9px * var(--s)) calc(10px * var(--s)); border-radius: calc(11px * var(--s)); background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.06); }',
     '.lbl { display: flex; align-items: center; gap: calc(5px * var(--s)); font-size: calc(10px * var(--s)); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(182, 198, 224, 0.72); }',
     '.dot { width: calc(5px * var(--s)); height: calc(5px * var(--s)); border-radius: 50%; background: var(--c, #38bdf8); }',
-    '.val { margin-top: calc(3px * var(--s)); font-size: calc(18px * var(--s)); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; color: #f8fbff; }',
+    '.val { white-space: nowrap; margin-top: calc(3px * var(--s)); font-size: calc(18px * var(--s)); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; color: #f8fbff; }',
     '.val small { font-size: calc(11px * var(--s)); font-weight: 500; color: rgba(200, 215, 235, 0.72); margin-left: calc(1px * var(--s)); }',
     '.sub { margin-top: calc(2px * var(--s)); font-size: calc(10.5px * var(--s)); color: rgba(168, 184, 208, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
     '.spark { display: block; width: 100%; height: calc(18px * var(--s)); margin-top: calc(5px * var(--s)); }',
@@ -111,19 +111,37 @@
     '.ag-title { font-size: calc(13px * var(--s)); font-weight: 600; letter-spacing: 0.01em; }',
     '.ag-sub { font-size: calc(10.5px * var(--s)); color: rgba(176, 192, 218, 0.72); margin-top: calc(1px * var(--s)); }',
     '.ag-pill { display: inline-flex; align-items: center; gap: calc(6px * var(--s)); padding: calc(3px * var(--s)) calc(9px * var(--s)); border-radius: 999px; background: rgba(56, 189, 248, 0.13); border: 1px solid rgba(56, 189, 248, 0.28); font-size: calc(10.5px * var(--s)); font-weight: 600; color: #bae6fd; flex: none; }',
-    '.ag-body { position: relative; z-index: 2; display: grid; gap: calc(7px * var(--s)); }',
+    '.ag-body { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(7px * var(--s)); }',
     '.ag-row { display: flex; align-items: center; justify-content: space-between; gap: calc(8px * var(--s)); padding: calc(8px * var(--s)) calc(10px * var(--s)); border-radius: calc(11px * var(--s)); background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.07); }',
     '.ag-left { display: flex; align-items: center; gap: calc(8px * var(--s)); min-width: 0; }',
     '.ag-dot { width: calc(7px * var(--s)); height: calc(7px * var(--s)); border-radius: 50%; flex: none; background: #34d399; box-shadow: 0 0 calc(8px * var(--s)) rgba(52, 211, 153, 0.8); }',
     '.ag-dot.working { background: #38bdf8; box-shadow: 0 0 calc(9px * var(--s)) #38bdf8; }',
     '.ag-name-wrap { min-width: 0; }',
     '.ag-name { font-size: calc(12px * var(--s)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: calc(5px * var(--s)); }',
-    '.ag-subtag { font-size: calc(9.5px * var(--s)); padding: calc(1px * var(--s)) calc(5px * var(--s)); border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: rgba(203, 218, 240, 0.82); font-weight: 500; }',
+    '.ag-name em { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; }',
+    '.ag-subtag { flex: none; font-size: calc(9.5px * var(--s)); padding: calc(1px * var(--s)) calc(5px * var(--s)); border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: rgba(203, 218, 240, 0.82); font-weight: 500; }',
     '.ag-status { font-size: calc(10px * var(--s)); color: rgba(168, 184, 208, 0.72); margin-top: calc(1px * var(--s)); }',
     '.ag-right { text-align: right; font-variant-numeric: tabular-nums; flex: none; }',
     '.ag-cpu { font-size: calc(12px * var(--s)); font-weight: 600; }',
     '.ag-mem { font-size: calc(10px * var(--s)); color: rgba(168, 184, 208, 0.72); }',
     '.ag-empty { padding: calc(12px * var(--s)) calc(10px * var(--s)); text-align: center; font-size: calc(11.5px * var(--s)); color: rgba(176, 192, 218, 0.72); border-radius: calc(11px * var(--s)); background: rgba(255, 255, 255, 0.025); border: 1px dashed rgba(255, 255, 255, 0.10); }',
+
+    /* Graphics card */
+    '.ov-gpu { width: calc(274px * var(--s)); }',
+    '.ov-gpu .ov-card-surface { padding: calc(15px * var(--s)) calc(17px * var(--s)); }',
+    '.gpu-head { position: relative; z-index: 2; margin-bottom: calc(8px * var(--s)); }',
+    '.gpu-title { font-size: calc(13px * var(--s)); font-weight: 600; letter-spacing: 0.01em; }',
+    '.gpu-sub { font-size: calc(11px * var(--s)); color: rgba(176, 192, 218, 0.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: calc(1px * var(--s)); }',
+    '.gpu-body { position: relative; z-index: 2; }',
+    '.gpu-main { display: grid; grid-template-columns: auto 1fr; gap: calc(14px * var(--s)); align-items: center; }',
+    '.gpu-dial { font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }',
+    '.gpu-dial b { font-size: calc(34px * var(--s)); font-weight: 600; letter-spacing: -0.02em; }',
+    '.gpu-dial small { font-size: calc(14px * var(--s)); color: rgba(200, 215, 235, 0.72); }',
+    '.gpu-main .spark { height: calc(34px * var(--s)); margin: 0; }',
+    '.gpu-mem { margin-top: calc(10px * var(--s)); display: grid; grid-template-columns: 1fr auto; font-size: calc(11px * var(--s)); color: rgba(198, 212, 232, 0.85); }',
+    '.gpu-mem b { color: #f8fbff; font-weight: 600; font-variant-numeric: tabular-nums; } .gpu-mem small, .gpu-stats small { font-weight: 500; opacity: 0.7; font-size: 0.86em; }',
+    '.gpu-mem .meter { grid-column: 1 / -1; margin-top: calc(5px * var(--s)); }',
+    '.gpu-stats { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }',
 
     '.ov-winbar, .ov-tag { display: none; }',
     ':host([data-style="obsidian-glass"]) .ov-clock .ov-card-surface { display: contents; }',
@@ -162,6 +180,10 @@
     agentsX: 0.03,
     agentsY: 0.04,
     agentsScale: 1.0,
+    showGpu: false,
+    gpuX: 0.58,
+    gpuY: 0.19,
+    gpuScale: 1.0,
     glassOpacity: 74,
     widgetScale: 100,
     widgetStyle: 'Obsidian Glass'
@@ -169,14 +191,15 @@
 
   var hostEl = null;
   var shadow = null, musicSlot, music;
-  var clockSlot = null, pcSlot = null, weatherSlot = null, agentsSlot = null;
+  var clockSlot = null, pcSlot = null, weatherSlot = null, agentsSlot = null, gpuSlot = null;
   var clockEl = null, clockTimeEl = null, clockDateEl = null;
   var pcEl = null, pcSubEl = null, pcBadgeEl = null, pcBodyEl = null;
   var weatherEl = null, wIconEl = null, wTempEl = null, wCondEl = null, wLocEl = null, wFeelsEl = null, wWindEl = null, wHumEl = null;
+  var gpuEl = null, gpuSubEl = null, gpuBodyEl = null;
   var agentsEl = null, agPillEl = null, agBodyEl = null;
   var mounted = false;
 
-  var pcHist = { cpu: [], net: [] };
+  var pcHist = { cpu: [], net: [], gpu: [] };
   var lastPcData = null;
   var weatherData = null;
   var lastWeatherFetchKey = '';
@@ -204,7 +227,12 @@
 
   function meterHtml(pct, c) {
     var w = Math.max(0, Math.min(100, pct || 0)).toFixed(0);
-    return '<div class="meter" style="--c:' + c + '"><i style="width:' + w + '%"></i></div>';
+    return '<div class="meter" style="--c:' + c + ';--p:' + w + '"><i style="width:' + w + '%"></i></div>';
+  }
+
+  // Every reading names itself and its level (0-100), so a theme can turn it into its own instrument.
+  function kpiOpen(key, pct, color) {
+    return '<div class="kpi k-' + key + '" style="--c:' + color + ';--p:' + Math.round(Math.max(0, Math.min(100, pct || 0))) + '">';
   }
 
   function sparkHtml(key, color, max) {
@@ -250,6 +278,32 @@
     }
   }
 
+  var german = false;
+  function L(en, de) { return german ? de : en; }
+
+  // Labels that are written once. Everything else asks for its language when it is drawn.
+  function applyLanguage() {
+    if (german === (ovCfg.language === 'de')) return;
+    german = !german;
+    agentsEl.querySelector('.ag-title').textContent = L('AI Agents', 'KI-Agenten');
+    agentsEl.querySelector('.ag-sub').textContent = L('Live process monitor', 'Laufende Programmierhelfer');
+    gpuEl.querySelector('.gpu-title').textContent = L('Graphics card', 'Grafikkarte');
+    [L('Feels', 'Gefühlt'), 'Wind', L('Humidity', 'Feuchte')].forEach(function (t, i) {
+      weatherEl.querySelectorAll('.w-stat span')[i].textContent = t;
+    });
+    if (!lastPcData) {
+      pcSubEl.textContent = gpuSubEl.textContent = L('Waiting for readings...', 'Warte auf Werte...');
+      agPillEl.textContent = L('Scanning...', 'Suche...');
+      agBodyEl.firstChild.textContent = L('Scanning running agents...', 'Suche laufende Agenten...');
+    }
+    if (weatherData) renderWeather();
+    else {
+      wCondEl.textContent = L('Loading weather...', 'Wetter lädt...');
+      wLocEl.textContent = L('Detecting location...', 'Ort wird gesucht...');
+    }
+    tickClock();
+  }
+
   function ensureMounted() {
     if (mounted) return true;
     var root = document.documentElement || document.body;
@@ -278,7 +332,7 @@
     clockSlot.className = 'ov-slot';
     clockEl = document.createElement('div');
     clockEl.className = 'ov-clock ov-card';
-    clockEl.innerHTML = wrapCard('Clock.exe', 'CLK.00', '<div class="ov-clock-time">00:00</div><div class="ov-clock-date"></div>');
+    clockEl.innerHTML = wrapCard('Clock.exe', 'CLK.00', '<div class="ov-clock-time"><span>00</span><i>:</i><span>00</span></div><div class="ov-clock-date"></div>');
     clockTimeEl = clockEl.querySelector('.ov-clock-time');
     clockDateEl = clockEl.querySelector('.ov-clock-date');
     clockSlot.appendChild(clockEl);
@@ -347,6 +401,20 @@
     agentsSlot.appendChild(agentsEl);
     shadow.appendChild(agentsSlot);
 
+    // 5. Graphics card slot
+    gpuSlot = document.createElement('div');
+    gpuSlot.className = 'ov-slot';
+    gpuEl = document.createElement('div');
+    gpuEl.className = 'ov-card ov-gpu';
+    gpuEl.innerHTML = wrapCard('Graphics.exe', 'GPU.04',
+      '<div class="gpu-head"><div class="gpu-title">Graphics card</div><div class="gpu-sub">Waiting for readings...</div></div>' +
+      '<div class="gpu-body"></div>'
+    );
+    gpuSubEl = gpuEl.querySelector('.gpu-sub');
+    gpuBodyEl = gpuEl.querySelector('.gpu-body');
+    gpuSlot.appendChild(gpuEl);
+    shadow.appendChild(gpuSlot);
+
     musicSlot = document.createElement('div');
     musicSlot.className = 'ov-slot';
     shadow.appendChild(musicSlot);
@@ -354,7 +422,7 @@
     // Refit after metadata, clock/date or telemetry changes the actual footprint.
     // Observe dimensions only. Moving a slot must never trigger another layout.
     var sizeObserver = new ResizeObserver(autoFitWidgets);
-    [clockSlot,pcSlot,weatherSlot,agentsSlot,musicSlot].forEach(function (slot) {
+    [clockSlot,pcSlot,weatherSlot,agentsSlot,gpuSlot,musicSlot].forEach(function (slot) {
       sizeObserver.observe(slot);
     });
     mounted = true;
@@ -369,9 +437,9 @@
     var t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     if (t !== lastTimeStr) {
       lastTimeStr = t;
-      clockTimeEl.textContent = t;
+      clockTimeEl.innerHTML = '<span>' + t.slice(0, 2) + '</span><i>:</i><span>' + t.slice(3) + '</span>';
     }
-    var ds = d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    var ds = d.toLocaleDateString(german ? 'de' : /^en/.test(navigator.language) ? undefined : 'en', { weekday: 'long', month: 'short', day: 'numeric' });
     if (ds !== lastDateStr) {
       lastDateStr = ds;
       clockDateEl.textContent = ds;
@@ -443,6 +511,7 @@
 
   function applyLayout() {
     if (!ensureMounted()) return;
+    applyLanguage();
     hideLegacyWallpaperHuds();
 
     var glassNum = Number(ovCfg.glassOpacity) || 74;
@@ -470,6 +539,7 @@
     if (ovCfg.showMusic && !music && window.createGalaxyMusic) music = window.createGalaxyMusic(shadow, musicSlot);
     if (music) music.configure(ovCfg);
     agentsSlot.hidden = !ovCfg.showAgents;
+    gpuSlot.hidden = !ovCfg.showGpu;
 
     var cx = clampNum(ovCfg.clockX, 0, 1, 0.82);
     clockEl.style.textAlign = cx > 0.58 ? 'right' : (cx > 0.36 ? 'center' : 'left');
@@ -487,6 +557,7 @@
     positionSlot(clockSlot, ovCfg.clockX, ovCfg.clockY, ovCfg.clockScale, baseScale, vw, vh);
     positionSlot(pcSlot, ovCfg.pcX, ovCfg.pcY, ovCfg.pcScale, baseScale, vw, vh);
     positionSlot(weatherSlot, ovCfg.weatherX, ovCfg.weatherY, ovCfg.weatherScale, baseScale, vw, vh);
+    positionSlot(gpuSlot, ovCfg.gpuX, ovCfg.gpuY, ovCfg.gpuScale, baseScale, vw, vh);
     positionSlot(agentsSlot, ovCfg.agentsX, ovCfg.agentsY, ovCfg.agentsScale, baseScale, vw, vh);
 
     positionSlot(musicSlot, ovCfg.musicX, ovCfg.musicY, ovCfg.musicScale, baseScale, vw, vh);
@@ -499,7 +570,7 @@
     if (!mounted || !window.chrome || !window.chrome.webview) return;
     try {
       var res = {};
-      var map = { clock: clockSlot, pc: pcSlot, weather: weatherSlot, agents: agentsSlot, music: musicSlot };
+      var map = { clock: clockSlot, pc: pcSlot, weather: weatherSlot, agents: agentsSlot, gpu: gpuSlot, music: musicSlot };
       for (var k in map) {
         var el = map[k];
         if (!el || el.hidden) {
@@ -518,7 +589,7 @@
       var nextJson = JSON.stringify(res);
       if (!force && nextJson === lastBoundsJson) return;
       lastBoundsJson = nextJson;
-      window.chrome.webview.postMessage({ type: 'widgetBounds', bounds: res, dpr: window.devicePixelRatio || 1 });
+      window.chrome.webview.postMessage({ type: 'widgetBounds', bounds: res, dpr: (window.arkuzo && window.arkuzo.pixelRatio ? window.arkuzo.pixelRatio() : window.devicePixelRatio) || 1 });
     } catch (e) {}
   }
 
@@ -533,8 +604,8 @@
       if (list[i] && list[i].status === 'Working') workingCount++;
     }
     if (!list.length) {
-      agPillEl.textContent = 'Idle';
-      agBodyEl.innerHTML = '<div class="ag-empty">No active AI agents detected</div>';
+      agPillEl.textContent = L('Idle', 'Ruhe');
+      agBodyEl.innerHTML = '<div class="ag-empty">' + L('No active AI agents detected', 'Gerade läuft kein KI-Agent') + '</div>';
       var emptyH = agentsSlot.offsetHeight || 0;
       if (lastAgentsH < 0 || Math.abs(emptyH - lastAgentsH) > 2) {
         lastAgentsH = emptyH;
@@ -543,7 +614,7 @@
       return;
     }
 
-    agPillEl.textContent = workingCount > 0 ? (workingCount + ' working') : (list.length + ' active');
+    agPillEl.textContent = workingCount > 0 ? (workingCount + L(' working', ' arbeiten')) : (list.length + L(' active', ' aktiv'));
     var html = '';
     for (var j = 0; j < Math.min(6, list.length); j++) {
       var ag = list[j];
@@ -554,8 +625,8 @@
         '<div class="ag-left">' +
           '<i class="ag-dot' + (isWork ? ' working' : '') + '"></i>' +
           '<div class="ag-name-wrap">' +
-            '<div class="ag-name">' + esc(ag.name || ag.key) + subHtml + '</div>' +
-            '<div class="ag-status">' + esc(ag.status || 'Running') + ' · up ' + uptime(ag.uptime || 0) + '</div>' +
+            '<div class="ag-name">' + '<em>' + esc(ag.name || ag.key) + '</em>' + subHtml + '</div>' +
+            '<div class="ag-status">' + (isWork ? L('Working', 'Arbeitet') : L('Running', 'Läuft')) + L(' · up ', ' · seit ') + uptime(ag.uptime || 0) + '</div>' +
           '</div>' +
         '</div>' +
         '<div class="ag-right">' +
@@ -572,6 +643,35 @@
     }
   }
 
+  function stat(label, value) {
+    return '<div class="w-stat"><span>' + label + '</span><b>' + value + '</b></div>';
+  }
+
+  // Cards differ in what they report. A sensor that is missing gets no empty box.
+  function renderGpu(g) {
+    if (!mounted || !ovCfg.showGpu) return;
+    if (!g) {
+      gpuSubEl.textContent = L('No readings from this graphics card', 'Diese Grafikkarte meldet keine Werte');
+      gpuBodyEl.innerHTML = '';
+      return;
+    }
+    gpuSubEl.textContent = String(g.name || '').replace(/^(NVIDIA|AMD|Intel(\(R\))?) (GeForce |Radeon |Graphics )?/, '') || g.name;
+    var load = Math.max(0, Math.min(100, g.load || 0));
+    var h = '<div class="gpu-main" style="--p:' + Math.round(load) + ';--c:#34d399">' +
+      '<div class="gpu-dial"><i></i><b>' + Math.round(load) + '</b><small>%</small></div>' + sparkHtml('gpu', '#34d399', 100) + '</div>';
+    if (g.memTotal > 0) {
+      h += '<div class="gpu-mem"><span>' + L('Memory', 'Speicher') + '</span><b>' + ((g.memUsed || 0) / 1024).toFixed(1) + '<small> / ' + Math.round(g.memTotal / 1024) + ' GB</small></b>' +
+        meterHtml((g.memUsed || 0) / g.memTotal * 100, '#a78bfa') + '</div>';
+    }
+    var s = '';
+    if (g.temp) s += stat(L('Heat', 'Temp.'), fmtTemp(g.temp));
+    if (g.fan) s += stat(L('Fan', 'Lüfter'), Math.round(g.fan) + '<small> rpm</small>');
+    if (g.power) s += stat(L('Power', 'Leistung'), Math.round(g.power) + '%');
+    if (g.clock && !(g.temp && g.fan && g.power)) s += stat(L('Clock', 'Takt'), Math.round(g.clock) + '<small> MHz</small>');
+    if (s) h += '<div class="w-stats gpu-stats">' + s + '</div>';
+    gpuBodyEl.innerHTML = h;
+  }
+
   var lastPcH = -1;
   function renderPc(pc, layoutOnly) {
     lastPcData = pc;
@@ -581,7 +681,10 @@
       pcHist.net.push(pc.down || 0);
       if (pcHist.cpu.length > 50) pcHist.cpu.shift();
       if (pcHist.net.length > 50) pcHist.net.shift();
+      pcHist.gpu.push((pc.gpu && pc.gpu.load) || 0);
+      if (pcHist.gpu.length > 50) pcHist.gpu.shift();
     }
+    renderGpu(pc.gpu);
     if (!ovCfg.showPc) {
       if (ovCfg.showAgents) renderAgents(pc.agents);
       return;
@@ -590,32 +693,32 @@
     var g = pc.gpu;
     var memPct = pc.memTotal ? (pc.memUsed / pc.memTotal) * 100 : 0;
 
-    pcSubEl.textContent = (pc.host || 'PC') + ' · up ' + uptime(pc.uptime || 0);
+    pcSubEl.textContent = L('Running for ', 'Läuft seit ') + uptime(pc.uptime || 0);
     pcBadgeEl.textContent = Math.round(pc.cpu || 0) + '%' + (g && isFinite(g.temp) ? ' · ' + Math.round(g.temp) + '°C' : '');
 
     var h = '<div class="kpis">';
-    h += '<div class="kpi" style="--c:#38bdf8"><div class="lbl"><i class="dot"></i>CPU</div>' +
+    h += kpiOpen('cpu', pc.cpu, '#38bdf8') + '<div class="lbl"><i class="dot"></i>CPU</div>' +
       '<div class="val">' + Math.round(pc.cpu || 0) + '<small>%</small></div>' +
       '<div class="sub">' + esc(pc.cpuName || '') + '</div>' +
       sparkHtml('cpu', '#38bdf8', 100) + '</div>';
 
-    h += '<div class="kpi" style="--c:#a78bfa"><div class="lbl"><i class="dot"></i>RAM</div>' +
+    h += kpiOpen('ram', memPct, '#a78bfa') + '<div class="lbl"><i class="dot"></i>RAM</div>' +
       '<div class="val">' + (pc.memUsed || 0).toFixed(1) + '<small>/' + (pc.memTotal || 0).toFixed(0) + ' GB</small></div>' +
-      '<div class="sub">' + Math.round(memPct) + '% used</div>' +
+      '<div class="sub">' + Math.round(memPct) + '% ' + L('used', 'belegt') + '</div>' +
       meterHtml(memPct, '#a78bfa') + '</div>';
 
     if (g) {
-      h += '<div class="kpi" style="--c:#34d399"><div class="lbl"><i class="dot"></i>GPU</div>' +
+      h += kpiOpen('gpu', g.load, '#34d399') + '<div class="lbl"><i class="dot"></i>GPU</div>' +
         '<div class="val">' + (isFinite(g.load) ? Math.round(g.load) : 0) + '<small>%</small></div>' +
-        '<div class="sub">' + Math.round(g.temp || 0) + '°C · ' + ((g.memUsed || 0) / 1024).toFixed(1) + 'G</div>' +
+        '<div class="sub">' + (g.temp ? Math.round(g.temp) + '°C · ' : '') + ((g.memUsed || 0) / 1024).toFixed(1) + 'G</div>' +
         meterHtml(g.load || 0, '#34d399') + '</div>';
     } else {
-      h += '<div class="kpi" style="--c:#34d399"><div class="lbl"><i class="dot"></i>GPU</div>' +
-        '<div class="val">--</div><div class="sub">No telemetry</div></div>';
+      h += kpiOpen('gpu', 0, '#34d399') + '<div class="lbl"><i class="dot"></i>GPU</div>' +
+        '<div class="val">--</div><div class="sub">' + L('No readings', 'Keine Werte') + '</div></div>';
     }
 
     var netMax = Math.max(65536, Math.max.apply(null, pcHist.net.length ? pcHist.net : [65536]));
-    h += '<div class="kpi" style="--c:#fbbf24"><div class="lbl"><i class="dot"></i>Net</div>' +
+    h += kpiOpen('net', (pc.down || 0) / netMax * 100, '#fbbf24') + '<div class="lbl"><i class="dot"></i>Net</div>' +
       '<div class="val">' + esc(bytes(pc.down || 0)) + '</div>' +
       '<div class="sub">↑ ' + esc(bytes(pc.up || 0)) + '</div>' +
       sparkHtml('net', '#fbbf24', netMax) + '</div>';
@@ -628,13 +731,13 @@
         var used = Math.max(0, (d.total || 0) - (d.free || 0));
         var dp = d.total ? (used / d.total) * 100 : 0;
         h += '<div class="disk-row"><span>' + esc(d.name) + '</span>' + meterHtml(dp, '#60a5fa') +
-          '<span>' + Math.round(d.free || 0) + ' GB free</span></div>';
+          '<span>' + Math.round(d.free || 0) + ' GB ' + L('free', 'frei') + '</span></div>';
       }
       h += '</div>';
     }
 
     if (ovCfg.showProcesses && pc.top && pc.top.length) {
-      h += '<div class="procs"><div class="procs-hdr">Top Processes</div>';
+      h += '<div class="procs"><div class="procs-hdr">' + L('Top Processes', 'Aktivste Programme') + '</div>';
       for (var p = 0; p < Math.min(4, pc.top.length); p++) {
         var pr = pc.top[p];
         h += '<div class="proc-row"><span class="proc-name">' + esc(pr.name) + '</span>' +
@@ -669,14 +772,14 @@
   }
 
   function mapWeather(code, isDay) {
-    if (code === 0) return { label: 'Clear Sky', icon: isDay ? 'clear-day' : 'clear-night' };
-    if (code === 1 || code === 2) return { label: 'Partly Cloudy', icon: isDay ? 'partly-cloudy' : 'clear-night' };
-    if (code === 3) return { label: 'Overcast', icon: 'cloudy' };
-    if (code === 45 || code === 48) return { label: 'Misty Fog', icon: 'fog' };
-    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return { label: 'Rain', icon: 'rain' };
-    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { label: 'Snow', icon: 'snow' };
-    if (code >= 95) return { label: 'Thunderstorm', icon: 'storm' };
-    return { label: 'Cloudy', icon: 'cloudy' };
+    if (code === 0) return { label: L('Clear Sky', 'Klarer Himmel'), icon: isDay ? 'clear-day' : 'clear-night' };
+    if (code === 1 || code === 2) return { label: L('Partly Cloudy', 'Teils bewölkt'), icon: isDay ? 'partly-cloudy' : 'clear-night' };
+    if (code === 3) return { label: L('Overcast', 'Bedeckt'), icon: 'cloudy' };
+    if (code === 45 || code === 48) return { label: L('Misty Fog', 'Nebel'), icon: 'fog' };
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return { label: L('Rain', 'Regen'), icon: 'rain' };
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { label: L('Snow', 'Schnee'), icon: 'snow' };
+    if (code >= 95) return { label: L('Thunderstorm', 'Gewitter'), icon: 'storm' };
+    return { label: L('Cloudy', 'Bewölkt'), icon: 'cloudy' };
   }
 
   function fmtTemp(c) {
@@ -689,9 +792,10 @@
     if (!mounted || !weatherData) return;
     var info = mapWeather(weatherData.code, weatherData.isDay);
     wIconEl.innerHTML = SVG_ICONS[info.icon] || SVG_ICONS['cloudy'];
+    wIconEl.setAttribute('data-w', info.icon);
     wTempEl.textContent = fmtTemp(weatherData.tempC);
     wCondEl.textContent = info.label;
-    wLocEl.textContent = weatherData.locName || 'Local Weather';
+    wLocEl.textContent = weatherData.locName || L('Local Weather', 'Wetter hier');
     wFeelsEl.textContent = fmtTemp(weatherData.feelsC);
     wWindEl.textContent = Math.round(weatherData.windKmh || 0) + ' km/h';
     wHumEl.textContent = Math.round(weatherData.humidity || 0) + '%';

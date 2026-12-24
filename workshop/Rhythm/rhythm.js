@@ -67,7 +67,8 @@
     solarWind: true,
     windAngle: 25,
     windSpeed: 80,
-    fps: 60
+    fps: 60,
+    layout: 'Ring'
   };
 
   var COLOR_KEYS = {
@@ -201,9 +202,11 @@
         beatPulse = Math.min(1.3, a.beat);
       }
       if (a.bands && a.bands.length) {
-        var n = Math.min(BAND_LEN, a.bands.length);
-        for (var i = 0; i < n; i++) {
-          smoothBands[i] += (a.bands[i] - smoothBands[i]) * 0.42;
+        var n = a.bands.length / BAND_LEN;              // the whole spectrum, not only its first bands
+        for (var i = 0; i < BAND_LEN; i++) {
+          var peak = 0;
+          for (var j = Math.floor(i * n); j < Math.max(i + 1, (i + 1) * n) && j < a.bands.length; j++) peak = Math.max(peak, a.bands[j]);
+          smoothBands[i] += (peak - smoothBands[i]) * (peak > smoothBands[i] ? 0.55 : 0.22);
         }
       }
     });
@@ -271,6 +274,7 @@
     'uniform float uTurb;',
     'uniform sampler2D uNoise;',
     'uniform sampler2D uBandTex;',
+    'uniform sampler2D uPlasma;',
     'uniform vec3 uLeft;',
     'uniform vec3 uRight;',
     'uniform vec3 uCore;',
@@ -315,9 +319,8 @@
     '  return v;',
     '}',
     '',
-    'float sampleBand(float theta) {',
-    '  float u = (abs(theta) / 3.14159265) * (15.0 / 16.0) + (0.5 / 16.0);',
-    '  return texture2D(uBandTex, vec2(u, 0.5)).r;',
+    'float sampleBand(float f) {               // 0 = deepest bass, 1 = highest treble',
+    '  return texture2D(uBandTex, vec2(clamp(f, 0.0, 1.0) * (15.0 / 16.0) + 0.5 / 16.0, 0.5)).r;',
     '}',
     '',
     'void main() {',
@@ -325,6 +328,7 @@
     '  float r = length(uv);',
     '  float theta = atan(uv.y, uv.x);',
     '  vec2 dir = uv / max(r, 0.0001);',
+    '#ifndef HORIZON',
     '',
     '  // Dual-spectrum color gradient (cyan left -> violet right)',
     '  float sideMix = smoothstep(-0.24, 0.24, uv.x + 0.06 * sin(uv.y * 3.5 + uTime * 0.25));',
@@ -343,8 +347,10 @@
     '  float fineSmoke = fbm(uv * 5.8 + (q - 0.5) * 2.8 + tang * (uAudioTime * 0.14));',
     '',
     '  // Smooth breathing 3D energy sphere core (no polygonal distortion)',
-    '  float band = sampleBand(theta);',
-    '  float coreR = 0.195 + 0.020 * uBass + 0.014 * uBeat;',
+    '  // Bass sits at the bottom of the ring, treble at the top, the same on both sides',
+    '  float pitch = abs(atan(uv.x, -uv.y)) / 3.14159265;',
+    '  float band = sampleBand(pitch);',
+    '  float coreR = 0.195 + 0.020 * uBass + 0.014 * uBeat + 0.020 * (band - 0.35);',
     '  float rNorm = r / coreR;',
     '',
     '  // 1. Volumetric 3D sphere interior (Fresnel limb, front + back hemisphere parallax, 3D specular)',
@@ -357,12 +363,12 @@
     '    float rimSheen = pow(1.0 - z, 4.8);',
     '',
     '    vec2 sphFront = N.xy / (0.52 + 0.68 * z);',
-    '    float frontN = fbm(sphFront * 2.35 + (q - 0.5) * 1.5 * uTurb + vec2(uAudioTime * 0.22, -uTime * 0.10));',
-    '    float frontSilk = pow(max(0.0, 1.0 - abs(frontN - 0.50) * 5.0), 2.3);',
+    '    float frontN = texture2D(uPlasma, sphFront * 0.42 + (q - 0.5) * 0.16 * uTurb + vec2(uAudioTime * 0.020, -uTime * 0.009)).r;',
+    '    float frontSilk = frontN * frontN * 2.6;',
     '',
     '    vec2 sphBack = -N.xy / (0.60 + 0.65 * z);',
-    '    float backN = fbm(sphBack * 2.0 + vec2(-uAudioTime * 0.14, uTime * 0.09) + 3.4);',
-    '    float backSilk = pow(max(0.0, 1.0 - abs(backN - 0.50) * 4.8), 2.2);',
+    '    float backN = texture2D(uPlasma, sphBack * 0.33 + (q.yx - 0.5) * 0.12 * uTurb + vec2(-uAudioTime * 0.014, uTime * 0.008) + 0.37).r;',
+    '    float backSilk = backN * backN * 2.0;',
     '',
     '    vec3 keyDir = normalize(vec3(-0.46, 0.58, 0.67));',
     '    vec3 rimDir = normalize(vec3(0.55, -0.35, 0.45));',
@@ -394,6 +400,7 @@
     '  // 3. Airier ethereal audio-reactive harmonic ripple shells',
     '  if (r > coreR * 0.85 && r < coreR * 2.65) {',
     '    float energyBoost = 0.36 + 0.58 * uLevel + 0.30 * uBass;',
+    '    float edge = smoothstep(2.62, 1.75, rNorm);        // fades out instead of ending in a circle',
     '    for (int i = 0; i < 4; i++) {',
     '      float fi = float(i);',
     '      float baseR = coreR * (1.20 + fi * 0.26);',
@@ -409,18 +416,80 @@
     '      float wispMask = smoothstep(0.24, 0.72, smoke * 0.65 + fineSmoke * 0.45);',
     '      float crest = exp(-dShell * (92.0 - fi * 12.0)) * (0.28 + 0.56 * fineSmoke);',
     '      float haze = exp(-dShell * (20.0 - fi * 2.5)) * (0.12 + 0.30 * smoke);',
-    '      col += mix(specCol, uCore, 0.14 * falloff) * (crest + haze) * wispMask * falloff * energyBoost * 0.54;',
+    '      col += mix(specCol, uCore, 0.14 * falloff) * (crest + haze) * wispMask * falloff * energyBoost * edge * 0.54;',
     '    }',
     '  }',
     '',
+    '  // The spectrum itself: a corona of rays, as tall as each tone is loud',
+    '  if (r > coreR * 0.97 && r < 0.62) {',
+    '    float out1 = r - coreR;',
+    '    float tall = 0.012 + 0.185 * band * band + 0.030 * uBeat * (1.0 - pitch);',
+    '    float rays = noise(dir * 34.0 + vec2(uTime * 0.22, -uTime * 0.17)) * 0.6 + noise(dir * 78.0 - vec2(uTime * 0.6, uTime * 0.5)) * 0.4;',
+    '    float gas = texture2D(uPlasma, uv * 1.15 - dir * uAudioTime * 0.045 + (q - 0.5) * 0.10).r;',
+    '    float fine = noise(dir * 150.0 + uTime * 1.7);',
+    '    float flame = exp(-max(out1, 0.0) / tall) * smoothstep(-0.004, 0.006, out1) * smoothstep(0.62, 0.42, r);',
+    '    col += mix(specCol, uCore, 0.45 * flame) * flame * (0.16 + 1.15 * rays * rays + 0.85 * gas) * (0.30 + 1.10 * band);',
+    '    col += uCore * flame * fine * fine * fine * smoothstep(0.45, 1.0, pitch) * uTreble * 0.75;',
+    '    // Mids drive slow filaments further out',
+    '    col += specCol * gas * gas * exp(-max(out1, 0.0) * 6.5) * smoothstep(0.0, 0.03, out1) * smoothstep(0.62, 0.36, r) * (0.10 + 0.75 * uMid) * uTurb;',
+    '  }',
+    '',
     '  // 4. Horizontal Ethereal Left & Right Nebula Wings (16:9 widescreen silhouette)',
-    '  if (abs(uv.x) > coreR * 0.88 && abs(uv.y) < 0.58) {',
+    '  if (abs(uv.x) > coreR * 0.88) {',
     '    float horizMask = smoothstep(coreR * 0.90, coreR * 2.4, abs(uv.x));',
     '    float vertEnv = exp(-abs(uv.y + (q.y - 0.5) * 0.18) * (4.4 - 1.0 * uLevel));',
     '    float wingSmoke = pow(max(0.0, smoke * 0.75 + fineSmoke * 0.40 - 0.22), 1.7);',
     '    float wingFade = smoothstep(0.96, 0.22, abs(uv.x));',
     '    col += specCol * horizMask * vertEnv * wingSmoke * wingFade * (0.48 + 0.42 * uLevel);',
     '  }',
+    '',
+    '#else',
+    '  // Horizon: a dark world below, the spectrum standing on its edge as curtains of light. Bass in the middle, treble outside.',
+    '  float half_ = 0.5 * uRes.x / uRes.y;',
+    '  float pitch = abs(uv.x) / half_;',
+    '  float side = smoothstep(-0.55, 0.55, uv.x + 0.10 * sin(uTime * 0.17));',
+    '  vec3 specCol = mix(uLeft, uRight, side);',
+    '  float R = 2.35;',
+    '  vec2 c = vec2(0.0, -R - 0.235 + 0.006 * uBass);',
+    '  float h = length(uv - c) - R;                       // height above the ground',
+    '  float x = atan(uv.x, uv.y - c.y) * R;',
+    '  vec2 q = fbm2(vec2(x * 2.2 + uTime * 0.05, uTime * 0.07 + h * 1.2));',
+    '  float band = sampleBand(pitch + (q.x - 0.5) * 0.06);',
+    '  vec3 col = uBg * mix(1.0, 0.25, smoothstep(-0.2, 0.55, uv.y)) + specCol * exp(-max(h, 0.0) * 3.4) * (0.07 + 0.10 * uLevel);',
+    '  if (h > 0.0) {',
+    '    vec2 at = vec2(x * 0.62 + (q.x - 0.5) * 0.22 * uTurb, h * 0.40 - uTime * 0.006);',
+    '    float gas = texture2D(uPlasma, at + vec2(uAudioTime * 0.006, 0.0)).r;',
+    '    float veil = 0.0;',
+    '    for (int i = 0; i < 3; i++) {                      // three curtains, one behind the other',
+    '      float fi = float(i);',
+    '      float w = x * (1.0 + fi * 0.35) + (q.y - 0.5) * (0.30 + 0.16 * fi) * uTurb + sin(x * (2.1 + fi) + uTime * (0.13 + 0.05 * fi)) * 0.07;',
+    '      float fold = noise(vec2(w * 7.0 + fi * 13.0, uTime * 0.10 + fi));',
+    '      float rays = noise(vec2(w * 46.0 + fi * 31.0, uTime * 0.35)) * 0.6 + noise(vec2(w * 120.0, uTime * 0.8 + fi * 5.0)) * 0.4;',
+    '      float tall = (0.020 + 0.330 * band * (0.55 + 0.9 * fold)) * (1.0 - 0.18 * fi);',
+    '      float foot = 0.004 + 0.022 * fi * fold;',
+    '      veil += exp(-max(h - foot, 0.0) / tall) * smoothstep(0.0, 0.012 + foot, h) * (0.10 + 1.10 * rays * rays) * (0.35 + 0.95 * fold) * (1.0 - 0.22 * fi);',
+    '    }',
+    '    float top = smoothstep(0.05, 0.40, h);',
+    '    vec3 tone = mix(mix(uCore, specCol, smoothstep(0.0, 0.028, h)), mix(uRight, uLeft, side), top * 0.55);',
+    '    col += tone * veil * (0.34 + 0.95 * band + 0.25 * uBeat);',
+    '    col += specCol * gas * gas * exp(-h * 3.6) * (0.10 + 0.80 * uMid) * uTurb;',
+    '    float star = noise(gl_FragCoord.xy * 0.5);',
+    '    col += uCore * smoothstep(0.985, 1.0, star) * 0.35 * smoothstep(0.08, 0.35, h);',
+    '  } else {',
+    '    // Ground: glossy, so the light above lies on it in long streaks',
+    '    float d = -h;',
+    '    float wave = noise(vec2(x * 9.0, 14.0 * log(d + 0.02) + uTime * 0.25)) - 0.5;',
+    '    float mirror = sampleBand(pitch + wave * 0.10);',
+    '    float streak = 0.45 + 0.9 * noise(vec2((x + wave * 0.05) * 46.0 / (1.0 + d * 5.0), uTime * 0.35));',
+    '    float vein = texture2D(uPlasma, vec2(x / (0.55 + d * 3.0), log(d + 0.05) * 0.42 + uTime * 0.012)).r;',
+    '    col *= 0.35;',
+    '    col += specCol * exp(-d / (0.03 + 0.17 * mirror)) * streak * (0.10 + 0.50 * mirror);',
+    '    col += specCol * vein * vein * vein * exp(-d * 5.0) * (0.12 + 1.10 * uBass);',
+    '  }',
+    '  // The bright edge itself',
+    '  float line = exp(-abs(h) * 420.0) * 1.15 + exp(-abs(h) * 60.0) * 0.34;',
+    '  col += mix(specCol, uCore, 0.70) * line * (0.42 + 0.85 * band + 0.45 * uBeat) * smoothstep(1.25, 0.55, pitch);',
+    '#endif',
     '',
     '  // Soft HDR encode for WebGL1 RGBA8 bloom pass',
     '  col = max(col, vec3(0.0));',
@@ -535,7 +604,7 @@
     return p;
   }
 
-  var progMain = makeProgram(FRAG_MAIN);
+  var progMain = null;
   var progBlur = makeProgram(FRAG_BLUR);
   var progComp = makeProgram(FRAG_COMP);
   var progPart = makeProgram(FRAG_PART, VERT_PART);
@@ -575,6 +644,22 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    return tex;
+  })();
+
+  // Photographed plasma filaments; black until the picture has arrived.
+  var plasmaTex = (function () {
+    var tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array(3));
+    var image = new Image();
+    image.onload = function () {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
+    };
+    image.src = 'plasma.webp';
     return tex;
   })();
 
@@ -646,24 +731,35 @@
   resize();
   window.addEventListener('resize', resize);
 
-  var uMain = {
-    res: gl.getUniformLocation(progMain, 'uRes'),
-    time: gl.getUniformLocation(progMain, 'uTime'),
-    audioTime: gl.getUniformLocation(progMain, 'uAudioTime'),
-    level: gl.getUniformLocation(progMain, 'uLevel'),
-    bass: gl.getUniformLocation(progMain, 'uBass'),
-    mid: gl.getUniformLocation(progMain, 'uMid'),
-    treble: gl.getUniformLocation(progMain, 'uTreble'),
-    beat: gl.getUniformLocation(progMain, 'uBeat'),
-    turb: gl.getUniformLocation(progMain, 'uTurb'),
-    noise: gl.getUniformLocation(progMain, 'uNoise'),
-    bandTex: gl.getUniformLocation(progMain, 'uBandTex'),
-    left: gl.getUniformLocation(progMain, 'uLeft'),
-    right: gl.getUniformLocation(progMain, 'uRight'),
-    core: gl.getUniformLocation(progMain, 'uCore'),
-    ember: gl.getUniformLocation(progMain, 'uEmber'),
-    bg: gl.getUniformLocation(progMain, 'uBg')
+  var MAIN_UNIFORMS = {
+    res: 'uRes',
+    time: 'uTime',
+    audioTime: 'uAudioTime',
+    level: 'uLevel',
+    bass: 'uBass',
+    mid: 'uMid',
+    treble: 'uTreble',
+    beat: 'uBeat',
+    turb: 'uTurb',
+    noise: 'uNoise',
+    bandTex: 'uBandTex',
+    left: 'uLeft',
+    right: 'uRight',
+    core: 'uCore',
+    ember: 'uEmber',
+    bg: 'uBg',
+    plasma: 'uPlasma'
   };
+  var uMain = {};
+  var layoutNow = '';
+  function useLayout() {
+    if (cfg.layout === layoutNow) return;
+    layoutNow = cfg.layout;
+    if (progMain) gl.deleteProgram(progMain);
+    progMain = makeProgram((layoutNow === 'Horizon' ? '#define HORIZON\n' : '') + FRAG_MAIN);
+    for (var k in MAIN_UNIFORMS) uMain[k] = gl.getUniformLocation(progMain, MAIN_UNIFORMS[k]);
+  }
+  useLayout();
 
   var uBlur = {
     tex: gl.getUniformLocation(progBlur, 'uTex'),
@@ -919,23 +1015,14 @@
   var rafId = 0;
   var timerId = 0;
 
+  var deadline = 0;
   function scheduleNext(now, minInterval) {
     if (isPaused || document.hidden) return;
-    if (minInterval <= 10) {
-      rafId = requestAnimationFrame(frame);
-      return;
-    }
-    var wait = minInterval - (now - lastFrameMs) - 4;
-    if (wait > 5) {
-      timerId = setTimeout(function () {
-        timerId = 0;
-        if (!isPaused && !document.hidden && !rafId) {
-          rafId = requestAnimationFrame(frame);
-        }
-      }, Math.floor(wait));
-    } else {
-      rafId = requestAnimationFrame(frame);
-    }
+    deadline = Math.max(now, (deadline || now) + minInterval);
+    timerId = setTimeout(function () {
+      timerId = 0;
+      if (!isPaused && !document.hidden && !rafId) rafId = requestAnimationFrame(frame);
+    }, Math.max(0, deadline - performance.now() - 4));
   }
 
   function startLoop() {
@@ -966,10 +1053,6 @@
     var targetFps = Math.max(15, Math.min(144, cfg.fps || 60));
     var effectiveFps = (isIdleHost && idleAudio) ? Math.min(targetFps, 24) : targetFps;
     var minInterval = 1000 / effectiveFps;
-    if (lastFrameMs && now - lastFrameMs < minInterval * 0.92) {
-      scheduleNext(now, minInterval);
-      return;
-    }
     lastFrameMs = now;
 
     var dt = Math.min(0.05, Math.max(0.001, (now - lastTickMs) / 1000));
@@ -1001,10 +1084,11 @@
       rainbowHue = (rainbowHue + dt * (0.055 + 0.045 * levelSmooth)) % 1.0;
     }
 
+    useLayout();
     var pal = stepSmoothPalette(dt);
     var turb = (cfg.turbulence || 80) / 100;
     var bloomGain = ((cfg.bloom || 85) / 100) * 0.68;
-    var coreR = 0.195 + 0.020 * bassSmooth + 0.014 * beatPulse;
+    var coreR = layoutNow === 'Horizon' ? 0.001 : 0.195 + 0.020 * bassSmooth + 0.014 * beatPulse;
     updateParticles(dt, coreR);
 
     for (var bi = 0; bi < BAND_LEN; bi++) {
@@ -1025,6 +1109,9 @@
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, bandTex);
     gl.uniform1i(uMain.bandTex, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, plasmaTex);
+    gl.uniform1i(uMain.plasma, 2);
     gl.uniform2f(uMain.res, rtMain.w, rtMain.h);
     gl.uniform1f(uMain.time, simTime);
     gl.uniform1f(uMain.audioTime, audioTime);

@@ -66,9 +66,11 @@ namespace Arkuzo
             public Form HostForm;
             public CoreWebView2Controller Controller;
             public CoreWebView2 WebView;
+            public WallpaperItem Item;      // the theme loaded into it
             public bool Paused;
             public bool Ready;
             public bool Disposed;
+            public bool Limited;           // see ThemeAccess
         }
 
         private readonly WallpaperStore _store;
@@ -78,17 +80,15 @@ namespace Arkuzo
         private int _repaintBurstLeft;
         private readonly Dictionary<string, MonitorSurface> _surfaces = new Dictionary<string, MonitorSurface>(StringComparer.OrdinalIgnoreCase);
 
-        private static readonly string[] WidgetKeys = new string[] { "clock", "pc", "weather", "agents", "music" };
+        private static readonly string[] WidgetKeys = new string[] { "clock", "pc", "weather", "gpu", "agents", "music" };
 
         private CoreWebView2Environment _env;
         private IntPtr _workerW;
         private bool _syncingMonitors;
         private bool _disposed;
-        private WallpaperItem _currentItem;
         private string _lastTelemetryJson;
         private string _overlayJsCache;
 
-        public WallpaperItem CurrentItem { get { return _currentItem; } }
         public CoreWebView2Environment SharedEnvironment { get { return _env; } }
         public Dictionary<string, Rectangle> LatestWidgetBounds { get; private set; }
         public event Action Initialized;
@@ -125,12 +125,28 @@ namespace Arkuzo
                     _overlayJsCache = File.ReadAllText(overlayPath, Encoding.UTF8);
                     string musicPath = Path.Combine(_store.AppDir, "ui", "music.js");
                     if (File.Exists(musicPath)) _overlayJsCache = File.ReadAllText(musicPath, Encoding.UTF8) + "\n" + _overlayJsCache;
+                    string scalePath = Path.Combine(_store.AppDir, "ui", "render-scale.js");
+                    if (File.Exists(scalePath)) _overlayJsCache = File.ReadAllText(scalePath, Encoding.UTF8) + "\n" + _overlayJsCache;
                 }
                 catch (IOException) { }
             }
 
-            _workerW = FindWorkerW();
+            _workerW = FindDesktop();
+            _env = await CreateEnvironment();
+            WatchBrowser(_env);
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            StartPowerEvents();
 
+            await SyncMonitorsAsync();
+            if (Initialized != null) Initialized();
+        }
+
+        // Tests put a window of their own here.
+        internal Func<IntPtr> FindDesktop = FindWorkerW;
+        internal Func<Task<CoreWebView2Environment>> CreateEnvironment = CreateDefaultEnvironment;
+
+        private static Task<CoreWebView2Environment> CreateDefaultEnvironment()
+        {
             string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arkuzo", "WebView2");
             Directory.CreateDirectory(userData);
 
@@ -139,17 +155,14 @@ namespace Arkuzo
                 "--disable-extensions --disable-background-networking --disable-sync " +
                 "--disable-component-update --disable-default-apps " +
                 "--disable-backgrounding-occluded-windows --disable-renderer-backgrounding " +
-                "--disable-features=msWebOOUI,msPdfOOUI,Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion";
+                "--autoplay-policy=no-user-gesture-required " +      // nobody ever clicks a wallpaper, and videos may have sound
+                "--disable-features=msWebOOUI,msPdfOOUI,Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion," +
+                "HardwareMediaKeyHandling";                          // keeps videos away from the media keys and the music widget
 
-            _env = await CoreWebView2Environment.CreateAsync(null, userData, opts);
-            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
-
-            _currentItem = _store.GetSelected();
-            await SyncMonitorsAsync();
-            if (Initialized != null) Initialized();
+            return CoreWebView2Environment.CreateAsync(null, userData, opts);
         }
 
-        private IntPtr FindWorkerW()
+        private static IntPtr FindWorkerW()
         {
             IntPtr progman = FindWindow("Progman", null);
             IntPtr result;
@@ -211,21 +224,21 @@ namespace Arkuzo
             {
                 if (_workerW == IntPtr.Zero || !IsWindow(_workerW))
                 {
-                    _workerW = FindWorkerW();
+                    _workerW = FindDesktop();
                 }
 
-                Screen[] screens = Screen.AllScreens;
+                List<MonitorArea> screens = MonitorLayout.Current();
                 HashSet<string> desired = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                List<Screen> toCreate = new List<Screen>();
+                List<MonitorArea> toCreate = new List<MonitorArea>();
 
-                for (int i = 0; i < screens.Length; i++)
+                for (int i = 0; i < screens.Count; i++)
                 {
-                    Screen scr = screens[i];
-                    if (!_store.IsMonitorEnabled(scr.DeviceName)) continue;
-                    desired.Add(scr.DeviceName);
+                    MonitorArea scr = screens[i];
+                    if (!_store.IsMonitorEnabled(scr.Device)) continue;
+                    desired.Add(scr.Device);
 
                     MonitorSurface existing;
-                    if (_surfaces.TryGetValue(scr.DeviceName, out existing))
+                    if (_surfaces.TryGetValue(scr.Device, out existing))
                     {
                         existing.IsPrimary = scr.Primary;
                         existing.Bounds = scr.Bounds;
@@ -273,7 +286,7 @@ namespace Arkuzo
             }
         }
 
-        private async Task CreateSurfaceAsync(Screen scr)
+        private async Task CreateSurfaceAsync(MonitorArea scr)
         {
             if (_disposed || _env == null) return;
 
@@ -286,14 +299,14 @@ namespace Arkuzo
             f.Show();
 
             MonitorSurface surf = new MonitorSurface();
-            surf.DeviceName = scr.DeviceName;
+            surf.DeviceName = scr.Device;
             surf.IsPrimary = scr.Primary;
             surf.Bounds = scr.Bounds;
             surf.HostForm = f;
             PositionSurface(surf);
 
             CoreWebView2Controller ctrl = await _env.CreateCoreWebView2ControllerAsync(f.Handle);
-            if (_disposed || !_store.IsMonitorEnabled(scr.DeviceName))
+            if (_disposed || !_store.IsMonitorEnabled(scr.Device))
             {
                 try { ctrl.Close(); } catch { }
                 try { f.Close(); f.Dispose(); } catch { }
@@ -320,7 +333,7 @@ namespace Arkuzo
                 web.SetVirtualHostNameToFolderMapping("arkuzo-ui.local", uiDir, CoreWebView2HostResourceAccessKind.Allow);
             }
 
-            await web.AddScriptToExecuteOnDocumentCreatedAsync(BuildBridgeScript());
+            await web.AddScriptToExecuteOnDocumentCreatedAsync(ThemeAccess.Script + BuildBridgeScript());
             if (!string.IsNullOrEmpty(_overlayJsCache))
             {
                 await web.AddScriptToExecuteOnDocumentCreatedAsync(_overlayJsCache);
@@ -335,16 +348,20 @@ namespace Arkuzo
                 OnSurfaceNavigationCompleted(surf, e);
             };
 
+            web.ProcessFailed += delegate(object s, CoreWebView2ProcessFailedEventArgs e) { OnPageFailed(surf, e); };
+
             surf.Controller = ctrl;
             surf.WebView = web;
-            surf.Paused = ShouldPause(scr.DeviceName);
-            _surfaces[scr.DeviceName] = surf;
+            GuardPage(surf);
+            surf.Paused = ShouldPause(scr.Device);
+            _surfaces[scr.Device] = surf;
 
-            WallpaperItem item = _currentItem ?? _store.GetSelected();
+            WallpaperItem item = _store.GetForMonitor(scr.Device);
             if (item != null)
             {
                 NavigateSurface(surf, item, "?v=" + unchecked((uint)Environment.TickCount).ToString());
             }
+            else ShowNothing(surf);
         }
 
         private void DisposeSurface(MonitorSurface s)
@@ -375,8 +392,8 @@ namespace Arkuzo
 
         public List<Dictionary<string, object>> GetMonitorStatusList()
         {
-            List<Screen> ordered = new List<Screen>(Screen.AllScreens);
-            ordered.Sort(delegate(Screen a, Screen b)
+            List<MonitorArea> ordered = MonitorLayout.Current();
+            ordered.Sort(delegate(MonitorArea a, MonitorArea b)
             {
                 if (a.Primary != b.Primary) return a.Primary ? -1 : 1;
                 int cmpX = a.Bounds.Left.CompareTo(b.Bounds.Left);
@@ -386,13 +403,14 @@ namespace Arkuzo
             List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
             for (int i = 0; i < ordered.Count; i++)
             {
-                Screen scr = ordered[i];
-                bool enabled = _store.IsMonitorEnabled(scr.DeviceName);
+                MonitorArea scr = ordered[i];
+                bool enabled = _store.IsMonitorEnabled(scr.Device);
                 MonitorSurface surf;
-                bool paused = !enabled || (_surfaces.TryGetValue(scr.DeviceName, out surf) && surf.Paused);
+                bool paused = !enabled || (_surfaces.TryGetValue(scr.Device, out surf) && surf.Paused);
+                WallpaperItem theme = _store.GetForMonitor(scr.Device);
 
                 Dictionary<string, object> d = new Dictionary<string, object>();
-                d["device"] = scr.DeviceName;
+                d["device"] = scr.Device;
                 d["label"] = "Display " + (i + 1);
                 d["isPrimary"] = scr.Primary;
                 d["width"] = scr.Bounds.Width;
@@ -401,6 +419,8 @@ namespace Arkuzo
                 d["y"] = scr.Bounds.Y;
                 d["enabled"] = enabled;
                 d["paused"] = paused;
+                d["theme"] = theme != null ? theme.Id : "";
+                d["ownTheme"] = _store.GetOwnTheme(scr.Device) != null;
                 list.Add(d);
             }
             return list;
@@ -484,6 +504,51 @@ namespace Arkuzo
     }
   }
 
+  // Animated options are stored once. Themes only receive standard hex strings.
+  // A single clock serves all enabled colors, including imported Octos themes.
+  var cycles = new Map();
+  var colorTimer = 0;
+  function colorAt(base, now) {
+    var rgb = parseInt(base.slice(1),16);
+    var r = rgb >> 16, g = (rgb >> 8) & 255, b = rgb & 255;
+    var top = Math.max(r,g,b), d = top - Math.min(r,g,b);
+    var phase = !d ? 0 : top === r ? (g-b)/d : top === g ? 2+(b-r)/d : 4+(r-g)/d;
+    var hue = (phase + 6 + now % 18000 / 3000) % 6;
+    // Keep dark accents dark, but give neutral swatches a visible spectrum.
+    var value = top || 255, chroma = Math.max(d, value * .84);
+    function channel(offset) {
+      var k = (offset + hue) % 6;
+      return Math.round(value - chroma * Math.max(0, Math.min(k,4-k,1)));
+    }
+    return '#' + ((channel(5)<<16) | (channel(3)<<8) | channel(1)).toString(16).padStart(6,'0');
+  }
+  function resolveColor(id, value) {
+    if (value && /^#[0-9a-f]{6}$/i.test(value.arkuzoRainbow)) {
+      cycles.set(id, value.arkuzoRainbow);
+      return colorAt(value.arkuzoRainbow, Date.now());
+    }
+    cycles.delete(id);
+    return value;
+  }
+  function scheduleColors() {
+    clearTimeout(colorTimer);
+    colorTimer = 0;
+    if (cycles.size && !lastPaused && !document.hidden)
+      colorTimer = setTimeout(tickColors, lastIdle ? 1000/24 : 1000/30);
+  }
+  function tickColors() {
+    if (lastPaused || document.hidden) return;
+    var now = Date.now();
+    cycles.forEach(function(base, id) {
+      var hex = colorAt(base, now);
+      if (opts[id].value === hex) return;
+      opts[id].value = hex;
+      fire(optListeners.change, {id:id, value:hex});
+    });
+    scheduleColors();
+  }
+  document.addEventListener('visibilitychange', scheduleColors);
+
   window.arkuzo = {
     onTelemetry: function(fn) { if (typeof fn === 'function') { pcListeners.push(fn); if (lastPc) fn(lastPc); } },
     onAudio: function(fn) { if (typeof fn === 'function') { audioListeners.push(fn); } },
@@ -513,15 +578,20 @@ namespace Arkuzo
       var m = ev.data;
       if (!m || !m.type) return;
       if (m.type === 'options' && m.data) {
+        cycles.clear();
         opts = m.data;
         for (var k in opts) {
           if (Object.prototype.hasOwnProperty.call(opts, k)) {
+            opts[k].value = resolveColor(k, opts[k].value);
             fire(optListeners.load, { id: k, value: opts[k].value });
           }
         }
+        scheduleColors();
       } else if (m.type === 'option') {
         if (!opts[m.id]) opts[m.id] = {};
+        m.value = resolveColor(m.id, m.value);
         opts[m.id].value = m.value;
+        scheduleColors();
         fire(optListeners.change, { id: m.id, value: m.value });
       } else if (m.type === 'pc' && m.data) {
         lastPc = m.data;
@@ -534,6 +604,7 @@ namespace Arkuzo
       } else if (m.type === 'pause') {
         var wasPaused = lastPaused;
         lastPaused = !!m.paused;
+        scheduleColors();
         fire(pauseListeners, lastPaused);
         if (wasPaused && !lastPaused && pausedQueue.length > 0 && origRAF) {
           var toFlush = pausedQueue.splice(0, pausedQueue.length);
@@ -550,6 +621,7 @@ namespace Arkuzo
         }
       } else if (m.type === 'idle') {
         lastIdle = !!m.idle;
+        scheduleColors();
         fire(idleListeners, lastIdle);
       }
     });
@@ -566,25 +638,18 @@ namespace Arkuzo
                 hash ^= norm[i];
                 hash *= 16777619u;
             }
-            return "wp-" + hash.ToString("x8") + ".arkuzo.local";
-        }
-
-        public void NavigateTo(WallpaperItem item)
-        {
-            if (item == null) return;
-            _currentItem = item;
-            ForceDesktopRepaint();
-            string bust = "?v=" + unchecked((uint)Environment.TickCount).ToString();
-            foreach (MonitorSurface s in _surfaces.Values)
-            {
-                NavigateSurface(s, item, bust);
-            }
+            return hash.ToString("x8") + ".arkuzo.local";
         }
 
         private void NavigateSurface(MonitorSurface s, WallpaperItem item, string bust)
         {
             if (s == null || s.Disposed || s.WebView == null || item == null) return;
             s.Ready = false;
+            s.Item = item;
+            if (!s.HostForm.Visible) s.HostForm.Visible = true;
+            bust += ScaleQuery();
+            bool limited = ThemeAccess.IsImported(item) && !_store.InternetThemes.Contains(item.Id);
+            LimitPage(s, limited);
             if (item.IsBuiltIn)
             {
                 string url = "https://arkuzo.local/" + Uri.EscapeDataString(item.Id) + "/" + item.EntryFile + bust;
@@ -592,7 +657,7 @@ namespace Arkuzo
             }
             else
             {
-                string hostName = GetFolderHostName(item.FolderPath);
+                string hostName = (limited || item.IsWorkshop ? "wp-" : "web-") + GetFolderHostName(item.FolderPath);
                 s.WebView.SetVirtualHostNameToFolderMapping(hostName, item.FolderPath, CoreWebView2HostResourceAccessKind.Allow);
                 string url = "https://" + hostName + "/" + item.EntryFile + bust;
                 s.WebView.Navigate(url);
@@ -601,9 +666,10 @@ namespace Arkuzo
 
         private void OnSurfaceNavigationCompleted(MonitorSurface s, CoreWebView2NavigationCompletedEventArgs e)
         {
-            if (!e.IsSuccess || _currentItem == null || s.Disposed) return;
+            if (!e.IsSuccess || s.Item == null || s.Disposed) return;
             s.Ready = true;
-            SendAllOptionsToSurface(s, _currentItem);
+            SendRenderScale(s);
+            SendAllOptionsToSurface(s, s.Item);
             if (_store.Overlay != null)
             {
                 PostToSurface(s, new Dictionary<string, object> { { "type", "overlay" }, { "data", OverlayFor(s, _store.Overlay) } });
@@ -634,10 +700,14 @@ namespace Arkuzo
             PostToSurface(s, new Dictionary<string, object> { { "type", "options" }, { "data", wrapped } });
         }
 
-        public void SendSingleOption(string id, object value)
+        public void SendSingleOption(string themeId, string id, object value)
         {
             ForceDesktopRepaint();
-            PostAll(new Dictionary<string, object> { { "type", "option" }, { "id", id }, { "value", value } });
+            foreach (MonitorSurface s in _surfaces.Values)
+            {
+                if (s.Item == null || !string.Equals(s.Item.Id, themeId, StringComparison.OrdinalIgnoreCase)) continue;
+                PostToSurface(s, new Dictionary<string, object> { { "type", "option" }, { "id", id }, { "value", _store.Limits.Apply(id, value) } });
+            }
         }
 
         public void SendTelemetryJson(string rawPcJson)
@@ -701,6 +771,7 @@ namespace Arkuzo
             {
                 if (GetWidgetSurface(key) != s) copy["show" + char.ToUpperInvariant(key[0]) + key.Substring(1)] = false;
             }
+            copy["language"] = Lang.Current;
             return copy;
         }
 
@@ -772,7 +843,7 @@ namespace Arkuzo
                 LatestWidgetBounds = parsed;
                 if (WidgetBoundsUpdated != null) WidgetBoundsUpdated(parsed);
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Message from a theme", ex); }
         }
 
         public void SendOverlayConfig(Dictionary<string, object> overlay)
@@ -795,7 +866,7 @@ namespace Arkuzo
                 string payload = "{\"type\":\"audio\",\"data\":" + rawAudioJson + "}";
                 foreach (MonitorSurface s in _surfaces.Values)
                 {
-                    if (!s.Disposed && s.WebView != null && !s.Paused)
+                    if (!s.Disposed && s.WebView != null && !s.Paused && _store.NeedsSound(s.Item))
                     {
                         try { s.WebView.PostWebMessageAsJson(payload); } catch { }
                     }
@@ -891,6 +962,7 @@ namespace Arkuzo
             _disposed = true;
             _musicInput.Dispose();
             try { SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged; } catch { }
+            try { SystemEvents.PowerModeChanged -= OnPowerModeChanged; } catch { }
             _repaintTimer.Stop();
             _repaintTimer.Dispose();
             foreach (MonitorSurface s in _surfaces.Values)

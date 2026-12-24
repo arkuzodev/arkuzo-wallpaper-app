@@ -16,7 +16,6 @@ namespace Arkuzo
     internal static class Bootstrap
     {
         private const string WebView2NuGetUrl = "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.2903.40";
-        private const string RepoArchiveUrl = "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip";
 
         private static readonly string[] RequiredFiles = new string[]
         {
@@ -107,47 +106,29 @@ namespace Arkuzo
                 {
                     int basePct = needWebView2 ? 48 : 10;
                     reportProgress("Downloading Arkuzo assets and wallpapers...", basePct);
-                    string repoZipPath = Path.Combine(tempRoot, "main.zip");
-                    DownloadFile(RepoArchiveUrl, repoZipPath, delegate(int pct)
+                    int span = needWebView2 ? 42 : 75;
+                    string stageDir = Path.Combine(tempRoot, "new");
+                    try
                     {
-                        int span = needWebView2 ? 42 : 75;
-                        int scaled = basePct + (pct * span) / 100;
-                        reportProgress(string.Format("Downloading Arkuzo assets and wallpapers... {0}%", pct), scaled);
-                    });
+                        RepoFiles.FetchChanged("main", ShouldCopyRepoFile, appDir, stageDir, delegate(int pct, string detail)
+                        {
+                            reportProgress("Downloading Arkuzo... " + detail, basePct + (pct * span) / 100);
+                        });
+                    }
+                    catch (Exception)
+                    {
+                        // No single files, for example because GitHub's hourly limit is used up: take the whole archive.
+                        if (Directory.Exists(stageDir)) Directory.Delete(stageDir, true);
+                        string repoZipPath = Path.Combine(tempRoot, "main.zip");
+                        DownloadFile(RepoFiles.GitHub + "/archive/refs/heads/main.zip", repoZipPath, delegate(int pct)
+                        {
+                            reportProgress(string.Format("Downloading Arkuzo assets and wallpapers... {0}%", pct), basePct + (pct * span) / 100);
+                        });
+                        RepoFiles.Extract(repoZipPath, ShouldCopyRepoFile, stageDir);
+                    }
 
                     reportProgress("Installing UI, wallpapers, and icons...", 92);
-                    using (ZipArchive archive = ZipFile.OpenRead(repoZipPath))
-                    {
-                        foreach (ZipArchiveEntry entry in archive.Entries)
-                        {
-                            if (string.IsNullOrEmpty(entry.Name))
-                            {
-                                continue;
-                            }
-
-                            string fullName = entry.FullName.Replace('\\', '/');
-                            int firstSlash = fullName.IndexOf('/');
-                            if (firstSlash < 0 || firstSlash + 1 >= fullName.Length)
-                            {
-                                continue;
-                            }
-
-                            string relPath = fullName.Substring(firstSlash + 1);
-                            if (!ShouldCopyRepoFile(relPath))
-                            {
-                                continue;
-                            }
-
-                            string destPath = Path.Combine(appDir, relPath.Replace('/', Path.DirectorySeparatorChar));
-                            string destDir = Path.GetDirectoryName(destPath);
-                            if (!string.IsNullOrEmpty(destDir) && !Directory.Exists(destDir))
-                            {
-                                Directory.CreateDirectory(destDir);
-                            }
-
-                            entry.ExtractToFile(destPath, true);
-                        }
-                    }
+                    WorkshopService.CopyDirectory(stageDir, appDir);
                 }
 
                 reportProgress("Ready! Launching Arkuzo...", 100);
@@ -167,7 +148,7 @@ namespace Arkuzo
             }
         }
 
-        private static bool ShouldCopyRepoFile(string relPath)
+        internal static bool ShouldCopyRepoFile(string relPath)
         {
             if (relPath.StartsWith("assets/", StringComparison.OrdinalIgnoreCase)
                 || relPath.StartsWith("ui/", StringComparison.OrdinalIgnoreCase)

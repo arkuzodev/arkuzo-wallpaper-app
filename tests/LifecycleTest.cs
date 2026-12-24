@@ -35,11 +35,11 @@ namespace Arkuzo
                 AddSurface(surfaces, "A");
                 AddSurface(surfaces, "B");
                 host.SetPaused(true);
-                host.SendSingleOption("test", 1);
+                host.SendSingleOption("theme", "test", 1);
                 Check(host.IsPaused, "settings preserve manual pause");
                 host.SendOverlayConfig(store.Overlay);
                 Check(host.IsPaused, "widget changes preserve manual pause");
-                host.NavigateTo(new WallpaperItem());
+                host.ShowThemes(null, false);
                 Check(host.IsPaused, "navigation preserves manual pause");
                 host.SetMonitorCoverStates(new Dictionary<string, bool> { { "A", true }, { "B", true } });
                 host.SetPaused(false);

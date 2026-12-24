@@ -6,6 +6,13 @@ from playwright.sync_api import sync_playwright
 root = Path(__file__).resolve().parents[1]
 styles = re.findall(r"    '([^']+)': '([a-z0-9-]+)'", (root/'ui/overlay.js').read_text(encoding='utf8').split('function widgetAssetUrl')[0])
 assert len(styles) == 10
+FULL = dict(cpuName='AMD Ryzen Threadripper PRO 7995WX 96-Cores', cpu=100, memUsed=127.4, memTotal=128, down=987_000_000, up=99_000_000, uptime=8_640_000,
+            gpu=dict(name='NVIDIA GeForce RTX 4090 Laptop GPU', load=100, temp=101, memUsed=24100, memTotal=24564, power=100, fan=3200, clock=2800),
+            disks=[dict(name=n, total=8000, free=7999) for n in ('C:', 'D:', 'E:')],
+            top=[dict(name='A very long process name.exe', pct=99.9, mem=32000)]*4,
+            agents=[dict(name='Claude Code with a long name', key='c', status='Working', cpu=100, mem=12000, subprocs=12, uptime=864000)]*6)
+EMPTY = dict(cpu=0, memUsed=0, memTotal=0, down=0, up=0, uptime=0, gpu=None, disks=[], top=[], agents=[])
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(channel='msedge')
     page = browser.new_page(viewport=dict(width=1920,height=1080))
@@ -19,7 +26,7 @@ with sync_playwright() as pw:
       chrome.webview=new EventTarget();
       window.reports=0;
       chrome.webview.postMessage=d=>{if(d.type==='widgetBounds'){window.bounds=d.bounds;reports++}};
-      window.arkuzo={onPause:()=>{},onOverlay:f=>window.config=f};
+      window.arkuzo={onPause:()=>{},onOverlay:f=>window.config=f,onTelemetry:f=>window.tele=f};
       window.fetch=()=>new Promise(()=>{});
     }""")
     for f in ['music','overlay']:
@@ -27,9 +34,9 @@ with sync_playwright() as pw:
     page.wait_for_function("document.getElementById('arkuzo-global-overlay-host').shadowRoot.querySelector('link').sheet!==null",timeout=3000)
     page.evaluate("""() => {
       window.sh=document.getElementById('arkuzo-global-overlay-host').shadowRoot;
-      window.keys=['clock','pc','weather','agents','music'];
+      window.keys=['clock','pc','weather','agents','gpu','music'];
       window.check=(name,scale,edge,global)=>{
-        const cfg={widgetStyle:name,showMusic:true,widgetScale:global};
+        const cfg={widgetStyle:name,showMusic:true,showGpu:true,widgetScale:global};
         for(const k of keys) {
           cfg[k+'X']=edge; cfg[k+'Y']=edge; cfg[k+'Scale']=scale;
         }
@@ -46,21 +53,31 @@ with sync_playwright() as pw:
           const face=slot.querySelector('.ov-card-surface');
           if(face && (face.scrollWidth-face.clientWidth>2 || face.scrollHeight-face.clientHeight>2))
             throw Error([name,keys[i],'overflow',face.scrollWidth,face.clientWidth,face.scrollHeight,face.clientHeight,scale].join(' '));
+          // Values are the longest text that must never be cut off or leave its widget.
+          for(const e of slot.querySelectorAll('.val,.gpu-dial b,.w-temp,.w-stat b,.ov-clock-time,.pc-title,.ag-title,.gpu-title')) {
+            const t=document.createRange(); t.selectNodeContents(e); const q=t.getBoundingClientRect();
+            if(q.width && (q.left<r.left || q.right>r.right+1 || q.top<r.top-r.height*.05 || q.bottom>r.bottom+r.height*.05)) throw Error([name,keys[i],e.className,'leaves the widget',scale].join(' '));
+          }
           sizes.push(b.w);
         });
         return sizes;
       };
     }""")
-    for width,height in [(1920,1080),(1280,720),(768,1024),(800,480),(3840,2160)]:
+    for width,height,language in [(1920,1080,'en'),(1920,1080,'de'),(1280,720,'en'),(768,1024,'de'),(800,480,'en'),(800,480,'de'),(3840,2160,'de')]:
         page.set_viewport_size(dict(width=width,height=height))
+        page.evaluate('l=>config({language:l})', language)
         for name,slug in styles:
             assert (root/'ui/widgets'/f'{slug}.png').is_file()
-            page.evaluate("""name=>{
+            for data in FULL, EMPTY:
+              page.evaluate("d=>tele(d)", data)
+              page.evaluate("""name=>{
               const a=check(name,.55,0,75),b=check(name,1,1,100),c=check(name,1.8,1,125);
-              if(a.some((v,i)=>v>=b[i] || b[i]>=c[i]))throw Error(name+' scale '+[a,b,c]);
+              // A small screen caps the size, so there the step may be missing.
+              const big=innerHeight>=1080;
+              if(a.some((v,i)=>big ? v>=b[i] || b[i]>=c[i] : v>b[i]+1 || b[i]>c[i]+1))throw Error(name+' scale '+[a,b,c]);
               check(name,1,0,100);
             }""",name)
-        print(width,height,'passed')
+        print(width,height,language,'passed')
     page.evaluate('config({showMusic:false,clockX:.82,clockY:.04,pcX:.8,pcY:.19})')
     for name,_ in styles:
         assert page.evaluate("""name=>{

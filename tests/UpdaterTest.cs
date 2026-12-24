@@ -1,0 +1,520 @@
+using System;
+using System.CodeDom.Compiler;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Text;
+using System.Threading;
+using Microsoft.CSharp;
+
+namespace Arkuzo
+{
+    // Runs the real update from start to end: this program plays the old Arkuzo and the helper, a local server plays GitHub,
+    // small programs compiled here play the new version. Everything lives in a folder with an awkward name.
+    internal static class UpdaterTest
+    {
+        private const string Commit = "0123456789abcdef0123456789abcdef01234567";
+        private const string ZipTop = "arkuzo-wallpaper-app-main/";
+        private static readonly string Root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "J\u00F6rg M\u00FCller & 100% %TEMP% ^x!");
+        private static readonly string App = Path.Combine(Root, "Arkuzo App");
+        private static readonly string Temp = Path.Combine(Root, "Temp \u00E4");
+        private static readonly string OldApp = Path.Combine(Root, "Old App.exe");
+
+        private static int _failed;
+        private static int _port;
+        private static HttpListener _server;
+
+        // What the pretended GitHub holds and how it misbehaves.
+        private static Dictionary<string, byte[]> _repo;
+        private static byte[] _zip;
+        private static string _wrongFile;
+        private static bool _apiBlocked;
+        private static readonly List<string> Requests = new List<string>();
+
+        private static void Check(string name, object expected, object actual)
+        {
+            bool ok = Equals(expected, actual);
+            if (!ok) _failed++;
+            Console.WriteLine((ok ? "ok    " : "FAIL  ") + name + (ok ? "" : "  expected " + expected + ", got " + actual));
+        }
+
+        private static int Main(string[] args)
+        {
+            if (args.Length == 1 && args[0] == UpdateInstaller.HelperArg)
+            {
+                UpdateInstaller.Apply();
+                return 0;
+            }
+            if (args.Length > 1) return PlayOldApp(args[1], args[2], args[3], args[4]);
+
+            if (Directory.Exists(Root)) Directory.Delete(Root, true);
+            Directory.CreateDirectory(Temp);
+            File.Copy(typeof(UpdaterTest).Assembly.Location, OldApp);
+            StartServer();
+            PointToServer(_port);
+            try
+            {
+                TestFiles();
+                TestOffers();
+                TestWorkshop();
+                TestBootstrap();
+                TestConfirmation();
+                TestUpdates();
+            }
+            finally
+            {
+                _server.Close();
+                StopApps();
+            }
+            Console.WriteLine(_failed == 0 ? "ALL PASSED" : _failed + " FAILED");
+            return _failed;
+        }
+
+        // ---------- The old Arkuzo, in its own process ----------
+
+        private static int PlayOldApp(string port, string channel, string latest, string timeout)
+        {
+            PointToServer(int.Parse(port));
+            UpdateInstaller.StartTimeoutMs = int.Parse(timeout);
+            bool ok = false;
+            foreach (string version in latest.Split(','))   // several: one attempt after the other
+            {
+                UpdateInfo info = new UpdateInfo();
+                info.Channel = channel;
+                info.LatestVersion = version;
+                ok = AutoUpdater.DownloadAndInstallAsync(info, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Arkuzo App\\"), "beta", delegate(int pct, string status)
+                {
+                    if (pct == 0 || pct == 98) Console.WriteLine("        " + status);
+                }).Result;
+            }
+            return ok ? 0 : 1;
+        }
+
+        private static void PointToServer(int port)
+        {
+            string url = "http://localhost:" + port;
+            RepoFiles.GitHub = url + "/gh";
+            RepoFiles.Api = url + "/api";
+            RepoFiles.Raw = url + "/raw";
+        }
+
+        // ---------- The pretended GitHub ----------
+
+        private static void StartServer()
+        {
+            for (_port = 28761; ; _port++)
+            {
+                _server = new HttpListener();
+                _server.Prefixes.Add("http://localhost:" + _port + "/");
+                try { _server.Start(); break; }
+                catch (HttpListenerException) { }
+            }
+            Thread thread = new Thread(delegate()
+            {
+                while (true)
+                {
+                    try
+                    {
+                        HttpListenerContext c = _server.GetContext();
+                        string path = Uri.UnescapeDataString(c.Request.RawUrl);
+                        lock (Requests) Requests.Add(path);
+                        byte[] body = Answer(path);
+                        if (body == null) c.Response.StatusCode = path.StartsWith("/api") ? 403 : 404;
+                        else c.Response.OutputStream.Write(body, 0, body.Length);
+                        c.Response.Close();
+                    }
+                    catch (HttpListenerException) { return; }
+                    catch (ObjectDisposedException) { return; }
+                }
+            });
+            thread.IsBackground = true;
+            thread.Start();
+        }
+
+        private static byte[] Answer(string path)
+        {
+            if (path.StartsWith("/gh.git/info/refs")) return Text("003d" + Commit + " refs/heads/beta\n003d" + Commit + " refs/heads/main\n0000");
+            if (path.StartsWith("/gh/archive/")) return _zip;
+            if (path.StartsWith("/api/") && _apiBlocked) return null;
+            if (path.StartsWith("/api/contents/version.json")) return _repo["version.json"];
+            if (path == "/api/git/trees/" + Commit + "?recursive=1")
+            {
+                StringBuilder sb = new StringBuilder("{\"truncated\":false,\"tree\":[{\"path\":\"ui\",\"mode\":\"040000\",\"type\":\"tree\",\"sha\":\"0\"}");
+                foreach (KeyValuePair<string, byte[]> f in _repo)
+                {
+                    string temp = Path.Combine(Root, "blob");
+                    File.WriteAllBytes(temp, f.Value);
+                    sb.Append(",{\"path\":\"" + f.Key + "\",\"mode\":\"100644\",\"type\":\"blob\",\"sha\":\"" + RepoFiles.BlobSha(temp) + "\",\"size\":" + f.Value.Length + "}");
+                }
+                return Text(sb.Append("]}").ToString());
+            }
+            string raw = "/raw/" + Commit + "/";
+            if (!path.StartsWith(raw) || !_repo.ContainsKey(path.Substring(raw.Length))) return null;
+            return path.Substring(raw.Length) == _wrongFile ? Text("something else") : _repo[path.Substring(raw.Length)];
+        }
+
+        private static byte[] Text(string s)
+        {
+            return Encoding.UTF8.GetBytes(s);
+        }
+
+        private static byte[] Zip(Dictionary<string, byte[]> files, string top)
+        {
+            using (MemoryStream memory = new MemoryStream())
+            {
+                using (ZipArchive archive = new ZipArchive(memory, ZipArchiveMode.Create, true))
+                {
+                    foreach (KeyValuePair<string, byte[]> f in files)
+                    {
+                        using (Stream s = archive.CreateEntry(top + f.Key).Open()) s.Write(f.Value, 0, f.Value.Length);
+                    }
+                }
+                return memory.ToArray();
+            }
+        }
+
+        // ---------- Pretended Arkuzo versions ----------
+
+        private static readonly Dictionary<string, byte[]> Built = new Dictionary<string, byte[]>();
+
+        /// <summary>start: "confirm", "exit", "hang" or "legacy" (a version that knows nothing about confirming).</summary>
+        private static byte[] BuildExe(string version, string start)
+        {
+            string key = version + start;
+            if (Built.ContainsKey(key)) return Built[key];
+            string confirm = "File.WriteAllText(dir + \"update-state.tmp\", \"{\\\"state\\\":\\\"started\\\",\\\"version\\\":\\\"" + version + "\\\"}\");";
+            string source = "using System; using System.IO; namespace Arkuzo { static class AutoUpdater { public const string CurrentVersion = \"" + version + "\"; } "
+                + (start == "legacy" ? "" : "static class UpdateInstaller { } ")
+                + "static class P { static void Main() { string dir = AppDomain.CurrentDomain.BaseDirectory; File.AppendAllText(dir + \"started.log\", \"" + version + " \"); "
+                + (start == "confirm" ? confirm : "") + (start == "hang" || start == "legacy" ? "System.Threading.Thread.Sleep(60000);" : "") + " } } }";
+            CompilerParameters options = new CompilerParameters();
+            options.GenerateExecutable = true;
+            // Named like this program, as a real update meets another Arkuzo.exe: .NET is picky about two assemblies of one name.
+            options.OutputAssembly = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "pretended\\UpdaterTest.exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(options.OutputAssembly));
+            options.CompilerOptions = "/target:winexe /platform:x64";
+            CompilerResults result = new CSharpCodeProvider().CompileAssemblyFromSource(options, source);
+            if (result.Errors.HasErrors) throw new Exception(result.Errors[0].ToString());
+            return Built[key] = File.ReadAllBytes(options.OutputAssembly);
+        }
+
+        private static void PublishVersion(string version, string start)
+        {
+            _repo = new Dictionary<string, byte[]>();
+            _repo["Arkuzo.exe"] = BuildExe(version, start);
+            _repo["VERSION"] = Text(version);
+            _repo["version.json"] = Text("{\"version\":\"" + version + "\",\"notes\":[\"n\"]}");
+            _repo["README.md"] = Text("readme");
+            _repo["src/Program.cs"] = Text("source");
+            _repo["assets/logo.png"] = Text("same picture");
+            _repo["ui/app.js"] = Text("new app\n");
+            _repo["ui/a b#1 100%.txt"] = Text("odd name");
+            _repo["ui/index.html"] = Text("page\n");
+            _repo["wallpapers/ArkuzoSpace/index.html"] = Text("new space\n");
+            _repo["workshop/Rhythm/index.html"] = Text("rhythm");
+            _repo["workshop/Rhythm/octos.json"] = Text("{\"version\":\"2.0.0\"}");
+            _zip = Zip(_repo, ZipTop);
+            _wrongFile = null;
+            _apiBlocked = false;
+        }
+
+        private static void InstallOldVersion()
+        {
+            StopApps();
+            if (Directory.Exists(App)) Directory.Delete(App, true);
+            Directory.CreateDirectory(App);
+            File.WriteAllBytes(Path.Combine(App, "Arkuzo.exe"), BuildExe("1.0.0", "exit"));
+            Write("VERSION", "1.0.0");
+            Write("version.json", "{\"version\":\"1.0.0\"}");
+            Write("Microsoft.Web.WebView2.Core.dll", "dll");
+            Write("WebView2Loader.dll", "dll");
+            Write("assets\\logo.png", "same picture");
+            Write("ui\\app.js", "old app\n");
+            Write("ui\\index.html", "page\r\n");            // the same text, checked out with Windows line endings
+            Write("wallpapers\\ArkuzoSpace\\index.html", "old space\n");
+            Write("wallpapers\\VantaClouds\\index.html", "vanta");
+            Write("wallpapers\\Mine\\index.html", "my theme");
+            Write("src\\Program.cs", "my unsaved work");
+        }
+
+        private static void Write(string file, string text)
+        {
+            file = Path.Combine(App, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllText(file, text);
+        }
+
+        private static string Read(string file)
+        {
+            file = Path.Combine(App, file);
+            return File.Exists(file) ? File.ReadAllText(file).Trim() : null;
+        }
+
+        private static void StopApps()
+        {
+            foreach (Process p in Process.GetProcessesByName("Arkuzo"))
+            {
+                try
+                {
+                    if (!p.MainModule.FileName.StartsWith(Root, StringComparison.OrdinalIgnoreCase)) continue; // the user's own Arkuzo
+                    p.Kill();
+                    p.WaitForExit(5000);
+                }
+                catch (Exception) { }
+            }
+        }
+
+        /// <summary>Lets the old version update itself and close, then waits for the helper to finish.</summary>
+        private static bool Update(string channel, string latest, int timeoutMs)
+        {
+            lock (Requests) Requests.Clear();
+            ProcessStartInfo psi = new ProcessStartInfo(OldApp, "--old-app " + _port + " " + channel + " " + latest + " " + timeoutMs);
+            psi.UseShellExecute = false;
+            psi.EnvironmentVariables["TEMP"] = Temp;
+            psi.EnvironmentVariables["TMP"] = Temp;
+            bool closed;
+            using (Process p = Process.Start(psi))
+            {
+                p.WaitForExit();
+                closed = p.ExitCode == 0;
+            }
+            for (int i = 0; i < 300 && Directory.GetFiles(Temp, "plan.json", SearchOption.AllDirectories).Length > 0; i++) Thread.Sleep(100);
+            Thread.Sleep(300);  // the program started last writes its log
+            return closed;
+        }
+
+        private static bool Requested(string part)
+        {
+            lock (Requests) return Requests.Exists(delegate(string r) { return r.Contains(part); });
+        }
+
+        // ---------- Tests ----------
+
+        private static void TestFiles()
+        {
+            string file = Path.Combine(Root, "hash.txt");
+            File.WriteAllText(file, "hello\n");
+            Check("hash is the one git calculates", "ce013625030ba8dba906f756967f9e9ca394464a", RepoFiles.BlobSha(file));
+
+            foreach (string bad in new string[] { "../x", "ui/../../x", "C:/x", "/x", "ui/x:y" })
+            {
+                bool refused = false;
+                try { RepoFiles.SafeJoin(App, bad); }
+                catch (Exception) { refused = true; }
+                Check("path is refused: " + bad, true, refused);
+            }
+
+            Dictionary<string, byte[]> evil = new Dictionary<string, byte[]>();
+            evil["ui/index.html"] = Text("page");
+            evil["ui/../../../evil.txt"] = Text("evil");
+            string zip = Path.Combine(Root, "evil.zip");
+            File.WriteAllBytes(zip, Zip(evil, ZipTop));
+            bool threw = false;
+            try { RepoFiles.Extract(zip, delegate(string p) { return true; }, Path.Combine(Root, "evil\\stage")); }
+            catch (InvalidDataException) { threw = true; }
+            Check("zip that leads out of the folder is refused", true, threw);
+            Check("nothing was written outside", 0, Directory.GetFiles(Root, "evil.txt", SearchOption.AllDirectories).Length);
+
+            File.WriteAllBytes(zip, Zip(new Dictionary<string, byte[]> { { "ui/index.html", Text("a") }, { "VERSION", Text("b") } }, ""));
+            Check("release zip without a top folder", "ui/index.html,VERSION",
+                string.Join(",", RepoFiles.Extract(zip, delegate(string p) { return true; }, Path.Combine(Root, "flat")).ToArray()));
+        }
+
+        private static void TestOffers()
+        {
+            PublishVersion("99.0.0", "confirm");
+            string state = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "update-state.tmp");
+            File.WriteAllText(state, "{\"state\":\"failed\",\"version\":\"99.0.0\"}");
+            Check("a failed version is not offered by itself", null, AutoUpdater.CheckForUpdatesAsync(false, "main", "main").Result);
+            Check("the user can ask for it", "99.0.0", AutoUpdater.CheckForUpdatesAsync(true, "main", "main").Result.LatestVersion);
+            File.WriteAllText(state, "{\"state\":\"failed\",\"version\":\"98.0.0\"}");
+            lock (Requests) Requests.Clear();
+            Check("the version after it is offered", "99.0.0", AutoUpdater.CheckForUpdatesAsync(false, "main", "main").Result.LatestVersion);
+            Check("no news, no API call for the version", false, Requested("/api/contents"));
+            Check("the other channel is still read", "99.0.0", AutoUpdater.CheckForUpdatesAsync(false, "beta", "beta").Result.LatestVersion);
+            Check("with an API call", true, Requested("/api/contents"));
+            File.Delete(state);
+
+            string link = AutoUpdater.ParseVersionJson("{\"version\":\"1.0.0\",\"downloadUrl\":\"https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip\"}", "main").DownloadUrl;
+            Check("main never downloads the beta archive", true, link.EndsWith("/main.zip"));
+        }
+
+        private static void TestWorkshop()
+        {
+            string themes = Path.Combine(Root, "themes");
+            string page = Path.Combine(themes, "Rhythm\\index.html");
+            lock (Requests) Requests.Clear();
+            Check("theme installs", true, WorkshopService.InstallThemeAsync("Rhythm", themes).Result);
+            Check("theme is complete", true, File.ReadAllText(page) == "rhythm" && File.Exists(Path.Combine(themes, "Rhythm\\octos.json")));
+            Check("only its own files are downloaded", 2, Requests.FindAll(delegate(string r) { return r.StartsWith("/raw/"); }).Count);
+            Check("not the archive", false, Requested("/gh/archive"));
+
+            _apiBlocked = true;
+            Directory.Delete(themes, true);
+            Check("theme installs from the archive when the limit is reached", true, WorkshopService.InstallThemeAsync("Rhythm", themes).Result && File.ReadAllText(page) == "rhythm");
+            _apiBlocked = false;
+            Check("unknown theme is refused", false, WorkshopService.InstallThemeAsync("Nothing", themes).Result);
+
+            string local = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "workshop\\Rhythm");
+            Directory.CreateDirectory(local);
+            File.WriteAllText(Path.Combine(local, "index.html"), "newer");
+            File.WriteAllText(Path.Combine(local, "octos.json"), "{\"version\":\"3.0.0\"}");
+            Check("newer local theme wins", true, WorkshopService.InstallThemeAsync("Rhythm", themes).Result && File.ReadAllText(page) == "newer");
+            Directory.Delete(Path.GetDirectoryName(local), true);
+        }
+
+        private static void TestBootstrap()
+        {
+            foreach (bool blocked in new bool[] { false, true })
+            {
+                PublishVersion("2.0.0", "confirm");
+                _apiBlocked = blocked;
+                InstallOldVersion();
+                Directory.Delete(Path.Combine(App, "ui"), true);
+                lock (Requests) Requests.Clear();
+                Bootstrap.DownloadAndExtract(App, delegate(string status, int pct) { });
+                string how = blocked ? " (archive)" : " (single files)";
+                Check("first start fetches the page" + how, "new app", Read("ui\\app.js"));
+                Check("the way it should" + how, blocked, Requested("/gh/archive"));
+                Check("and leaves other files alone" + how, "my unsaved work", Read("src\\Program.cs"));
+            }
+        }
+
+        private static void TestConfirmation()
+        {
+            string channel;
+            InstallOldVersion();
+            UpdateInstaller.ConfirmStart(App);
+            Check("a normal start writes nothing", null, Read("update-state.tmp"));
+            Write("update-state.tmp", "{\"state\":\"pending\",\"version\":\"" + AutoUpdater.CurrentVersion + "\"}");
+            UpdateInstaller.ConfirmStart(App);
+            Check("start after an update is confirmed", true, Read("update-state.tmp").Contains("\"started\"") && Read("update-state.tmp").Contains(AutoUpdater.CurrentVersion));
+            Check("nothing to report", null, UpdateInstaller.TakeFailure(App, out channel));
+        }
+
+        private static void TestUpdates()
+        {
+            Console.WriteLine("-- success, single files");
+            PublishVersion("2.0.0", "confirm");
+            InstallOldVersion();
+            Check("old version closes", true, Update("main", "2.0.0", 20000));
+            CheckInstalled("2.0.0");
+            Check("unchanged file is not downloaded", false, Requested("logo.png"));
+            Check("changed file is", true, Requested("/raw/" + Commit + "/ui/app.js"));
+            Check("other line endings are only downloaded again", "page", Read("ui\\index.html"));
+            Check("no archive needed", false, Requested("/gh/archive"));
+
+            Console.WriteLine("-- success, archive because the API limit is reached");
+            _apiBlocked = true;
+            InstallOldVersion();
+            Check("old version closes", true, Update("main", "2.0.0", 20000));
+            CheckInstalled("2.0.0");
+
+            Console.WriteLine("-- wrong hash, then the archive");
+            PublishVersion("2.0.0", "confirm");
+            _wrongFile = "ui/app.js";
+            InstallOldVersion();
+            Check("old version closes", true, Update("main", "2.0.0", 20000));
+            CheckInstalled("2.0.0");
+
+            Console.WriteLine("-- wrong hash and truncated archive");
+            _zip = Zip(_repo, ZipTop);
+            Array.Resize(ref _zip, _zip.Length * 2 / 3);
+            InstallOldVersion();
+            Check("old version keeps running", false, Update("main", "2.0.0", 20000));
+            CheckUntouched();
+            Check("nothing was started", null, Read("started.log"));
+
+            Console.WriteLine("-- archive without the page");
+            _repo.Remove("ui/index.html");
+            _zip = Zip(_repo, ZipTop);
+            InstallOldVersion();
+            Check("old version keeps running", false, Update("main", "2.0.0", 20000));
+            CheckUntouched();
+
+            Console.WriteLine("-- not the announced version, then a second attempt that is");
+            PublishVersion("2.0.0", "confirm");
+            InstallOldVersion();
+            Check("refused", false, Update("main", "2.1.0", 20000));
+            CheckUntouched();
+            Check("second attempt in the same process", true, Update("main", "2.1.0,2.0.0", 20000));
+            CheckInstalled("2.0.0");
+
+            Console.WriteLine("-- a file is locked halfway");
+            InstallOldVersion();
+            using (new FileStream(Path.Combine(App, "wallpapers\\ArkuzoSpace\\index.html"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Check("old version closes", true, Update("main", "2.0.0", 20000));
+            }
+            CheckRolledBack("1.0.0", "ArkuzoSpace");
+
+            Console.WriteLine("-- new version ends at once");
+            PublishVersion("2.0.0", "exit");
+            InstallOldVersion();
+            Check("old version closes", true, Update("main", "2.0.0", 60000));
+            CheckRolledBack("2.0.0 1.0.0", "did not start properly");
+
+            Console.WriteLine("-- new version hangs");
+            PublishVersion("2.0.0", "hang");
+            InstallOldVersion();
+            Check("old version closes", true, Update("main", "2.0.0", 4000));
+            CheckRolledBack("2.0.0 1.0.0", "did not start properly");
+
+            Console.WriteLine("-- back to an older main that cannot confirm its start, in a folder that is a junction");
+            PublishVersion("0.9.0", "legacy");
+            InstallOldVersion();
+            string real = Path.Combine(Root, "Real");
+            Directory.Move(App, real);
+            ProcessStartInfo link = new ProcessStartInfo("cmd.exe", "/c mklink /J \"Arkuzo App\" Real >nul");
+            link.WorkingDirectory = Root;
+            link.UseShellExecute = false;
+            Process.Start(link).WaitForExit();
+            Check("folder is a junction", true, (File.GetAttributes(App) & FileAttributes.ReparsePoint) != 0);
+            Check("old version closes", true, Update("main", "0.9.0", 20000));
+            CheckInstalled("0.9.0");
+            StopApps();
+            Directory.Delete(App);  // only the junction
+        }
+
+        private static void CheckInstalled(string version)
+        {
+            Check("new program", version, InstalledVersion());
+            Check("new files", "new app|new space|odd name|" + version, Read("ui\\app.js") + "|" + Read("wallpapers\\ArkuzoSpace\\index.html") + "|" + Read("ui\\a b#1 100%.txt") + "|" + Read("VERSION"));
+            Check("new version was started", version, Read("started.log"));
+            Check("Vanta Clouds is removed", false, Directory.Exists(Path.Combine(App, "wallpapers\\VantaClouds")));
+            Check("own files are untouched", "my theme|my unsaved work", Read("wallpapers\\Mine\\index.html") + "|" + Read("src\\Program.cs"));
+            Check("sources and Workshop themes are not installed", false, Directory.Exists(Path.Combine(App, "workshop")) || File.Exists(Path.Combine(App, "README.md")));
+            Check("nothing is left behind", 0, Directory.GetFiles(App, "*.tmp", SearchOption.AllDirectories).Length);
+        }
+
+        private static string InstalledVersion()
+        {
+            bool confirms;
+            return UpdateInstaller.ReadExeVersion(Path.Combine(App, "Arkuzo.exe"), out confirms);
+        }
+
+        private static void CheckUntouched()
+        {
+            Check("old program", "1.0.0", InstalledVersion());
+            Check("old files", "old app|old space|vanta|1.0.0", Read("ui\\app.js") + "|" + Read("wallpapers\\ArkuzoSpace\\index.html") + "|" + Read("wallpapers\\VantaClouds\\index.html") + "|" + Read("VERSION"));
+            Check("own files are untouched", "my theme|my unsaved work", Read("wallpapers\\Mine\\index.html") + "|" + Read("src\\Program.cs"));
+            Check("no new files", false, File.Exists(Path.Combine(App, "ui\\a b#1 100%.txt")));
+        }
+
+        private static void CheckRolledBack(string started, string reason)
+        {
+            CheckUntouched();
+            Check("old version runs again", started, Read("started.log"));
+            Check("the version is remembered", "2.0.0", UpdateInstaller.FailedVersion(App));
+            string channel;
+            string message = UpdateInstaller.TakeFailure(App, out channel);
+            Console.WriteLine("        " + (message ?? "").Replace("\n", " "));
+            Check("the user is told why", true, message != null && message.Contains(reason));
+            Check("the channel of the old files comes back", "beta", channel);
+            Check("only once", null, UpdateInstaller.TakeFailure(App, out channel));
+            Check("still remembered", "2.0.0", UpdateInstaller.FailedVersion(App));
+        }
+    }
+}

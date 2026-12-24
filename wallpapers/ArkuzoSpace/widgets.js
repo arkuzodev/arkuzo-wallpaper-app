@@ -161,7 +161,7 @@
   }
 
   function applyOption(id, value) {
-    if (id === 'theme' || id === 'stars' || id === 'nebula' || id === 'bloom' || id === 'turbulence' || id === 'speed' || id === 'fps') {
+    if (id === 'diskTint' || id === 'theme' || id === 'stars' || id === 'nebula' || id === 'bloom' || id === 'turbulence' || id === 'speed' || id === 'fps') {
       if (window.SpaceBG && window.SpaceBG.setOptions) {
         var o = {};
         o[id] = value;

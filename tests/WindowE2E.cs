@@ -1,0 +1,145 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+
+namespace Arkuzo
+{
+    // The real window, opened by the app itself: Widgets page, languages and what reaches the wallpaper.
+    // Usage: WindowE2E <app folder> <empty folder>
+    internal static class WindowE2E
+    {
+        private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+        private static int _failed;
+        private static ManagerForm _manager;
+
+        private static object Get(object o, string field) { return o.GetType().GetField(field, Private | BindingFlags.Public).GetValue(o); }
+        private static void Set(object o, string field, object value) { o.GetType().GetField(field, Private).SetValue(o, value); }
+
+        private static void Check(string name, bool ok)
+        {
+            if (!ok) _failed++;
+            Console.WriteLine((ok ? "ok    " : "FAIL  ") + name);
+        }
+
+        private static CoreWebView2 Page { get { return (CoreWebView2)Get(_manager, "_uiWeb"); } }
+
+        private static CoreWebView2 Wall()
+        {
+            foreach (object s in ((IDictionary)Get(Get(_manager, "_host"), "_surfaces")).Values) return (CoreWebView2)Get(s, "WebView");
+            return null;
+        }
+
+        private static async Task Shows(string what, Func<CoreWebView2> web, string condition)
+        {
+            Stopwatch w = Stopwatch.StartNew();
+            bool ok = false;
+            while (!ok && w.ElapsedMilliseconds < 9000)
+            {
+                CoreWebView2 now = web();
+                ok = now != null && await now.ExecuteScriptAsync("(()=>{try{return !!(" + condition + ")}catch(e){return false}})()") == "true";
+                if (!ok) await Task.Delay(50);
+            }
+            Check(what, ok);
+        }
+
+        private static async Task Shot(string file)
+        {
+            await Task.Delay(700);
+            using (FileStream f = File.Create(file)) await Page.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, f);
+        }
+
+        private static async Task Run(string app, string root, Form desktop)
+        {
+            string data = Path.Combine(root, "data"), config = Path.Combine(data, "config.json");
+            Directory.CreateDirectory(data);
+            WallpaperStore store = new WallpaperStore();
+            Set(store, "_appDir", app);
+            Set(store, "_dataDir", data);
+            Set(store, "_configPath", config);
+            Set(store, "_workshopRoot", Path.Combine(data, "workshop"));
+            Set(store, "_builtInRoot", Path.Combine(app, "wallpapers"));
+            store.Load();
+            store.SelectedId = "ArkuzoSpace";
+            store.Overlay["showWeather"] = false;       // asks the internet
+            store.Overlay["showGpu"] = false;
+            store.Language = "en";
+            Lang.Use("en", app);
+            MonitorLayout.Simulated = new List<MonitorArea> { new MonitorArea { Device = "\\\\.\\SIM1", Bounds = new Rectangle(-9000, 0, 1280, 720), Primary = true } };
+
+            _manager = new ManagerForm(store, true, true);
+            // The normal start would change autostart and follow the windows of whoever runs this.
+            _manager.Load -= (EventHandler)Delegate.CreateDelegate(typeof(EventHandler), _manager, typeof(ManagerForm).GetMethod("OnFormLoad", Private));
+            _manager.ClientSize = new Size(1180, 780);
+            _manager.StartPosition = FormStartPosition.Manual;
+            _manager.Location = new Point(-7000, 0);
+            _manager.ShowInTaskbar = false;
+            NotifyIcon tray = (NotifyIcon)Get(_manager, "_tray");
+            tray.Visible = false;
+            IntPtr handle = _manager.Handle;
+            FullscreenWatcher watcher = (FullscreenWatcher)Get(_manager, "_watcher");
+            watcher.Enabled = false;
+            watcher.CheckNow();
+            WallpaperHost host = (WallpaperHost)Get(_manager, "_host");
+            host.FindDesktop = delegate { return desktop.Handle; };
+            host.CreateEnvironment = delegate { return CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "webview")); };
+            await host.InitializeAsync();
+            _manager.Show();
+            typeof(ManagerForm).GetMethod("AttachUiAsync", Private).Invoke(_manager, null);
+
+            Func<CoreWebView2> page = delegate { return Page; }, wall = Wall;
+            const string frame = "document.querySelector('#wg-stage iframe').contentDocument.getElementById('arkuzo-global-overlay-host').shadowRoot";
+            const string overlay = "document.getElementById('arkuzo-global-overlay-host').shadowRoot";
+            await Shows("the window opens", page, "document.querySelectorAll('.wp-card').length>2");
+            await Page.ExecuteScriptAsync("document.querySelector('[data-tab=widgets]').click()");
+            await Shows("the preview shows the clock", page, "document.querySelector('.wg-box[aria-label=Clock]').offsetWidth>20");
+            await Shows("the preview has its styles", page, frame + ".querySelector('link').sheet!==null");
+            await Shows("the preview has the theme's picture", page, "getComputedStyle(document.getElementById('wg-stage')).backgroundImage.includes('ArkuzoSpace')");
+            await Shows("  and it loads", page, "(window.pic=window.pic||Object.assign(new Image,{src:getComputedStyle(document.getElementById('wg-stage')).backgroundImage.slice(5,-2)})).naturalWidth>100");
+            await Page.ExecuteScriptAsync("document.querySelectorAll('.wg-card .toggle')[2].click()");
+            await Shows("a widget switched on appears in the preview", page, "document.querySelector('.wg-box[aria-label=\"Graphics card\"]').offsetWidth>20");
+            await Shows("  and on the desktop", wall, overlay + ".querySelector('.gpu-title').getBoundingClientRect().width>5");
+            await Shot(Path.Combine(root, "widgets-en.png"));
+
+            await Page.ExecuteScriptAsync("document.querySelector('[data-language=de]').click()");
+            await Shows("the window turns German", page, "document.querySelector('[data-tab=library]').textContent.trim()==='Meine Themes'");
+            await Shows("the preview turns German", page, frame + ".querySelector('.gpu-title').textContent==='Grafikkarte'");
+            await Shows("the desktop turns German", wall, overlay + ".querySelector('.gpu-title').textContent==='Grafikkarte'");
+            Check("the tray menu turns German", tray.ContextMenuStrip.Items[0].Text == "Arkuzo \u00f6ffnen");
+            Check("the language is saved", File.ReadAllText(config).Contains("\"language\":\"de\""));
+            await Shot(Path.Combine(root, "widgets-de.png"));
+            using (LayoutOverlayForm f = new LayoutOverlayForm(new List<MonitorArea> { new MonitorArea { Device = "A", Bounds = new Rectangle(0, 0, 1280, 720), Primary = true } },
+                new Dictionary<string, Rectangle> { { "clock", new Rectangle(100, 200, 260, 110) }, { "gpu", new Rectangle(500, 200, 260, 170) } }, null))
+            using (Bitmap b = f.RenderPreviewBitmap()) b.Save(Path.Combine(root, "adjust-de.png"));
+
+            await Page.ExecuteScriptAsync("document.querySelector('[data-language=en]').click()");
+            await Shows("the window turns English again and keeps its themes", page,
+                "document.querySelector('[data-tab=library]').textContent.trim()==='My Library'&&document.querySelectorAll('.wp-card').length>2");
+            await Shows("the desktop turns English again", wall, overlay + ".querySelector('.gpu-title').textContent==='Graphics card'");
+            Check("the tray menu turns English again", tray.ContextMenuStrip.Items[0].Text == "Open Arkuzo");
+            tray.Dispose();
+        }
+
+        [STAThread]
+        private static void Main(string[] args)
+        {
+            Application.EnableVisualStyles();
+            Form desktop = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(-9000, 0, 1280, 720), ShowInTaskbar = false };
+            desktop.Shown += async delegate
+            {
+                try { await Run(args[0], args[1], desktop); }
+                catch (Exception ex) { Console.WriteLine("FAIL  " + ex); _failed++; }
+                Console.WriteLine(_failed == 0 ? "ALL PASSED" : _failed + " FAILED");
+                Console.Out.Flush();
+                Environment.Exit(_failed);
+            };
+            Application.Run(desktop);
+        }
+    }
+}

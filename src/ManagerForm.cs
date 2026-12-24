@@ -11,7 +11,7 @@ using Microsoft.Web.WebView2.Core;
 
 namespace Arkuzo
 {
-    internal sealed class ManagerForm : Form
+    internal sealed partial class ManagerForm : Form
     {
         [StructLayout(LayoutKind.Sequential)]
         private struct MARGINS
@@ -37,6 +37,11 @@ namespace Arkuzo
         private const int WM_NCLBUTTONDOWN = 0x00A1;
         private const int HTCAPTION = 0x0002;
         private const uint WM_SHOW_ARKUZO = 0x8001;
+        private static readonly uint TaskbarCreated = RegisterWindowMessage("TaskbarCreated");
+        private bool _autostart;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint RegisterWindowMessage(string name);
         private const uint MSGFLT_ALLOW = 1;
 
         [DllImport("user32.dll")]
@@ -49,7 +54,7 @@ namespace Arkuzo
         private readonly FullscreenWatcher _watcher;
         private readonly WindowWidgetManager _winWidgets;
         private readonly NotifyIcon _tray;
-        private readonly ContextMenuStrip _trayMenu;
+        private ContextMenuStrip _trayMenu;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly bool _startMinimized;
         private readonly bool _noUpdate;
@@ -62,6 +67,12 @@ namespace Arkuzo
         private UpdateInfo _pendingUpdate;
         private string _dismissedPopupVersion;
         private bool _checkingUpdate;
+        private readonly LibraryWatcher _library;
+        private readonly MediaImport _media;
+        private bool _selectedMissing;
+        private const string PictureRoot = "https://pictures.arkuzo.local/";
+        private readonly Dictionary<string, string> _pictures = new Dictionary<string, string>();   // only these files are handed out
+        private string _workshopJson;
 
         public ManagerForm(WallpaperStore store, bool startMinimized, bool noUpdate)
         {
@@ -84,6 +95,7 @@ namespace Arkuzo
             }
 
             _host = new WallpaperHost(_store);
+            _rotation = new ThemeRotation(_store, this, delegate { return _host.ShowsDefault; }, OnRotated);
             _telemetry = new SystemTelemetry();
             _audio = new AudioCapture();
             _watcher = new FullscreenWatcher();
@@ -105,10 +117,14 @@ namespace Arkuzo
             };
             _host.PauseStateChanged += delegate(bool paused)
             {
+                _rotation.Check();
+                _host.ShowThemes(null, true);       // a monitor that was paused may have missed a change
                 SyncTelemetryState();
                 SyncAudioCaptureState();
                 if (IsHandleCreated) BeginInvoke(new Action(PushStatus));
             };
+            _host.PerformanceChanged += delegate { PushPerformance(); PushStatus(); };
+            _host.BrowserLost += DisposeUi;       // comes back with Initialized
             _host.Initialized += delegate
             {
                 SyncTelemetryState();
@@ -118,6 +134,10 @@ namespace Arkuzo
                     BeginInvoke(new Action(delegate { AttachUiAsync(); }));
                 }
             };
+
+            _library = new LibraryWatcher(this);
+            _library.Changed += RefreshLibrary;
+            _media = new MediaImport(_store.ImportRoot, Path.Combine(_store.AppDir, "ui"));
 
             _trayMenu = BuildTrayMenu();
             _tray = new NotifyIcon();
@@ -153,6 +173,7 @@ namespace Arkuzo
             base.OnHandleCreated(e);
             // Lets a second, normal start bring up this window while it runs as administrator.
             ChangeWindowMessageFilterEx(Handle, WM_SHOW_ARKUZO, MSGFLT_ALLOW, IntPtr.Zero);
+            ChangeWindowMessageFilterEx(Handle, TaskbarCreated, MSGFLT_ALLOW, IntPtr.Zero);
             try
             {
                 int dark = 1;
@@ -176,6 +197,7 @@ namespace Arkuzo
                 RestoreFromTray();
                 return;
             }
+            if (m.Msg == TaskbarCreated) _host.OnExplorerRestarted();
             base.WndProc(ref m);
         }
 
@@ -187,11 +209,16 @@ namespace Arkuzo
                 Hide();
                 if (ShowInTaskbar) ShowInTaskbar = false;
             }
+            MediaImport.Sweep(_store.ImportRoot);
             try
             {
+                _rotation.Start();
+                RefreshAutostart();
                 await _host.InitializeAsync();
+                UpdateInstaller.ConfirmStart(_store.AppDir);
                 _winWidgets.Start();
                 _watcher.Start();
+                ReportFailedUpdate();
                 if (!_noUpdate)
                 {
                     StartStartupUpdateCheck();
@@ -199,7 +226,7 @@ namespace Arkuzo
             }
             catch (Exception ex)
             {
-                MessageBox.Show("WebView2 initialization failed:\n" + ex.Message, "Arkuzo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(Lang.T("WebView2 initialization failed:\n" + ex.Message), "Arkuzo", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -228,15 +255,21 @@ namespace Arkuzo
 
                 string uiDir = Path.Combine(_store.AppDir, "ui");
                 _uiWeb.SetVirtualHostNameToFolderMapping("ui.arkuzo.local", uiDir, CoreWebView2HostResourceAccessKind.Allow);
+                _uiWeb.SetVirtualHostNameToFolderMapping("arkuzo-ui.local", uiDir, CoreWebView2HostResourceAccessKind.Allow);    // the widgets in the preview
                 if (Directory.Exists(_store.BuiltInRoot))
                 {
                     _uiWeb.SetVirtualHostNameToFolderMapping("arkuzo.local", _store.BuiltInRoot, CoreWebView2HostResourceAccessKind.Allow);
                 }
 
+                ServePictures(_uiWeb);
                 _uiWeb.WebMessageReceived += OnUiMessageReceived;
+                _uiWeb.ProcessFailed += delegate(object s, CoreWebView2ProcessFailedEventArgs f)
+                {
+                    if (f.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited && _uiWeb == s) _uiWeb.Reload();
+                };
                 _uiWeb.Navigate("https://ui.arkuzo.local/index.html");
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Opening the window", ex); }
             finally
             {
                 _uiAttaching = false;
@@ -245,6 +278,8 @@ namespace Arkuzo
 
         private void DisposeUi()
         {
+            _library.Stop();
+            _workshopJson = null;
             CoreWebView2 web = _uiWeb;
             CoreWebView2Controller ctrl = _uiController;
             _uiWeb = null;
@@ -267,7 +302,9 @@ namespace Arkuzo
 
                 if (type == "ready")
                 {
+                    WatchLibrary();
                     PushFullState();
+                    _library.Poke();       // themes may have changed while the window was closed
                     if (_pendingUpdate != null)
                     {
                         bool openModal = !string.Equals(_pendingUpdate.LatestVersion, _dismissedPopupVersion, StringComparison.OrdinalIgnoreCase);
@@ -325,28 +362,28 @@ namespace Arkuzo
                 }
                 else if (type == "selectWallpaper")
                 {
-                    string id = Convert.ToString(msg["id"]);
-                    WallpaperItem target = FindWallpaper(id);
-                    if (target != null)
-                    {
-                        if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
-                        _store.SelectedId = target.Id;
-                        _store.SaveConfig();
-                        _host.NavigateTo(target);
-                        SyncAudioCaptureState();
-                        PushFullState();
-                    }
+                    ApplyTheme(Convert.ToString(msg["id"]), msg.ContainsKey("device") ? Convert.ToString(msg["device"]) : "");
                 }
-                else if (type == "setOption")
+                else if (type == "resetMonitorTheme")
                 {
-                    WallpaperItem cur = _store.GetSelected();
+                    ResetMonitorTheme(Convert.ToString(msg["device"]));
+                }
+                else if (type == "setRotation")
+                {
+                    _rotation.Configure(msg["value"] as Dictionary<string, object>);
+                    PushFullState();
+                }
+                else if (type == "setOption" || type == "previewOption")
+                {
+                    WallpaperItem cur = _store.Find(Convert.ToString(msg["theme"]));
                     if (cur != null)
                     {
                         string oid = Convert.ToString(msg["id"]);
                         object oval = msg.ContainsKey("value") ? msg["value"] : null;
                         if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
-                        _store.SetOptionValue(cur.Id, oid, oval);
-                        _host.SendSingleOption(oid, oval);
+                        if (type == "setOption") _store.SetOptionValue(cur.Id, oid, oval);
+                        _host.SendSingleOption(cur.Id, oid, oval);
+                        if (oid == cur.AudioOption) SyncAudioCaptureState();
                     }
                 }
                 else if (type == "setOverlay")
@@ -357,6 +394,7 @@ namespace Arkuzo
                     _store.SetOverlayOption(oid, oval);
                     _host.SendOverlayConfig(_store.Overlay);
                     SyncTelemetryState();
+                    PushProfiles();
                 }
                 else if (type == "startAdjustWidgets")
                 {
@@ -367,12 +405,29 @@ namespace Arkuzo
                     _host.SetPaused(!_host.ManuallyPaused);
                     PushStatus();
                 }
+                else if (type == "setLanguage")
+                {
+                    _store.Language = Lang.Normalize(Convert.ToString(msg["value"]));
+                    _store.SaveConfig();
+                    Lang.Use(_store.Language, _store.AppDir);
+                    ContextMenuStrip old = _trayMenu;
+                    _trayMenu = BuildTrayMenu();
+                    _tray.ContextMenuStrip = _trayMenu;
+                    old.Dispose();
+                    _host.SendOverlayConfig(_store.Overlay);
+                    PushFullState();
+                }
                 else if (type == "setAutoPause")
                 {
                     _store.AutoPause = Convert.ToBoolean(msg["value"]);
                     _watcher.Enabled = _store.AutoPause;
                     _watcher.CheckNow();
                     _store.SaveConfig();
+                }
+                else if (type == "setPerformance")
+                {
+                    if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
+                    _host.SetPerformance(Convert.ToString(msg["quality"]), Convert.ToString(msg["batteryMode"]));
                 }
                 else if (type == "setMonitorEnabled")
                 {
@@ -386,7 +441,7 @@ namespace Arkuzo
                 }
                 else if (type == "setStartup")
                 {
-                    _store.SetStartupEnabled(Convert.ToBoolean(msg["value"]));
+                    SetAutostart(Convert.ToBoolean(msg["value"]));
                 }
                 else if (type == "setHidePinnedFromTaskbar")
                 {
@@ -410,23 +465,59 @@ namespace Arkuzo
                 {
                     using (FolderBrowserDialog fbd = new FolderBrowserDialog())
                     {
-                        fbd.Description = "Select a wallpaper folder containing index.html";
+                        fbd.Description = Lang.T("Select a wallpaper folder containing index.html");
                         if (fbd.ShowDialog(this) == DialogResult.OK)
                         {
-                            _store.AddCustomFolder(fbd.SelectedPath);
-                            PushFullState();
+                            ImportThemesAsync(new List<string> { fbd.SelectedPath });
                         }
                     }
                 }
-                else if (type == "removeFolder")
+                else if (type == "addMedia")
                 {
-                    _store.RemoveCustomFolder(Convert.ToString(msg["folder"]));
-                    PushFullState();
+                    BeginInvoke(new Action(PickMedia));
+                }
+                else if (type == "deleteThemes")
+                {
+                    DeleteThemes(TextList(msg["ids"]));
+                }
+                else if (type == "restoreThemes")
+                {
+                    RestoreThemes();
+                }
+                else if (type == "saveWidgetProfile")
+                {
+                    _store.SaveProfile(Convert.ToString(msg["name"]));
+                    PushProfiles();
+                }
+                else if (type == "useWidgetProfile")
+                {
+                    UseWidgetProfile(Convert.ToString(msg["name"]));
+                }
+                else if (type == "renameWidgetProfile")
+                {
+                    _store.RenameProfile(Convert.ToString(msg["name"]), Convert.ToString(msg["to"]));
+                    PushProfiles();
+                }
+                else if (type == "deleteWidgetProfile")
+                {
+                    _store.DeleteProfile(Convert.ToString(msg["name"]));
+                    PushProfiles();
+                }
+                else if (type == "dropThemes")
+                {
+                    List<string> paths = new List<string>();
+                    foreach (object o in e.AdditionalObjects)
+                    {
+                        CoreWebView2File file = o as CoreWebView2File;
+                        if (file != null && !string.IsNullOrEmpty(file.Path)) paths.Add(file.Path);
+                    }
+                    ImportThemesAsync(paths);
                 }
                 else if (type == "fetchWorkshop")
                 {
                     bool force = msg.ContainsKey("force") && Convert.ToBoolean(msg["force"]);
-                    FetchWorkshopAsync(force);
+                    bool poll = msg.ContainsKey("poll") && Convert.ToBoolean(msg["poll"]);
+                    if (!poll || WindowState != FormWindowState.Minimized) FetchWorkshopAsync(force, poll);
                 }
                 else if (type == "installWorkshopTheme")
                 {
@@ -449,18 +540,138 @@ namespace Arkuzo
                     string q = Convert.ToString(msg.ContainsKey("query") ? msg["query"] : "");
                     SearchLocationAsync(oid, q);
                 }
+                else if (type == "setThemeInternet")
+                {
+                    string id = Convert.ToString(msg["id"]);
+                    _store.InternetThemes.Remove(id);
+                    if (Convert.ToBoolean(msg["value"])) _store.InternetThemes.Add(id);
+                    ShowSelected(id);
+                }
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Message from the window", ex); }
         }
 
-        private WallpaperItem FindWallpaper(string id)
+        private void WatchLibrary()
         {
-            for (int i = 0; i < _store.Wallpapers.Count; i++)
+            Directory.CreateDirectory(_store.WorkshopRoot);
+            _library.Watch(new string[] { _store.BuiltInRoot, _store.WorkshopRoot, Path.Combine(_store.AppDir, "workshop") }, _store.CustomFolders);
+        }
+
+        private void RefreshLibrary()
+        {
+            if (_uiWeb == null) return;
+            string before = _store.LibrarySignature();
+            string selected = _store.SelectedId;
+            _store.RefreshWallpapers();
+            bool gone = _store.SelectedId != selected || _host.ShowsMissingTheme;
+            if (gone && !_selectedMissing)
             {
-                if (string.Equals(_store.Wallpapers[i].Id, id, StringComparison.OrdinalIgnoreCase))
-                    return _store.Wallpapers[i];
+                // An active theme is probably just being replaced. Look again before switching away from it.
+                _selectedMissing = true;
+                _store.SelectedId = selected;
+                _library.Poke();
+                return;
             }
-            return null;
+            _selectedMissing = false;
+            if (gone) ShowSelected();
+            else _host.ShowThemes(null, true);      // a monitor's own theme may be back
+            SyncAudioCaptureState();
+            if (_store.LibrarySignature() != before || _store.SelectedId != selected) PushFullState();
+            if (_workshopJson != null) FetchWorkshopAsync(false, true);
+        }
+
+        /// <summary>Brings every monitor to its theme. Changed themes are loaded again where they are shown.</summary>
+        private void ShowSelected(params string[] changedThemes)
+        {
+            _store.SaveConfig();
+            if (_store.GetSelected() != null) _rotation.Check();      // a change may have waited until a monitor follows the default again
+            if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
+            _host.ShowThemes(changedThemes, false);
+            SyncAudioCaptureState();
+        }
+
+        private void PickMedia()
+        {
+            using (OpenFileDialog dialog = new OpenFileDialog())
+            {
+                dialog.Title = Lang.T("Add videos and pictures");
+                dialog.Filter = MediaImport.DialogFilter();
+                dialog.Multiselect = true;
+                dialog.RestoreDirectory = true;
+                if (dialog.ShowDialog(this) == DialogResult.OK) ImportThemesAsync(new List<string>(dialog.FileNames));
+            }
+        }
+
+        private void ShowImportProgress(string text)
+        {
+            if (_uiWeb == null) return;
+            Dictionary<string, object> msg = new Dictionary<string, object>();
+            msg["type"] = "importProgress";
+            msg["text"] = text;
+            try { _uiWeb.PostWebMessageAsJson(_json.Serialize(msg)); } catch { }
+        }
+
+        private async void ImportThemesAsync(List<string> paths)
+        {
+            if (_uiWeb == null) return;
+            CoreWebView2Environment env = _uiWeb.Environment;      // the window may be hidden to the tray meanwhile
+            Progress<string> progress = new Progress<string>(ShowImportProgress);
+            List<string> added = new List<string>();
+            List<string> problems = new List<string>();
+            bool foreign = false;
+            if (paths.Count == 0) problems.Add("Drop a video, a picture, a theme folder or a .zip file.");
+            foreach (string path in paths)
+            {
+                string source = path;
+                try
+                {
+                    if (MediaImport.Handles(source) && !Directory.Exists(source))
+                    {
+                        string media = await _media.AddAsync(env, source, progress);
+                        _store.AddCustomFolder(media);
+                        added.Add(_store.TryReadTheme(media).Name);
+                        continue;
+                    }
+                    bool zip = File.Exists(source) && string.Equals(Path.GetExtension(source), ".zip", StringComparison.OrdinalIgnoreCase);
+                    if (!zip && !Directory.Exists(source))
+                    {
+                        problems.Add(Path.GetFileName(source) + " cannot be used. Arkuzo takes " + MediaImport.Formats + ", theme folders and .zip files.");
+                        continue;
+                    }
+                    List<string> themes = await Task.Run(delegate
+                    {
+                        return zip ? ThemeImport.Unzip(source, _store.ImportRoot, _store.TryReadTheme) : ThemeImport.Find(source, _store.TryReadTheme);
+                    });
+                    if (themes.Count == 0) problems.Add(Path.GetFileName(source) + " has no index.html, so it is not a theme.");
+                    foreign |= themes.Count > 0;
+                    foreach (string theme in themes)
+                    {
+                        WallpaperItem known = _store.Wallpapers.Find(delegate(WallpaperItem w) { return string.Equals(w.FolderPath, theme, StringComparison.OrdinalIgnoreCase); });
+                        if (known == null) _store.AddCustomFolder(theme);
+                        else if (_host.IsShowing(known.Id)) ShowSelected(known.Id);      // a newer copy of the active theme
+                        added.Add(_store.TryReadTheme(theme).Name);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    problems.Add("Could not add " + Path.GetFileName(source) + ": " + ex.Message);
+                }
+            }
+            if (IsDisposed || _uiWeb == null) return;
+            _store.RefreshWallpapers();
+            if (_host.ShowsMissingTheme) ShowSelected();
+            WatchLibrary();
+            PushFullState();
+            try
+            {
+                Dictionary<string, object> msg = new Dictionary<string, object>();
+                msg["type"] = "themesAdded";
+                msg["names"] = added;
+                msg["foreign"] = foreign;
+                msg["error"] = string.Join(" ", problems);
+                _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+            }
+            catch (Exception ex) { Log.Write("Sending the import result", ex); }
         }
 
         private void PushFullState()
@@ -481,6 +692,8 @@ namespace Arkuzo
                     w["folderPath"] = item.FolderPath;
                     w["isBuiltIn"] = item.IsBuiltIn;
                     w["isWorkshop"] = item.IsWorkshop;
+                    w["ownCopy"] = _store.IsOwnCopy(item);
+                    if (ThemeAccess.IsImported(item) && !MediaImport.IsMedia(item)) w["internet"] = _store.InternetThemes.Contains(item.Id);
                     w["imageUrl"] = GetImageUrl(item);
 
                     List<Dictionary<string, object>> opts = new List<Dictionary<string, object>>();
@@ -507,8 +720,9 @@ namespace Arkuzo
                 data["selectedId"] = sel != null ? sel.Id : "";
                 data["favorites"] = _store.Favorites;
                 data["paused"] = _host.IsPaused;
+                data["pausedOnBattery"] = _host.PausedOnBattery;
                 data["autoPause"] = _store.AutoPause;
-                data["startup"] = _store.IsStartupEnabled();
+                data["startup"] = _autostart;
                 data["hidePinnedFromTaskbar"] = _store.HidePinnedFromTaskbar;
                 data["runAsAdmin"] = _store.RunAsAdmin;
                 data["appVersion"] = AutoUpdater.GetEffectiveLocalVersion();
@@ -516,16 +730,22 @@ namespace Arkuzo
                 data["installedChannel"] = _store.InstalledChannel;
                 data["devMode"] = _noUpdate;
                 data["resolution"] = string.Format("{0}×{1}", b.Width, b.Height);
-                data["options"] = sel != null ? _store.GetEffectiveOptions(sel) : new Dictionary<string, object>();
+                data["options"] = sel != null ? _store.GetUserOptions(sel) : new Dictionary<string, object>();
                 data["overlay"] = _store.Overlay;
+                data["widgetProfiles"] = _store.DescribeProfiles();
+                data["hiddenThemes"] = _store.HiddenThemes.Count;
+                data["language"] = Lang.Current;
+                data["languageSetting"] = _store.Language;
                 data["monitors"] = _host.GetMonitorStatusList();
+                AddThemeState(data);
+                data["performance"] = PerformanceData();
 
                 Dictionary<string, object> msg = new Dictionary<string, object>();
                 msg["type"] = "state";
                 msg["data"] = data;
                 _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Sending the state", ex); }
         }
 
         private string GetImageUrl(WallpaperItem item)
@@ -536,12 +756,31 @@ namespace Arkuzo
                 string rel = Path.GetFileName(item.ImageFile);
                 return "https://arkuzo.local/" + Uri.EscapeDataString(item.Id) + "/" + rel;
             }
-            try
+            return LocalImageUrl(item.ImageFile);
+        }
+
+        /// <summary>A link the page can load. Embedding the picture would break the message: it may not exceed 2 MB.</summary>
+        private string LocalImageUrl(string file)
+        {
+            if (string.IsNullOrEmpty(file) || !File.Exists(file)) return "";
+            string url = PictureRoot + Uri.EscapeDataString(file) + "?v=" + File.GetLastWriteTimeUtc(file).Ticks;
+            _pictures[url] = file;
+            return url;
+        }
+
+        private void ServePictures(CoreWebView2 web)
+        {
+            web.AddWebResourceRequestedFilter(PictureRoot + "*", CoreWebView2WebResourceContext.Image);
+            web.WebResourceRequested += delegate(object sender, CoreWebView2WebResourceRequestedEventArgs e)
             {
-                byte[] bytes = File.ReadAllBytes(item.ImageFile);
-                return "data:image/png;base64," + Convert.ToBase64String(bytes);
-            }
-            catch { return ""; }
+                string file;
+                if (!_pictures.TryGetValue(e.Request.Uri, out file)) return;
+                try
+                {
+                    e.Response = web.Environment.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(file)), 200, "OK", "Cache-Control: max-age=31536000");
+                }
+                catch { }
+            };
         }
 
         private void PushStatus()
@@ -552,6 +791,7 @@ namespace Arkuzo
                 Dictionary<string, object> msg = new Dictionary<string, object>();
                 msg["type"] = "status";
                 msg["paused"] = _host.IsPaused;
+                msg["pausedOnBattery"] = _host.PausedOnBattery;
                 _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
             }
             catch { }
@@ -585,7 +825,11 @@ namespace Arkuzo
                 HideToTray();
                 return;
             }
+            _store.SavePending();
             DisposeUi();
+            _media.Stop();
+            _library.Dispose();
+            _rotation.Dispose();
             _updateTimer.Stop();
             _updateTimer.Dispose();
             _tray.Visible = false;
@@ -597,10 +841,34 @@ namespace Arkuzo
             _host.Dispose();
         }
 
+        // Asked once: Windows needs a moment to answer. Also moves the entry when the folder or the administrator mode changed.
+        private async void RefreshAutostart()
+        {
+            bool admin = _store.RunAsAdmin;
+            _autostart = await Task.Run(delegate
+            {
+                bool on = Autostart.IsEnabled();
+                if (on && Elevation.IsAdmin && !_noUpdate) Autostart.Set(true, admin, Application.ExecutablePath);
+                return on;
+            });
+            PushFullState();
+        }
+
+        private void SetAutostart(bool on)
+        {
+            if (Autostart.Set(on, _store.RunAsAdmin, Application.ExecutablePath)) _autostart = on;
+            else
+            {
+                _autostart = Autostart.IsEnabled();
+                PushFullState();
+            }
+        }
+
         private void SetRunAsAdmin(bool admin)
         {
             _store.RunAsAdmin = admin;
             _store.SaveConfig();
+            if (_autostart && Elevation.IsAdmin) Autostart.Set(true, admin, Application.ExecutablePath);
             if (admin == Elevation.IsAdmin) return;
             if (admin && !Elevation.RestartAsAdmin(false, _noUpdate))
             {
@@ -616,9 +884,7 @@ namespace Arkuzo
 
         private void SyncAudioCaptureState()
         {
-            WallpaperItem cur = _store.GetSelected();
-            bool shouldCapture = !_host.IsPaused && cur != null && cur.WantsAudio;
-            _audio.SetActive(shouldCapture);
+            _audio.SetActive(_host.WantsAudio);
         }
 
         private void StartWidgetLayoutMode()
@@ -633,53 +899,21 @@ namespace Arkuzo
 
             Dictionary<string, Rectangle> initial = new Dictionary<string, Rectangle>(_host.LatestWidgetBounds, StringComparer.OrdinalIgnoreCase);
 
-            bool showClock = _store.Overlay.ContainsKey("showClock") && Convert.ToBoolean(_store.Overlay["showClock"]);
-            bool showPc = _store.Overlay.ContainsKey("showPc") && Convert.ToBoolean(_store.Overlay["showPc"]);
-            bool showWeather = _store.Overlay.ContainsKey("showWeather") && Convert.ToBoolean(_store.Overlay["showWeather"]);
-            bool showAgents = _store.Overlay.ContainsKey("showAgents") && Convert.ToBoolean(_store.Overlay["showAgents"]);
-
-            if (showClock && !initial.ContainsKey("clock"))
+            // A widget the page has not reported yet starts with its usual size at its saved place.
+            Dictionary<string, Size> usual = new Dictionary<string, Size>
             {
-                double cx = _store.Overlay.ContainsKey("clockX") ? Convert.ToDouble(_store.Overlay["clockX"]) : 0.82;
-                double cy = _store.Overlay.ContainsKey("clockY") ? Convert.ToDouble(_store.Overlay["clockY"]) : 0.04;
-                Rectangle scr = _host.GetWidgetMonitorBounds("clock");
-                initial["clock"] = new Rectangle(scr.X + (int)(cx * scr.Width), scr.Y + (int)(cy * scr.Height), 240, 100);
-            }
-            if (showPc && !initial.ContainsKey("pc"))
-            {
-                double px = _store.Overlay.ContainsKey("pcX") ? Convert.ToDouble(_store.Overlay["pcX"]) : 0.80;
-                double py = _store.Overlay.ContainsKey("pcY") ? Convert.ToDouble(_store.Overlay["pcY"]) : 0.19;
-                Rectangle scr = _host.GetWidgetMonitorBounds("pc");
-                initial["pc"] = new Rectangle(scr.X + (int)(px * scr.Width), scr.Y + (int)(py * scr.Height), 316, 320);
-            }
-            if (showWeather && !initial.ContainsKey("weather"))
-            {
-                double wx = _store.Overlay.ContainsKey("weatherX") ? Convert.ToDouble(_store.Overlay["weatherX"]) : 0.03;
-                double wy = _store.Overlay.ContainsKey("weatherY") ? Convert.ToDouble(_store.Overlay["weatherY"]) : 0.74;
-                Rectangle scr = _host.GetWidgetMonitorBounds("weather");
-                initial["weather"] = new Rectangle(scr.X + (int)(wx * scr.Width), scr.Y + (int)(wy * scr.Height), 274, 175);
-            }
-            if (Convert.ToBoolean(_store.Overlay["showMusic"]) && !initial.ContainsKey("music"))
-            {
-                Rectangle screen = _host.GetWidgetMonitorBounds("music");
-                double x = Convert.ToDouble(_store.Overlay["musicX"]);
-                double y = Convert.ToDouble(_store.Overlay["musicY"]);
-                initial["music"] = new Rectangle(screen.Left + (int)(x * screen.Width), screen.Top + (int)(y * screen.Height), 420, 58);
-            }
-            if (showAgents && !initial.ContainsKey("agents"))
-            {
-                double ax = _store.Overlay.ContainsKey("agentsX") ? Convert.ToDouble(_store.Overlay["agentsX"]) : 0.03;
-                double ay = _store.Overlay.ContainsKey("agentsY") ? Convert.ToDouble(_store.Overlay["agentsY"]) : 0.04;
-                Rectangle scr = _host.GetWidgetMonitorBounds("agents");
-                initial["agents"] = new Rectangle(scr.X + (int)(ax * scr.Width), scr.Y + (int)(ay * scr.Height), 296, 190);
-            }
-
+                { "clock", new Size(240, 100) }, { "pc", new Size(316, 320) }, { "weather", new Size(274, 175) },
+                { "gpu", new Size(274, 200) }, { "agents", new Size(296, 190) }, { "music", new Size(420, 58) }
+            };
             Dictionary<string, double> scales = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-            scales["clock"] = _store.Overlay.ContainsKey("clockScale") ? Convert.ToDouble(_store.Overlay["clockScale"]) : 1.0;
-            scales["pc"] = _store.Overlay.ContainsKey("pcScale") ? Convert.ToDouble(_store.Overlay["pcScale"]) : 1.0;
-            scales["weather"] = _store.Overlay.ContainsKey("weatherScale") ? Convert.ToDouble(_store.Overlay["weatherScale"]) : 1.0;
-            scales["music"] = _store.Overlay.ContainsKey("musicScale") ? Convert.ToDouble(_store.Overlay["musicScale"]) : 1.0;
-            scales["agents"] = _store.Overlay.ContainsKey("agentsScale") ? Convert.ToDouble(_store.Overlay["agentsScale"]) : 1.0;
+            foreach (KeyValuePair<string, Size> w in usual)
+            {
+                scales[w.Key] = _store.OverlayNumber(w.Key + "Scale", 1.0);
+                if (!_store.IsWidgetOn(w.Key) || initial.ContainsKey(w.Key)) continue;
+                Rectangle screen = _host.GetWidgetMonitorBounds(w.Key);
+                initial[w.Key] = new Rectangle(screen.X + (int)(_store.OverlayNumber(w.Key + "X", 0.03) * screen.Width),
+                    screen.Y + (int)(_store.OverlayNumber(w.Key + "Y", 0.04) * screen.Height), w.Value.Width, w.Value.Height);
+            }
 
             LayoutOverlayForm layoutForm = new LayoutOverlayForm(_host.GetMonitorAreas(), initial, scales);
             Dictionary<string, Rectangle> winRects = _winWidgets.GetPinnedRects();
@@ -748,7 +982,7 @@ namespace Arkuzo
                 }
                 else if (WindowWidgetManager.IsWindow(hwnd))
                 {
-                    MessageBox.Show(layoutForm, "This app runs with administrator rights, so Arkuzo is not allowed to move it.\n\nTurn on \"Grant administrator rights\" in Arkuzo's Settings to pin it.",
+                    MessageBox.Show(layoutForm, Lang.T("This app runs with administrator rights, so Arkuzo is not allowed to move it.\n\nTurn on \"Grant administrator rights\" in Arkuzo's Settings to pin it."),
                         "Arkuzo", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 layoutForm.SetCandidateWindows(_winWidgets.GetCandidateWindows(minimizedWindows));
@@ -792,11 +1026,7 @@ namespace Arkuzo
             {
                 _store.ResetOverlayPositions();
                 Dictionary<string, double> resetSc = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-                resetSc["clock"] = 1.0;
-                resetSc["pc"] = 1.0;
-                resetSc["weather"] = 1.0;
-                resetSc["music"] = 1.0;
-                resetSc["agents"] = 1.0;
+                foreach (string key in usual.Keys) resetSc[key] = 1.0;
                 layoutForm.UpdateScales(resetSc);
                 _host.SendOverlayConfig(_store.Overlay);
                 _host.RequestWidgetBounds();
@@ -821,10 +1051,9 @@ namespace Arkuzo
 
         private void SyncTelemetryState()
         {
-            bool agentsOn = _store.IsAgentsOverlayEnabled();
-            bool shouldRun = !_host.IsPaused && (_store.IsPcOverlayEnabled() || agentsOn);
-            _telemetry.SetAgentsEnabled(agentsOn);
-            _telemetry.SetPaused(!shouldRun);
+            bool pc = _store.IsWidgetOn("pc"), gpu = _store.IsWidgetOn("gpu"), agents = _store.IsWidgetOn("agents");
+            _telemetry.SetWanted(pc, gpu, agents);
+            _telemetry.SetPaused(_host.IsPaused || !(pc || gpu || agents));
         }
 
         private async void StartStartupUpdateCheck()
@@ -847,22 +1076,14 @@ namespace Arkuzo
                 if (updated == null || updated.Count == 0 || IsDisposed) return;
 
                 _store.RefreshWallpapers();
-                for (int i = 0; i < updated.Count; i++)
-                {
-                    if (string.Equals(_store.SelectedId, updated[i], StringComparison.OrdinalIgnoreCase) && _store.GetSelected() != null)
-                    {
-                        if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
-                        _host.NavigateTo(_store.GetSelected());
-                        break;
-                    }
-                }
+                if (updated.Exists(_host.IsShowing)) ShowSelected(updated.ToArray());
                 if (_uiWeb != null)
                 {
                     PushFullState();
                     FetchWorkshopAsync(false);
                 }
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Updating Workshop themes", ex); }
         }
 
         private async Task PollUpdatesAsync(bool isStartup)
@@ -900,11 +1121,11 @@ namespace Arkuzo
                     {
                         try
                         {
-                            string balloonTitle = "Arkuzo v" + info.LatestVersion + " Available";
+                            string balloonTitle = Lang.T("Arkuzo v" + info.LatestVersion + " Available");
                             string balloonBody = BuildChangelogBalloonText(info);
                             _tray.ShowBalloonTip(5000, balloonTitle, balloonBody, ToolTipIcon.Info);
                         }
-                        catch { }
+                        catch (Exception ex) { Log.Write("Checking for updates", ex); }
                     }
                 }
             }
@@ -919,7 +1140,7 @@ namespace Arkuzo
         {
             if (info == null || info.Notes == null || info.Notes.Count == 0)
             {
-                return "Version " + (info != null ? info.LatestVersion : "") + " is ready. Click to view & install.";
+                return Lang.T("Version " + (info != null ? info.LatestVersion : "") + " is ready. Click to view & install.");
             }
 
             System.Text.StringBuilder sb = new System.Text.StringBuilder();
@@ -933,7 +1154,7 @@ namespace Arkuzo
             if (info.Notes.Count > 3)
             {
                 sb.AppendLine();
-                sb.Append(string.Format("(+{0} more — click to open)", info.Notes.Count - 3));
+                sb.Append(Lang.T(string.Format("(+{0} more — click to open)", info.Notes.Count - 3)));
             }
             string text = sb.ToString();
             if (text.Length > 240)
@@ -955,7 +1176,7 @@ namespace Arkuzo
                         msg["type"] = "updateDisabled";
                         _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
                     }
-                    catch { }
+                    catch (Exception ex) { Log.Write("Checking for updates", ex); }
                 }
                 return;
             }
@@ -983,10 +1204,11 @@ namespace Arkuzo
             }
         }
 
-        private async void FetchWorkshopAsync(bool force)
+        private async void FetchWorkshopAsync(bool force, bool onlyChanges = false)
         {
             WorkshopFetchResult res = await WorkshopService.FetchThemesAsync(_store.WorkshopRoot, force);
             if (_uiWeb == null) return;
+            if (onlyChanges && !string.IsNullOrEmpty(res.Error)) return;   // keep showing the list that worked
             try
             {
                 List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
@@ -997,7 +1219,7 @@ namespace Arkuzo
                     d["name"] = t.Name;
                     d["author"] = t.Author;
                     d["description"] = t.Description;
-                    d["imageUrl"] = t.ImageUrl;
+                    d["imageUrl"] = (t.ImageUrl ?? "").StartsWith("https:") ? t.ImageUrl : LocalImageUrl(t.ImageUrl);
                     d["version"] = t.Version ?? "1.0.0";
                     d["installedVersion"] = t.InstalledVersion ?? "";
                     d["installed"] = t.Installed;
@@ -1009,9 +1231,12 @@ namespace Arkuzo
                 msg["type"] = "workshopList";
                 msg["items"] = list;
                 msg["error"] = res.Error ?? "";
-                _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
+                string json = _json.Serialize(msg);
+                if (onlyChanges && json == _workshopJson) return;
+                _workshopJson = json;
+                _uiWeb.PostWebMessageAsJson(json);
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Reading the Workshop", ex); }
         }
 
         private async void SetMonitorEnabledUiAsync(string deviceName, bool enabled)
@@ -1036,11 +1261,7 @@ namespace Arkuzo
             if (ok)
             {
                 _store.RefreshWallpapers();
-                if (string.Equals(_store.SelectedId, id, StringComparison.OrdinalIgnoreCase) && _store.GetSelected() != null)
-                {
-                    if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
-                    _host.NavigateTo(_store.GetSelected());
-                }
+                if (_host.IsShowing(id) || _host.ShowsMissingTheme) ShowSelected(id);
                 PushFullState();
                 FetchWorkshopAsync(false);
             }
@@ -1055,7 +1276,7 @@ namespace Arkuzo
                     msg["ok"] = ok;
                     _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
                 }
-                catch { }
+                catch (Exception ex) { Log.Write("Installing a Workshop theme", ex); }
             }
 
             FetchWorkshopAsync(false);
@@ -1063,15 +1284,10 @@ namespace Arkuzo
 
         private void UninstallWorkshopTheme(string id)
         {
-            bool wasSelected = string.Equals(_store.SelectedId, id, StringComparison.OrdinalIgnoreCase);
             WorkshopService.UninstallTheme(id, _store.WorkshopRoot);
             _store.RefreshWallpapers();
-            if (wasSelected && _store.GetSelected() != null)
-            {
-                if (!_host.ManuallyPaused) _watcher.PulseLiveEdit(3500);
-                _host.NavigateTo(_store.GetSelected());
-            }
-            SyncAudioCaptureState();
+            _store.ForgetTheme(id);
+            if (_host.ShowsMissingTheme) ShowSelected();
             PushFullState();
             FetchWorkshopAsync(false);
         }
@@ -1137,7 +1353,7 @@ namespace Arkuzo
         {
             UpdateInfo info = _pendingUpdate;
             if (info == null) return;
-            bool ok = await AutoUpdater.DownloadAndInstallAsync(info, _store.AppDir, delegate(int pct, string status)
+            bool ok = await AutoUpdater.DownloadAndInstallAsync(info, _store.AppDir, _store.InstalledChannel, delegate(int pct, string status)
             {
                 if (IsHandleCreated)
                 {
@@ -1152,7 +1368,7 @@ namespace Arkuzo
                             msg["status"] = status;
                             _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
                         }
-                        catch { }
+                        catch (Exception ex) { Log.Write("Installing the update", ex); }
                     }));
                 }
             });
@@ -1166,19 +1382,29 @@ namespace Arkuzo
             }
         }
 
+        private void ReportFailedUpdate()
+        {
+            string installedChannel;
+            string message = UpdateInstaller.TakeFailure(_store.AppDir, out installedChannel);
+            if (message == null) return;
+            _store.InstalledChannel = AutoUpdater.NormalizeChannel(installedChannel);
+            _store.SaveConfig();
+            BeginInvoke(new Action(delegate { MessageBox.Show(this, Lang.T(message), "Arkuzo", MessageBoxButtons.OK, MessageBoxIcon.Warning); }));
+        }
+
         private ContextMenuStrip BuildTrayMenu()
         {
             ContextMenuStrip menu = new ContextMenuStrip();
-            menu.Items.Add("Open Arkuzo", null, delegate { RestoreFromTray(); });
-            menu.Items.Add("Check for Updates", null, delegate { RestoreFromTray(); CheckUpdatesManualAsync(); });
+            menu.Items.Add(Lang.T("Open Arkuzo"), null, delegate { RestoreFromTray(); });
+            menu.Items.Add(Lang.T("Check for Updates"), null, delegate { RestoreFromTray(); CheckUpdatesManualAsync(); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Pause / Resume", null, delegate
+            menu.Items.Add(Lang.T("Pause / Resume"), null, delegate
             {
                 _host.SetPaused(!_host.ManuallyPaused);
                 PushStatus();
             });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Exit", null, delegate
+            menu.Items.Add(Lang.T("Exit"), null, delegate
             {
                 _allowClose = true;
                 Close();

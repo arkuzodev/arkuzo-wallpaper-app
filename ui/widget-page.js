@@ -1,0 +1,223 @@
+/* The Widgets page: which widgets there are, which ones are on and where they sit on the desktop. */
+window.createWidgetPage = function (app) {
+  'use strict';
+  var ICON = {
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/>',
+    pc: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M9 20h6M12 16v4M7 11.5l2.5-3 2.5 3.5 2-2.5h3"/>',
+    gpu: '<rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="9" cy="12" r="2.6"/><path d="M15 10.5h3M15 13.5h3M6 17v2.5M10 17v2.5"/>',
+    weather: '<path d="M7.5 18.5h9.2a3.8 3.8 0 0 0 .5-7.6 5.6 5.6 0 0 0-10.8 1.2 3.3 3.3 0 0 0 1.1 6.4z"/><path d="M5 8.5a4 4 0 0 1 4.5-3.8"/>',
+    agents: '<rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 8V4.5M9 13v1.5M15 13v1.5"/><circle cx="12" cy="4" r="1"/>',
+    music: '<path d="M9 17.5V6.5l10-2v11"/><circle cx="6.7" cy="17.5" r="2.3"/><circle cx="16.7" cy="15.5" r="2.3"/>'
+  };
+  var WIDGETS = [
+    ['clock', 'Clock', 'Time and date'],
+    ['pc', 'PC statistics', 'Processor, memory, network and drives'],
+    ['gpu', 'Graphics card', 'Load, memory, temperature and fan'],
+    ['weather', 'Weather', 'The weather in your city right now'],
+    ['agents', 'AI agents', 'Coding assistants that are running'],
+    ['music', 'Music player', 'Current song, controls and lyrics']
+  ];
+  var WIDTH = 1920;
+  var view = document.getElementById('view-widgets');
+  var stage = document.getElementById('wg-stage'), cards = document.getElementById('wg-cards');
+  var count = document.getElementById('wg-count'), screens = document.getElementById('wg-screens');
+  var frame = null, frameReady = false, bounds = {}, boxes = {}, tiles = {};
+  var selected = 'clock', device = '';
+
+  function showKey(key) { return 'show' + key[0].toUpperCase() + key.slice(1); }
+  function isOn(key) { return !!app.overlay()[showKey(key)]; }
+  function monitors() { return app.monitors().filter(function (m) { return m.enabled; }); }
+  function primary() {
+    var all = monitors();
+    return all.find(function (m) { return m.isPrimary; }) || all[0];
+  }
+  function monitorOf(key) {
+    var want = app.overlay()[key + 'Monitor'];
+    return monitors().find(function (m) { return m.device === want; }) || primary();
+  }
+
+  function select(key) {
+    selected = key;
+    var on = monitorOf(key);
+    if (on) device = on.device;
+    render();
+    app.onSelect();
+  }
+
+  function toggle(key, on) {
+    app.set(showKey(key), on);
+    select(key);
+  }
+
+  // ---------- cards ----------
+  WIDGETS.forEach(function (w) {
+    var key = w[0];
+    var card = document.createElement('div');
+    card.className = 'wg-card';
+    card.innerHTML = '<button type="button" class="wg-pick"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[key] + '</svg>' +
+      '<span><b></b><small></small></span></button><button type="button" class="toggle" role="switch"><span class="toggle-knob"></span></button>';
+    card.querySelector('b').textContent = w[1];
+    card.querySelector('small').textContent = w[2];
+    var tog = card.querySelector('.toggle');
+    tog.setAttribute('aria-label', w[1]);
+    card.querySelector('.wg-pick').addEventListener('click', function () { select(key); });
+    tog.addEventListener('click', function () { toggle(key, !isOn(key)); });
+    cards.appendChild(card);
+    tiles[key] = card;
+
+    var box = document.createElement('button');
+    box.type = 'button';
+    box.className = 'wg-box';
+    box.hidden = true;
+    box.title = w[1];
+    box.setAttribute('aria-label', w[1]);
+    box.addEventListener('pointerdown', function (e) { drag(key, e); });
+    box.addEventListener('keydown', function (e) {
+      var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      move(key, bounds[key].x + d[0] * 16, bounds[key].y + d[1] * 16, true);
+    });
+    box.addEventListener('focus', function () { if (selected !== key) select(key); });
+    stage.appendChild(box);
+    boxes[key] = box;
+  });
+
+  // ---------- the desktop preview ----------
+  function height() {
+    var m = monitors().find(function (x) { return x.device === device; }) || primary();
+    return m && m.width ? Math.round(WIDTH * m.height / m.width) : 1080;
+  }
+
+  function move(key, x, y, done) {
+    var b = bounds[key];
+    app.set(key + 'X', Math.max(0, Math.min(1 - b.w / WIDTH, x / WIDTH)), !done);
+    app.set(key + 'Y', Math.max(0, Math.min(1 - b.h / height(), y / height())), !done);
+    post();
+  }
+
+  function drag(key, e) {
+    if (e.button) return;
+    var b = bounds[key], box = boxes[key], k = WIDTH / stage.clientWidth;
+    var dx = b.x - e.clientX * k, dy = b.y - e.clientY * k, sx = e.clientX, sy = e.clientY, moved = false;
+    box.setPointerCapture(e.pointerId);
+    function on(ev) {
+      if (!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 4) return;
+      moved = true;
+      move(key, ev.clientX * k + dx, ev.clientY * k + dy, false);
+    }
+    function off(ev) {
+      box.removeEventListener('pointermove', on);
+      box.removeEventListener('pointerup', off);
+      box.removeEventListener('pointercancel', off);
+      if (moved) move(key, ev.clientX * k + dx, ev.clientY * k + dy, true);
+    }
+    box.addEventListener('pointermove', on);
+    box.addEventListener('pointerup', off);
+    box.addEventListener('pointercancel', off);
+  }
+
+  function post() {
+    if (!frameReady) return;
+    var cfg = Object.assign({}, app.overlay(), { language: app.language() });
+    WIDGETS.forEach(function (w) {
+      var m = monitorOf(w[0]);
+      if (m && m.device !== device) cfg[showKey(w[0])] = false;
+    });
+    frame.contentWindow.postMessage(cfg, '*');
+  }
+
+  function placeBoxes() {
+    var h = height();
+    WIDGETS.forEach(function (w) {
+      var b = bounds[w[0]], box = boxes[w[0]];
+      box.hidden = !b || !b.visible;
+      if (box.hidden) return;
+      box.style.left = b.x / WIDTH * 100 + '%';
+      box.style.top = b.y / h * 100 + '%';
+      box.style.width = b.w / WIDTH * 100 + '%';
+      box.style.height = b.h / h * 100 + '%';
+    });
+  }
+
+  function fit() {
+    if (frame && stage.clientWidth) frame.style.transform = 'scale(' + stage.clientWidth / WIDTH + ')';
+  }
+  new ResizeObserver(fit).observe(stage);
+
+  addEventListener('message', function (e) {
+    if (!frame || e.source !== frame.contentWindow || !e.data) return;
+    if (e.data.type === 'widgetPreviewReady') {
+      frameReady = true;
+      post();
+    } else if (e.data.type === 'widgetBounds') {
+      bounds = e.data.bounds;
+      placeBoxes();
+    }
+  });
+
+  function render() {
+    var all = monitors(), many = all.length > 1;
+    if (!all.some(function (m) { return m.device === device; })) device = primary() ? primary().device : '';
+    count.textContent = WIDGETS.filter(function (w) { return isOn(w[0]); }).length + ' of ' + WIDGETS.length + ' on';
+
+    WIDGETS.forEach(function (w) {
+      var key = w[0], on = isOn(key), card = tiles[key], tog = card.querySelector('.toggle');
+      card.classList.toggle('on', on);
+      card.classList.toggle('selected', key === selected);
+      card.querySelector('.wg-pick').setAttribute('aria-pressed', String(key === selected));
+      tog.classList.toggle('on', on);
+      tog.setAttribute('aria-checked', String(on));
+      card.querySelector('small').textContent = many && on ? monitorOf(key).label : w[2];
+      boxes[key].classList.toggle('selected', key === selected);
+    });
+
+    screens.hidden = !many;
+    screens.innerHTML = '';
+    if (many) all.forEach(function (m) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'seg-btn' + (m.device === device ? ' active' : '');
+      b.setAttribute('aria-pressed', String(m.device === device));
+      b.textContent = m.label;
+      b.addEventListener('click', function () { device = m.device; render(); });
+      screens.appendChild(b);
+    });
+
+    if (!frame) return;
+    var picture = app.picture(device);
+    stage.style.aspectRatio = WIDTH + ' / ' + height();
+    stage.style.setProperty('--shape', WIDTH / height());
+    stage.style.backgroundImage = picture ? 'url("' + picture.replace(/"/g, '%22') + '")' : '';
+    frame.style.height = height() + 'px';
+    fit();
+    post();
+    placeBoxes();
+  }
+
+  return {
+    update: render,
+    selected: function () { return WIDGETS.find(function (w) { return w[0] === selected; }); },
+    monitorOf: monitorOf,
+    monitors: monitors,
+    // The preview only exists while it can be seen.
+    setVisible: function (visible) {
+      view.hidden = !visible;
+      if (visible && !frame) {
+        frame = document.createElement('iframe');
+        frame.src = 'widget-preview.html';
+        frame.tabIndex = -1;
+        frame.setAttribute('aria-hidden', 'true');
+        frame.style.width = WIDTH + 'px';
+        stage.insertBefore(frame, stage.firstChild);
+        render();
+      } else if (!visible && frame) {
+        frame.remove();
+        frame = null;
+        frameReady = false;
+        bounds = {};
+        placeBoxes();
+      }
+    }
+  };
+};

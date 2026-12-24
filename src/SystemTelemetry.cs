@@ -45,9 +45,7 @@ namespace Arkuzo
 
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private readonly System.Threading.Timer _timer;
-        private readonly string _hostName;
         private readonly string _cpuName;
-        private readonly string _nvidiaSmi;
         private readonly int _procCount;
 
         private ulong _prevIdle, _prevKernel, _prevUser;
@@ -63,7 +61,9 @@ namespace Arkuzo
         private List<Dictionary<string, object>> _cachedAgents = new List<Dictionary<string, object>>();
         private Dictionary<int, double> _lastProcCpuPct = new Dictionary<int, double>();
         private readonly AgentDetector _agents = new AgentDetector();
-        private bool _agentsEnabled;
+        private readonly GpuReader _gpu = new GpuReader();
+        private bool _agentsEnabled, _pcEnabled, _gpuEnabled;
+        private Dictionary<int, long> _lastProcMem = new Dictionary<int, long>();
         private volatile bool _paused = true;
         private int _running;
 
@@ -71,11 +71,8 @@ namespace Arkuzo
 
         public SystemTelemetry()
         {
-            _hostName = Environment.MachineName;
             _cpuName = ReadCpuName();
             _procCount = Math.Max(1, Environment.ProcessorCount);
-            string smi = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "nvidia-smi.exe");
-            _nvidiaSmi = File.Exists(smi) ? smi : null;
 
             ReadCpuPercent();
             ReadNetworkRates();
@@ -90,7 +87,16 @@ namespace Arkuzo
             _timer.Change(paused ? Timeout.Infinite : 400, paused ? Timeout.Infinite : 2500);
         }
 
-        public void SetAgentsEnabled(bool enabled)
+        /// <summary>Only what a visible widget shows is read at all.</summary>
+        public void SetWanted(bool pc, bool gpu, bool agents)
+        {
+            if ((pc && !_pcEnabled) || (gpu && !_gpuEnabled)) _tickCount = 0;   // fill a new widget at once
+            _pcEnabled = pc;
+            _gpuEnabled = gpu;
+            SetAgentsEnabled(agents);
+        }
+
+        private void SetAgentsEnabled(bool enabled)
         {
             if (_agentsEnabled == enabled) return;
             _agentsEnabled = enabled;
@@ -118,11 +124,11 @@ namespace Arkuzo
 
                 if (_tickCount % 2 == 1)
                 {
-                    _cachedGpu = ReadGpu();
-                    _cachedTop = ReadTopProcesses();
+                    _cachedGpu = _pcEnabled || _gpuEnabled ? _gpu.Read() : null;
+                    _cachedTop = _pcEnabled || _agentsEnabled ? ReadTopProcesses() : new List<Dictionary<string, object>>();
                     if (_agentsEnabled)
                     {
-                        _cachedAgents = _agents.Scan(_lastProcCpuPct);
+                        _cachedAgents = _agents.Scan(_lastProcCpuPct, _lastProcMem);
                     }
                     else if (_cachedAgents.Count > 0)
                     {
@@ -135,7 +141,6 @@ namespace Arkuzo
                 }
 
                 Dictionary<string, object> payload = new Dictionary<string, object>();
-                payload["host"] = _hostName;
                 payload["cpuName"] = _cpuName;
                 payload["cpu"] = Math.Round(cpu, 1);
                 payload["memUsed"] = Math.Round(memUsed, 1);
@@ -151,7 +156,7 @@ namespace Arkuzo
                 string json = _json.Serialize(payload);
                 if (!_paused && TelemetryReady != null) TelemetryReady(json);
             }
-            catch { }
+            catch (Exception ex) { Log.Write("readings", ex); }
             finally
             {
                 Interlocked.Exchange(ref _running, 0);
@@ -252,45 +257,6 @@ namespace Arkuzo
             return new long[] { downRate, upRate };
         }
 
-        private Dictionary<string, object> ReadGpu()
-        {
-            if (_nvidiaSmi == null) return null;
-            try
-            {
-                ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = _nvidiaSmi;
-                psi.Arguments = "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw --format=csv,noheader,nounits";
-                psi.UseShellExecute = false;
-                psi.RedirectStandardOutput = true;
-                psi.CreateNoWindow = true;
-                using (Process p = Process.Start(psi))
-                {
-                    string line = p.StandardOutput.ReadLine();
-                    p.WaitForExit(1500);
-                    if (string.IsNullOrEmpty(line)) return null;
-                    string[] parts = line.Split(',');
-                    if (parts.Length < 6) return null;
-
-                    double load, temp, memU, memT, pwr;
-                    double.TryParse(parts[1].Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out load);
-                    double.TryParse(parts[2].Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out temp);
-                    double.TryParse(parts[3].Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out memU);
-                    double.TryParse(parts[4].Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out memT);
-                    double.TryParse(parts[5].Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out pwr);
-
-                    Dictionary<string, object> g = new Dictionary<string, object>();
-                    g["name"] = parts[0].Trim();
-                    g["load"] = load;
-                    g["temp"] = temp;
-                    g["memUsed"] = memU;
-                    g["memTotal"] = memT;
-                    g["power"] = pwr;
-                    return g;
-                }
-            }
-            catch { return null; }
-        }
-
         private static List<Dictionary<string, object>> ReadDisks()
         {
             List<Dictionary<string, object>> list = new List<Dictionary<string, object>>();
@@ -319,6 +285,7 @@ namespace Arkuzo
             double wallMs = _prevProcAt != DateTime.MinValue ? (now - _prevProcAt).TotalMilliseconds : 0;
             Dictionary<int, TimeSpan> nextMap = new Dictionary<int, TimeSpan>();
             Dictionary<int, double> nextPct = new Dictionary<int, double>();
+            Dictionary<int, long> nextMem = new Dictionary<int, long>();
 
             try
             {
@@ -342,6 +309,7 @@ namespace Arkuzo
                         nextPct[p.Id] = pct;
 
                         long memMb = p.WorkingSet64 / 1048576L;
+                        nextMem[p.Id] = memMb;
                         Dictionary<string, object> row = new Dictionary<string, object>();
                         row["name"] = p.ProcessName;
                         row["pct"] = Math.Round(pct, 1);
@@ -356,6 +324,7 @@ namespace Arkuzo
 
             _prevProcCpu = nextMap;
             _lastProcCpuPct = nextPct;
+            _lastProcMem = nextMem;
             _prevProcAt = now;
 
             list.Sort(delegate(Dictionary<string, object> a, Dictionary<string, object> b)
@@ -374,7 +343,11 @@ namespace Arkuzo
         public void Dispose()
         {
             _paused = true;
-            _timer.Dispose();
+            using (ManualResetEvent done = new ManualResetEvent(false))
+            {
+                if (_timer.Dispose(done)) done.WaitOne(1500);   // a reading may still use the card
+            }
+            _gpu.Dispose();
         }
     }
 }

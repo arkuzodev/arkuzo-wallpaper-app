@@ -17,8 +17,11 @@ namespace Arkuzo
     // shortcut: Windows can renumber \\.\DISPLAYn after re-plugging; switch to EDID paths if users report swapped monitors.
     internal static class MonitorLayout
     {
+        internal static List<MonitorArea> Simulated = null;     // set by tests only
+
         public static List<MonitorArea> Current()
         {
+            if (Simulated != null) return Simulated.ConvertAll(delegate(MonitorArea a) { return new MonitorArea { Device = a.Device, Bounds = a.Bounds, Primary = a.Primary }; });
             List<MonitorArea> areas = new List<MonitorArea>();
             foreach (Screen s in Screen.AllScreens)
             {

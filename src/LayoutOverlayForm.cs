@@ -142,13 +142,13 @@ namespace Arkuzo
             _origin = Location;
             Rectangle scr = MonitorLayout.Find(_areas, null).Bounds;
 
-            int tbW = 620;
+            int tbW = 640;
             int tbH = 48;
             int tbX = scr.X + (scr.Width - tbW) / 2;
             int tbY = scr.Y + 22;
             _toolbarRect = new Rectangle(tbX, tbY, tbW, tbH);
-            _addWinBtnRect = new Rectangle(tbX + tbW - 294, tbY + 9, 108, 30);
-            _resetBtnRect = new Rectangle(tbX + tbW - 178, tbY + 9, 76, 30);
+            _addWinBtnRect = new Rectangle(tbX + tbW - 314, tbY + 9, 108, 30);
+            _resetBtnRect = new Rectangle(tbX + tbW - 198, tbY + 9, 96, 30);
             _finishBtnRect = new Rectangle(tbX + tbW - 94, tbY + 9, 82, 30);
 
             if (scales != null)
@@ -329,11 +329,12 @@ namespace Arkuzo
             _items.Clear();
             if (bounds != null)
             {
-                AddIfPresent(bounds, "clock", "Clock");
-                AddIfPresent(bounds, "pc", "PC Statistics");
-                AddIfPresent(bounds, "weather", "Weather");
-                AddIfPresent(bounds, "agents", "AI Agents");
-                AddIfPresent(bounds, "music", "Galaxy Music");
+                AddIfPresent(bounds, "clock", Lang.T("Clock"));
+                AddIfPresent(bounds, "pc", Lang.T("PC Statistics"));
+                AddIfPresent(bounds, "weather", Lang.T("Weather"));
+                AddIfPresent(bounds, "gpu", Lang.T("Graphics card"));
+                AddIfPresent(bounds, "agents", Lang.T("AI Agents"));
+                AddIfPresent(bounds, "music", Lang.T("Galaxy Music"));
             }
             _items.AddRange(preservedWindows);
         }
@@ -1226,7 +1227,7 @@ namespace Arkuzo
                 using (Font msgFont = new Font("Segoe UI", 9.6f, FontStyle.Regular))
                 using (SolidBrush msgBrush = new SolidBrush(Color.FromArgb(235, 232, 240, 250)))
                 {
-                    g.DrawString("Drag widgets · corner to resize", msgFont, msgBrush, _toolbarRect.X + 18, _toolbarRect.Y + 14);
+                    g.DrawString(Lang.T("Drag widgets · corner to resize"), msgFont, msgBrush, _toolbarRect.X + 18, _toolbarRect.Y + 14);
                 }
 
                 using (Font btnFont = new Font("Segoe UI", 9.3f, FontStyle.Bold))
@@ -1245,7 +1246,7 @@ namespace Arkuzo
                     }
                     using (SolidBrush atb = new SolidBrush(Color.FromArgb(255, 186, 230, 253)))
                     {
-                        g.DrawString("+ Add Window", btnFont, atb, _addWinBtnRect, sf);
+                        g.DrawString(Lang.T("+ Add Window"), btnFont, atb, _addWinBtnRect, sf);
                     }
 
                     using (GraphicsPath rp = RoundedRect(_resetBtnRect, 8))
@@ -1255,7 +1256,7 @@ namespace Arkuzo
                         g.FillPath(rbg, rp);
                         g.DrawPath(rbd, rp);
                     }
-                    g.DrawString("Reset", btnFont, rtb, _resetBtnRect, sf);
+                    g.DrawString(Lang.T("Reset"), btnFont, rtb, _resetBtnRect, sf);
 
                     using (GraphicsPath fp = RoundedRect(_finishBtnRect, 8))
                     using (SolidBrush fbg = new SolidBrush(_hoverFinish ? Color.FromArgb(255, 102, 207, 252) : Color.FromArgb(255, 56, 189, 248)))
@@ -1264,7 +1265,7 @@ namespace Arkuzo
                     }
                     using (SolidBrush ftb = new SolidBrush(Color.FromArgb(255, 6, 19, 31)))
                     {
-                        g.DrawString("Finish", btnFont, ftb, _finishBtnRect, sf);
+                        g.DrawString(Lang.T("Finish"), btnFont, ftb, _finishBtnRect, sf);
                     }
                 }
 
@@ -1286,7 +1287,7 @@ namespace Arkuzo
                         if (_chips.Count == 0)
                         {
                             StringFormat csf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-                            g.DrawString("No eligible open windows found — open an app and reopen this menu", chipSubFont, subBrush, _drawerRect, csf);
+                            g.DrawString(Lang.T("No eligible open windows found — open an app and reopen this menu"), chipSubFont, subBrush, _drawerRect, csf);
                         }
                         else
                         {
@@ -1327,7 +1328,7 @@ namespace Arkuzo
                                 g.DrawString(lbl, chipTitleFont, titleBrush, chip.Rect.X + 38, chip.Rect.Y + 4);
                                 g.DrawString(ttl, chipSubFont, subBrush, chip.Rect.X + 38, chip.Rect.Y + 20);
                             }
-                            g.DrawString("Drag a window chip onto the desktop or click to pin framelessly", chipSubFont, subBrush, _drawerRect.X + 16, _drawerRect.Bottom - 22);
+                            g.DrawString(Lang.T("Drag a window chip onto the desktop or click to pin framelessly"), chipSubFont, subBrush, _drawerRect.X + 16, _drawerRect.Bottom - 22);
                         }
                     }
                 }

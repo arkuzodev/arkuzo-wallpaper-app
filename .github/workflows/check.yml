@@ -1,0 +1,19 @@
+name: Check
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: ./build.ps1 -OutputName check.exe
+      - name: C# tests
+        run: ./tests/run.ps1
+      - name: JavaScript syntax
+        shell: bash
+        run: git ls-files '*.js' | while read -r f; do node --check "$f" || exit 1; done

@@ -34,9 +34,13 @@
 | **Single-EXE Bootstrap** | `Arkuzo.exe` (~193 KB) automatically downloads `WebView2Loader.dll`, `Microsoft.Web.WebView2.Core.dll`, and repo assets on first launch — zero installer required. |
 | **Zero-Lag Gaming** | Universal `requestAnimationFrame` freeze gate pauses animations when fullscreen games, borderless fullscreen apps, or maximized windows cover the screen (~0.02% 3D GPU) while keeping the static wallpaper visible. |
 | **Single Shared WebView2** | One shared `CoreWebView2Environment`; the Manager UI disposes its WebView2 controller when hidden to the system tray. |
-| **Universal Desktop Widgets** | Toggle **Clock**, **PC Statistics** (CPU, RAM, GPU, Network, Disks, Top Processes), and **Weather Statistics** on *any* wallpaper via an isolated Shadow DOM overlay (`ui/overlay.js`). |
+| **Desktop Widgets** | **Clock**, **PC statistics**, **Graphics card** (AMD, Intel, NVIDIA), **Weather**, **AI agents** and **Music player** on *any* wallpaper, in ten styles, each freely resizable. The Widgets page shows them all with switches and a live preview. |
+| **A Theme per Display** | Give every monitor its own theme, or change themes by time, day and night, or shuffle. |
+| **Your Own Videos & Pictures** | Drop an mp4, webm, mov, mkv, jpg, png, webp, gif, avif or bmp file into the window and it becomes a wallpaper. |
+| **Quality & Battery** | High, Balanced or Low quality; on battery keep running, save power or pause. |
+| **English & German** | The window, the widgets and the tray menu follow the Windows language or your choice in Settings. |
 | **Interactive Adjust Mode** | Drag widgets directly on your live desktop with snap guides and resize per widget via corner handle or scroll wheel (`LayoutOverlayForm`). |
-| **Online Workshop** | One-click install/uninstall for optional themes (`Last Train`, `Ember Tide`, `Live Weather`, `Rhythm`) straight from GitHub `workshop/`, plus local HTML/WebGL/Octos folder import. |
+| **Online Workshop** | One-click install/uninstall for optional themes (`Arkuzo Space`, `Last Train`, `Ember Tide`, `Glasshouse`, `Alpine Lake`, `Live Weather`, `Rhythm`) straight from GitHub `workshop/`, plus local HTML/WebGL/Octos folder import. |
 | **Real-Time Auto-Updater** | Low-resource 2-minute ETag polling (`If-None-Match` → `304 Not Modified`), top update banner, `CHANGELOG.md` modal, and tray notifications. |
 
 ---
@@ -58,7 +62,7 @@ Browse and install optional themes directly from `workshop/` on GitHub, or impor
 </p>
 
 ### Workshop Themes: Live Weather & Rhythm
-**Live Weather** renders volumetric 3D raymarched clouds synced to real-time Open-Meteo conditions (30-min cache) with native Windows GPS or city search. **Rhythm** captures system audio via zero-dependency Windows WASAPI loopback FFT (`src/AudioCapture.cs`) and drives a volumetric 3D audio-reactive plasma portal with harmonic smoke waves, full RGB / Rainbow Cycle controls, and fluent cosmic stardust solar wind.
+**Live Weather** renders volumetric 3D raymarched clouds synced to real-time Open-Meteo conditions (30-min cache) with native Windows GPS or city search. **Rhythm** captures system audio via zero-dependency Windows WASAPI loopback FFT (`src/AudioCapture.cs`) and shows the whole spectrum as a plasma ring or, with **Layout: Horizon**, as an aurora above a dark world.
 
 <table>
   <tr>
@@ -102,9 +106,12 @@ Every wallpaper in Arkuzo—pre-installed, Workshop, or imported—supports opti
 
 - **Clock**: Clean time & date typography with automatic left/center/right alignment based on screen position.
 - **PC Statistics**: Native C# telemetry for CPU, RAM, GPU load & temperature, Network throughput, Disk free space, and optional Top Processes.
+- **Graphics card**: Load, memory, temperature, fan and power for AMD, Intel and NVIDIA. Values a card does not report are left out.
+- **AI agents**: Coding assistants that are running on this PC.
+- **Music player**: Current song with controls and lyrics.
 - **Weather Statistics**: Current temperature, conditions, feels-like, wind, and humidity via Open-Meteo (30-min cache) with a built-in **City Search** and **Device Location** button.
 
-Click **Adjust Widget Positions** in the Inspector to reveal your live desktop wallpaper with interactive drag bounds, snap guides, and per-widget corner/scroll-wheel resizing. Click **Finish Adjusting** to lock your layout.
+Switch widgets on and off on the **Widgets** page and drag them into place in its preview, or click **Arrange on the desktop** to reveal your live desktop wallpaper with interactive drag bounds, snap guides, and per-widget corner/scroll-wheel resizing. Click **Finish** to lock your layout.
 
 ---
 
@@ -120,18 +127,23 @@ Click **Adjust Widget Positions** in the Inspector to reveal your live desktop w
 
 Optional themes live under [`workshop/`](workshop/) in this repository:
 
-- [Last Train](workshop/LastTrain/) — A warm passenger train crosses a snowy alpine valley at dusk. Adjust the snowfall, mist and camera movement.
-- [Ember Tide](workshop/EmberTide/) — Rain falls on a volcanic shoreline with moving waves and reflections. Switch off the glowing ring for a natural coastline.
+- [Last Train](workshop/LastTrain/) — A red train crosses a snowy alpine valley. Light and weather can follow your day, from blue hour to a moonlit night or a snowstorm.
+- [Glasshouse](workshop/Glasshouse/) — An overgrown Victorian greenhouse above a flooded floor. Light follows the clock and rain, snow, fog and storms follow your local weather, or set both yourself.
+- [Alpine Lake](workshop/AlpineLake/) — A cabin on a mountain lake. Sky, light, rain, snow and storms follow your local weather, or set them yourself.
+- [Ember Tide](workshop/EmberTide/) — Breakers burst against sea stacks and waterfalls run down a basalt cliff in a rainstorm, at first light or under the moon. The glowing ring can beat with your music or be switched off.
+- [Arkuzo Space](workshop/ArkuzoSpace/) — A black hole bends the Milky Way behind its glowing disk. Four scenes, each with its own view and sky.
 - [`workshop/LiveWeather`](workshop/LiveWeather/) — Volumetric 3D clouds, sunbeams, rain, snow, and thunderstorms synced to local weather.
-- [`workshop/Rhythm`](workshop/Rhythm/) — 3D audio-reactive plasma portal with full RGB color pickers, Rainbow Cycle, and configurable Solar Wind stardust.
+- [`workshop/Rhythm`](workshop/Rhythm/) — Bass, mids and highs shape a plasma ring or an aurora over a dark horizon, in any colors you like.
 
-To add a new theme to the Workshop, drop a folder containing `index.html`, `octos.json`, and `image.png` into `workshop/` and push to `main`.
+Themes that do not come from this repository can only load common fonts and libraries, unless you switch on **Allow internet access** for them.
+
+To add a new theme to the Workshop, drop a folder containing `index.html`, `octos.json`, and a preview (`image.webp` or `image.png`) into `workshop/` and push to `main`.
 
 ---
 
 ## Creating Custom Themes
 
-Any HTML, CSS, Canvas, or WebGL folder with an `index.html` and optional `octos.json` can be loaded via **Browse Workshop → + Add Folder**.
+Any HTML, CSS, Canvas, or WebGL folder with an `index.html` and optional `octos.json` can be added by dropping the folder or a `.zip` of it onto the Arkuzo window, or via **Browse Workshop → + Add Folder**. The library follows changes on disk, so no restart is needed. Windows blocks drag and drop while Arkuzo runs as administrator.
 
 ### `octos.json` Example
 
@@ -156,7 +168,7 @@ Any HTML, CSS, Canvas, or WebGL folder with an `index.html` and optional `octos.
 | Method | Payload |
 |---|---|
 | `window.arkuzo.onTelemetry(fn)` | `{ host, cpuName, cpu, memUsed, memTotal, gpu: { name, load, temp, memUsed, memTotal }, disks, down, up, uptime, top }` |
-| `window.arkuzo.onAudio(fn)` | `{ active, bass, mid, treble, peak, bands }` (64 FFT bands, enabled when `"audio": true` in `octos.json`) |
+| `window.arkuzo.onAudio(fn)` | `{ active, bass, mid, treble, peak, bands }` (64 FFT bands, enabled when `"audio": true` in `octos.json`, or while a checkbox is on when it names that option, as in `"audio": "pulse"`) |
 | `window.arkuzo.onOverlay(fn)` | Universal widget visibility, normalized positions, scales, glass opacity, and weather location |
 | `window.arkuzo.onPause(fn)` | `boolean` — `true` when paused for fullscreen/maximized apps |
 | `window.arkuzo.onIdle(fn)` | `boolean` — `true` during user idle state |
@@ -190,7 +202,7 @@ arkuzo-wallpaper-app/
 ├── src/                    # C# 5.0 native engine (WallpaperHost, ManagerForm, LayoutOverlayForm, Telemetry, AudioCapture, AutoUpdater, WorkshopService, LocationService, Bootstrap)
 ├── ui/                     # Frameless obsidian Manager UI (index.html, app.js, style.css) + Shadow DOM widget overlay (overlay.js)
 ├── wallpapers/ArkuzoSpace/ # Pre-installed gravitationally lensed black hole theme
-├── workshop/               # Online Workshop themes (LastTrain, EmberTide, LiveWeather, Rhythm)
+├── workshop/               # Online Workshop themes (Glasshouse, LastTrain, EmberTide, LiveWeather, Rhythm)
 ├── assets/                 # Silver Arkuzo icon & logo
 ├── build.ps1               # Compiles Arkuzo.exe via csc.exe
 ├── run-dev.bat             # Launches Arkuzo.exe --no-update

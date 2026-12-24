@@ -292,7 +292,7 @@ namespace Arkuzo
                     return states;
                 }
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Watching for covered monitors", ex); }
 
             string liveEditScreen = null;
             IntPtr fg = GetForegroundWindow();

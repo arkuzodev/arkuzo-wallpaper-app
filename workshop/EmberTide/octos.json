@@ -1,21 +1,49 @@
 {
   "name": "Ember Tide",
   "author": "Arkuzo",
-  "version": "2.0.0",
-  "description": "A 3D basalt coastline in the rain. Wind-driven waves reflect sea stacks, storm clouds and an optional glowing ring.",
+  "version": "3.0.0",
+  "description": "Breakers burst against sea stacks and waterfalls run down a basalt cliff. Choose a rainstorm, first light or a moonlit night, and let the glowing ring beat with your music or switch it off.",
   "entry": "index.html",
-  "image": "image.png",
+  "image": "image.webp",
   "options": {
+    "light": {
+      "type": "select",
+      "label": "Light",
+      "options": [
+        "Storm",
+        "Dawn",
+        "Moonlight"
+      ],
+      "value": "Storm"
+    },
     "ring": {
       "type": "checkbox",
       "label": "Glowing ring",
       "value": true
+    },
+    "pulse": {
+      "type": "checkbox",
+      "label": "Ring beats with music",
+      "value": false
+    },
+    "ringColor": {
+      "type": "color",
+      "label": "Ring color",
+      "value": "#ff490e"
     },
     "glow": {
       "type": "range",
       "label": "Ring brightness",
       "value": 75,
       "min": 10,
+      "max": 100,
+      "step": 5
+    },
+    "embers": {
+      "type": "range",
+      "label": "Ring sparks",
+      "value": 40,
+      "min": 0,
       "max": 100,
       "step": 5
     },
@@ -46,7 +74,7 @@
     "lightning": {
       "type": "checkbox",
       "label": "Distant lightning",
-      "value": false
+      "value": true
     },
     "fps": {
       "type": "range",
@@ -80,5 +108,6 @@
       "max": 75,
       "step": 1
     }
-  }
+  },
+  "audio": "pulse"
 }

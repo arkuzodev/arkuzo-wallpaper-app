@@ -1,0 +1,166 @@
+"""The Widgets page and the German window, on the real settings page with a simulated host."""
+import json
+import re
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+mock = """
+window.chrome = window.chrome || {};
+if (window === top) {
+  chrome.webview = new EventTarget();
+  window.messages = [];
+  chrome.webview.postMessage = d => messages.push(d);
+  window.emit = data => chrome.webview.dispatchEvent(new MessageEvent('message', {data}));
+}
+"""
+# Shown the same in both languages: names, units and words German uses too.
+SAME = set('''ARKUZO|Arkuzo|Widgets|Workshop|HEX|Default|Name|Online|Arkuzo Space|Ember Tide|Glasshouse|Last Train|Live Weather|Rhythm|
+Singularity|Gargantua|Cryo Rift|Abyssal Violet|Solar Rift|Crimson Pulse|Emerald Nova|Astral Silver|Rainbow RGB|
+Obsidian Glass|Dark Gothic|Kawaii Pastel|Soft Cloud|Cyberpunk HUD|CRT Terminal|Frutiger Aero|Y2K Chrome|Neo-Brutalist|Retro 95|
+Celsius (°C)|Fahrenheit (°F)|Berlin, Germany|arkuzodev/arkuzo-wallpaper-app / workshop'''.replace('\n', '').split('|'))
+
+
+def themes():
+    found = []
+    for folder in sorted((root / 'wallpapers').iterdir()):
+        manifest = folder / 'octos.json'
+        if not manifest.exists():
+            continue
+        m = json.loads(manifest.read_text(encoding='utf-8-sig'))
+        options = [dict(id=k, label=v.get('label', k), type=v.get('type', 'checkbox'), value=v.get('value'), min=v.get('min', 0),
+                        max=v.get('max', 100), step=v.get('step', 1), choices=v.get('options', []))
+                   for k, v in (m.get('options') or m.get('prefs') or {}).items()]
+        found.append(dict(id=folder.name, name=m['name'], description=m.get('description', ''), isBuiltIn=True, options=options))
+    return found
+
+
+def display(n):
+    return dict(device='D%d' % n, label='Display %d' % n, isPrimary=n == 1, width=1920, height=1080, x=0, y=0,
+                enabled=True, paused=False, theme=wallpapers[0]['id'], ownTheme=False)
+
+
+def serve(route):
+    host, path = re.match(r'https://([^/]+)/([^?]*)', route.request.url).groups()
+    f = root / ('wallpapers' if host == 'arkuzo.local' else 'ui') / path
+    route.fulfill(path=f) if f.is_file() else route.fulfill(status=404)
+
+
+wallpapers = themes()
+overlay = dict(showClock=True, clockX=.05, clockY=.05, clockScale=1, showPc=False, showWeather=False, showGpu=False, showAgents=False,
+               showMusic=False, weatherUnits='Celsius (°C)', weatherLocation='', glassOpacity=74, widgetScale=100, widgetStyle='Obsidian Glass')
+state = dict(wallpapers=wallpapers, selectedId=wallpapers[0]['id'], favorites=[], ownOptions={}, overlay=overlay,
+             options={o['id']: o['value'] for o in wallpapers[0]['options']}, monitors=[display(1), display(2)],
+             version='1.0.0', updateChannel='main', installedChannel='main', resolution='1920×1080', language='en', languageSetting='auto',
+             rotation=dict(mode='off', favorites=False, shuffle=False, minutes=60, dayTheme='', nightTheme='', dayAt='07:00', nightAt='19:00', problem=''),
+             performance=dict(quality='original', batteryMode='same', hasBattery=True, fps=0, fpsBy=''))
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel='msedge')
+    page = browser.new_page(viewport={'width': 1180, 'height': 780})
+    page.set_default_timeout(5000)
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.route(re.compile(r'https://[a-z.-]*arkuzo[a-z.-]*\.local/.*'), serve)
+    page.add_init_script(mock)
+    page.goto('https://ui.arkuzo.local/index.html')
+
+    def show(**more):
+        page.evaluate("d => emit({type:'state',data:d})", dict(state, **more))
+
+    def sent(kind='setOverlay'):
+        return page.evaluate("k => messages.filter(m => m.type === k)", kind)
+
+    # ---------- Widgets page ----------
+    show()
+    page.locator('[data-tab=widgets]').click()
+    cards = page.locator('.wg-card')
+    assert cards.count() == 6
+    assert page.locator('#wg-count').inner_text() == '1 of 6 on'
+    clock = page.locator('.wg-box[aria-label=Clock]')
+    clock.wait_for()
+
+    # Switch a widget on: it is sent, counted, selected and appears in the preview.
+    cards.nth(2).locator('.toggle').click()
+    assert sent()[-1] == dict(type='setOverlay', id='showGpu', value=True)
+    assert page.locator('#wg-count').inner_text() == '2 of 6 on'
+    page.locator('.wg-box[aria-label="Graphics card"]').wait_for()
+    assert cards.nth(2).locator('.toggle').get_attribute('aria-checked') == 'true'
+
+    # Drag: the widget follows, and the last message holds the final place.
+    box = clock.bounding_box()
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 120, y + 90, steps=6)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    after = clock.bounding_box()
+    assert abs(after['x'] - box['x'] - 120) < 3 and abs(after['y'] - box['y'] - 90) < 3, (box, after)
+    ids = [m['id'] for m in sent()]
+    assert 'clockX' in ids and 'clockY' in ids, ids
+    place = {m['id']: m['value'] for m in sent()}
+    assert .05 < place['clockX'] < 1 and .05 < place['clockY'] < 1, place
+
+    # Arrow keys move it too, and nothing leaves the screen.
+    clock.focus()
+    for _ in range(3):
+        page.keyboard.press('ArrowRight')
+    page.wait_for_timeout(200)
+    assert clock.bounding_box()['x'] > after['x']
+    page.mouse.move(x + 120, y + 90)
+    box = clock.bounding_box()
+    page.mouse.move(box['x'] + 5, box['y'] + 5)
+    page.mouse.down()
+    page.mouse.move(5, 5, steps=5)
+    page.mouse.up()
+    page.wait_for_timeout(200)
+    stage, box = page.locator('#wg-stage').bounding_box(), clock.bounding_box()
+    assert box['x'] >= stage['x'] - 2 and box['y'] >= stage['y'] - 2, 'stays on the screen'
+
+    # The other display shows only its own widgets.
+    page.locator('#wg-screens button').nth(1).click()
+    page.wait_for_timeout(300)
+    assert not clock.is_visible()
+    show(monitors=[display(1)])
+    assert not page.locator('#wg-screens').is_visible()
+
+    # ---------- German ----------
+    page.locator('#btn-settings').click()
+    page.locator('[data-language=de]').click()
+    assert sent('setLanguage')[-1]['value'] == 'de'
+    german = dict(language='de', languageSetting='de')
+    for theme in wallpapers:
+        show(selectedId=theme['id'], options={o['id']: o['value'] for o in theme['options']}, **german)
+        page.wait_for_timeout(30)
+    assert page.locator('[data-tab=library]').inner_text() == 'Meine Themes'
+    for i in range(6):
+        page.locator('[data-tab=widgets]').click()
+        cards.nth(i).locator('.wg-pick').click()
+        page.wait_for_timeout(30)
+    assert page.locator('#wg-count').inner_text() == '1 von 6 an'
+    page.wait_for_timeout(300)
+    known = page.evaluate("Object.values(arkuzoGerman.text)")
+    left = [t for t in page.evaluate("Object.keys(untranslated)") if t not in SAME and t not in known
+            and not re.fullmatch(r'(Bildschirm \d|[\d×· ]+Position .*|#[0-9A-F]{6}.*|v?[\d.]+|\d von \d an|Aktiv · .*|.*#[0-9A-Fa-f]{6}.*)', t)]
+    assert not left, 'without German text: ' + json.dumps(left, ensure_ascii=False)
+
+    # Names chosen by people stay as they are, and nothing is wider than the window.
+    show(wallpapers=[dict(wallpapers[0], name='Rain')] + wallpapers[1:], **german)
+    assert page.locator('#insp-title').inner_text() == 'Rain' and page.locator('.wp-name').first.text_content() == 'Rain'
+    page.set_viewport_size({'width': 900, 'height': 600})
+    for tab in ['[data-tab=library]', '[data-tab=widgets]', '[data-tab=workshop]', '#btn-settings']:
+        page.locator(tab).click()
+        page.wait_for_timeout(100)
+        wide = page.evaluate("""[...document.querySelectorAll('button, .opt-label, .settings-sub')].filter(e => e.offsetWidth && !e.closest('.wg-box, #wg-stage')
+            && (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline' && getComputedStyle(e).textOverflow !== 'ellipsis' || e.getBoundingClientRect().right > innerWidth + 1)).map(e => e.outerHTML.slice(0, 120))""")
+        assert not wide, (tab, wide)
+
+    # Back to English reloads the page with English texts.
+    with page.expect_navigation():
+        show()
+    show()
+    assert page.locator('[data-tab=library]').inner_text() == 'My Library'
+    assert not errors, errors
+    browser.close()
+print('ALL PASSED')

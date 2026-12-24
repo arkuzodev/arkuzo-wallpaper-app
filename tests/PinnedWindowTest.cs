@@ -75,8 +75,22 @@ namespace Arkuzo
             return h;
         }
 
-        private static int Main()
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr h);
+
+        private static bool Until(Func<bool> done)
         {
+            for (int i = 0; i < 100 && !done(); i++) { Application.DoEvents(); System.Threading.Thread.Sleep(30); }
+            return done();
+        }
+
+        private static int Main(string[] args)
+        {
+            if (args.Length > 0)        // the other app, see below
+            {
+                Application.Run(new Form { Text = "Arkuzo test app", StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(60, 60, 500, 400) });
+                return 0;
+            }
             // Never write to the real settings: the app may be running.
             string dir = Path.Combine(Path.GetTempPath(), "arkuzo-tests", "data");
             Directory.CreateDirectory(dir);
@@ -171,6 +185,32 @@ namespace Arkuzo
                 mgr.UnpinWindow(cfg.Id);
                 DwmGetWindowAttribute(f.Handle, 38, out material, sizeof(int));
                 Check("unpinning restores the material", 2, material);
+            }
+
+            // Switching widget profiles with a window of another app.
+            store.PinnedWindows.Clear();
+            using (System.Diagnostics.Process app = System.Diagnostics.Process.Start(System.Reflection.Assembly.GetExecutingAssembly().Location, "app"))
+            using (Form f = new Form())
+            using (WindowWidgetManager mgr = new WindowWidgetManager(store, f))
+            {
+                IntPtr ignored = f.Handle;
+                Until(delegate { app.Refresh(); return app.MainWindowHandle != IntPtr.Zero; });
+                IntPtr h = app.MainWindowHandle;
+                Rectangle place = new Rectangle(200, 150, 700, 500), other = new Rectangle(300, 220, 640, 480);
+                PinnedWindowConfig cfg = mgr.PinWindow(h, place);
+                cfg.AutoLaunch = false;
+                store.SaveProfile("With app");
+                mgr.UpdateWindowSlot(cfg.Id, other);
+                mgr.SetPinned(store.UseProfile("With app"));
+                Rectangle now = RectOf(h);
+                Check("a profile puts a pinned window back in its place", true, Math.Abs(now.X - place.X) <= 1 && Math.Abs(now.Y - place.Y) <= 1 && Math.Abs(now.Width - place.Width) <= 1);
+                mgr.SetPinned(new System.Collections.Generic.List<PinnedWindowConfig>());
+                Check("a profile without it releases and minimizes the window", true, store.PinnedWindows.Count == 0 && Until(delegate { return IsIconic(h); }));
+                mgr.SetPinned(store.UseProfile("With app"));
+                now = RectOf(h);
+                Check("the profile pins the running app again", true, mgr.IsPinnedWindow(h) && !IsIconic(h) && Math.Abs(now.X - place.X) <= 1 && Math.Abs(now.Width - place.Width) <= 1);
+                mgr.UnpinWindow(cfg.Id);
+                app.Kill();
             }
 
             Console.WriteLine(_failed == 0 ? "ALL PASSED" : _failed + " FAILED");

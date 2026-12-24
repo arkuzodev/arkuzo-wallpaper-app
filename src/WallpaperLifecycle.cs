@@ -30,7 +30,7 @@ namespace Arkuzo
         private bool ShouldPause(string device)
         {
             bool covered;
-            return _manualPaused || (_autoCovered.TryGetValue(device, out covered) && covered);
+            return _manualPaused || BatteryPaused || (_autoCovered.TryGetValue(device, out covered) && covered);
         }
 
         public void SetIdle(bool idle)

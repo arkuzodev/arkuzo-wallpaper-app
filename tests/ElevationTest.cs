@@ -52,6 +52,25 @@ namespace Arkuzo
                 Check("new copy waits for the old one", true, p.HasExited);
             }
 
+            // Windows checks the task without creating it (flag 1).
+            string xml = Autostart.TaskXml("C:\\A & B ü\\Arkuzo.exe", System.Security.Principal.WindowsIdentity.GetCurrent().User.Value);
+            string problem = "";
+            try
+            {
+                Type type = Type.GetTypeFromProgID("Schedule.Service");
+                object service = Activator.CreateInstance(type);
+                type.InvokeMember("Connect", System.Reflection.BindingFlags.InvokeMethod, null, service, new object[4]);
+                object folder = type.InvokeMember("GetFolder", System.Reflection.BindingFlags.InvokeMethod, null, service, new object[] { "\\" });
+                folder.GetType().InvokeMember("RegisterTask", System.Reflection.BindingFlags.InvokeMethod, null, folder, new object[] { "ArkuzoTest", xml, 1, null, null, 3, null });
+            }
+            catch (System.Reflection.TargetInvocationException ex) { problem = ex.InnerException.Message; }
+            Check("Windows accepts the autostart task", "", problem);
+
+            Check("imported themes may load libraries", true, ThemeAccess.MayLoad("GET", "https://cdn.jsdelivr.net/npm/three") && ThemeAccess.MayLoad("GET", "https://video.itunes.apple.com/a.mp4"));
+            Check("and their own files", true, ThemeAccess.MayLoad("GET", "https://wp-1.arkuzo.local/a.js") && ThemeAccess.MayLoad("GET", "data:image/png;base64,"));
+            Check("but reach no other site", false, ThemeAccess.MayLoad("GET", "https://example.com/?x") || ThemeAccess.MayLoad("GET", "https://evil-arkuzo.local.example.com/")
+                || ThemeAccess.MayLoad("GET", "https://notitunes.apple.com.evil.net/") || ThemeAccess.MayLoad("POST", "https://unpkg.com/x"));
+
             Console.WriteLine(_failed == 0 ? "ALL PASSED" : _failed + " FAILED");
             return _failed;
         }

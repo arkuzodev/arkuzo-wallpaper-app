@@ -25,6 +25,12 @@ namespace Arkuzo
         [STAThread]
         private static void Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == UpdateInstaller.HelperArg)
+            {
+                UpdateInstaller.Apply();
+                return;
+            }
+
             try
             {
                 // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
@@ -69,11 +75,11 @@ namespace Arkuzo
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += delegate(object s, System.Threading.ThreadExceptionEventArgs ex)
             {
-                LogCrash("ThreadException", ex.Exception);
+                Log.Write("ThreadException", ex.Exception);
             };
             AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs ex)
             {
-                LogCrash("UnhandledException", ex.ExceptionObject as Exception);
+                Log.Write("UnhandledException", ex.ExceptionObject as Exception);
             };
 
             bool startMinimized = false;
@@ -131,6 +137,7 @@ namespace Arkuzo
         {
             WallpaperStore store = new WallpaperStore();
             store.Load();
+            Lang.Use(store.Language, store.AppDir);
 
             if (store.RunAsAdmin && !Elevation.IsAdmin)
             {
@@ -144,18 +151,6 @@ namespace Arkuzo
             {
                 Application.Run(form);
             }
-        }
-
-        private static void LogCrash(string kind, Exception ex)
-        {
-            try
-            {
-                string dir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arkuzo");
-                System.IO.Directory.CreateDirectory(dir);
-                string path = System.IO.Path.Combine(dir, "crash.log");
-                System.IO.File.AppendAllText(path, DateTime.Now.ToString("s") + " [" + kind + "] " + (ex != null ? ex.ToString() : "null") + Environment.NewLine);
-            }
-            catch { }
         }
     }
 }

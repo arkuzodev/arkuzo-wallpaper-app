@@ -1,0 +1,41 @@
+.lib-tools { display: flex; align-items: center; gap: 10px; }
+.lib-manage { display: flex; align-items: center; gap: 10px; margin: -4px 0 16px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--border-strong); background: var(--surface); }
+.lib-manage .spacer { flex: 1; }
+.lib-manage output { color: var(--muted); font-size: 12px; }
+.ws-refresh-btn:disabled, .danger-btn:disabled { opacity: .45; cursor: default; }
+.danger-btn { height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid rgba(248, 113, 113, .45); background: rgba(239, 68, 68, .2); color: #fecaca; font: 600 12px var(--font); cursor: pointer; }
+.danger-btn:hover:not(:disabled) { background: rgba(239, 68, 68, .36); color: #fff; }
+.del-btn { right: 46px; }
+.del-btn:hover { color: #fca5a5; border-color: rgba(248, 113, 113, .5); }
+.wp-card .fav-btn:focus-visible { opacity: 1; }
+.wp-card.picking .active-badge { left: 44px; }
+.wp-card.picking::before { content: ""; position: absolute; z-index: 1; top: 10px; left: 11px; width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid rgba(255, 255, 255, .7); background: rgba(8, 11, 17, .7); }
+.wp-card.picked { border-color: #f87171; box-shadow: 0 0 0 1px #f87171; }
+.wp-card.picked::before { border-color: #f87171; background: #ef4444 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-6.5'/%3E%3C/svg%3E") center / 15px no-repeat; }
+.lib-empty { grid-column: 1 / -1; display: grid; justify-items: center; gap: 10px; padding: 70px 20px; text-align: center; border: 1px dashed var(--border-strong); border-radius: 14px; }
+.lib-empty b { font: 600 16px var(--font-display); }
+.lib-empty p { margin: 0 0 6px; max-width: 420px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+.ask { width: min(420px, calc(100vw - 48px)); padding: 20px; border-radius: 14px; border: 1px solid var(--border-strong); background: #131925; color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, .7); }
+.ask::backdrop { background: rgba(6, 8, 13, .72); }
+.ask h3 { margin: 0 0 6px; font: 600 16px/1.3 var(--font-display); }
+.ask b { display: block; overflow-wrap: anywhere; color: var(--cyan-hi); font-size: 13px; }
+.ask b[hidden] { display: none; }
+.ask-text { margin: 10px 0 18px; }
+.ask-text p { margin: 0 0 7px; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+.ask .danger-btn { height: 36px; border-radius: 9px; }
+
+.wg-profiles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
+.wg-prof { display: flex; align-items: center; min-height: 44px; padding-right: 5px; border-radius: 11px; border: 1px solid var(--border); background: var(--surface); }
+.wg-prof:hover { border-color: var(--border-strong); }
+.wg-prof.current { border-color: var(--cyan); background: var(--surface-2); }
+.wg-prof-use { max-width: 260px; padding: 6px 8px 6px 13px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.wg-prof-use b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12.5px/1.35 var(--font-display); }
+.wg-prof-use small { display: flex; gap: 8px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.wg-prof-icon { width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
+.wg-prof-icon:hover { background: rgba(255, 255, 255, .09); color: #fff; }
+.wg-prof-icon svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.wg-prof.editing { gap: 8px; padding: 6px; border-color: var(--cyan); }
+.wg-prof input { width: 170px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: rgba(8, 11, 17, .75); color: var(--text); font: 500 12.5px var(--font); }
+.wg-prof-add { min-height: 44px; padding: 0 14px; border-radius: 11px; border: 1px dashed var(--border-strong); background: none; color: var(--text-2); font: 500 12.5px var(--font); cursor: pointer; }
+.wg-prof-add:hover { border-color: var(--cyan); color: #fff; }

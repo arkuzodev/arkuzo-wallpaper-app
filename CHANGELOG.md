@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.8.0] - 2026-12-24
+- Redesigned widget styles with real materials, a graphics card widget, and a new Widgets page with a live preview
+- Widget profiles save your whole layout, including pinned windows
+- Delete themes one by one or all at once, and restore them later
+- Glasshouse, Last Train and Ember Tide are built in, and Arkuzo Space has new views and skies
+- Use your own videos and pictures as wallpapers
+- Give every display its own theme, or change themes by time, day and night, or shuffle
+- Quality presets, and a battery mode that saves power or pauses
+- German and English interface
+- Updates download only changed files, are checked, and are undone if something goes wrong
+- Damaged settings or themes no longer stop the app from starting
+
 ## [1.7.3] - 2026-12-21 (Beta)
 - Preview all ten widget styles in the gallery and resize decorated widgets within screen bounds
 - Add engraved silver and black damask to Dark Gothic, refine Y2K Chrome and restore the original Obsidian Glass look

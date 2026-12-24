@@ -248,7 +248,7 @@ namespace Arkuzo
         }
     }
 
-    internal sealed class WindowWidgetManager : IDisposable
+    internal sealed partial class WindowWidgetManager : IDisposable
     {
         private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
         private delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
@@ -2030,7 +2030,7 @@ namespace Arkuzo
                 }
                 File.WriteAllText(_restorePath, _json.Serialize(list), Encoding.UTF8);
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Remembering pinned windows", ex); }
         }
 
         private void RecoverOrphanedWindows()
@@ -2065,7 +2065,7 @@ namespace Arkuzo
                 }
                 File.Delete(_restorePath);
             }
-            catch { }
+            catch (Exception ex) { Log.Write("Restoring pinned windows", ex); }
         }
 
         public void Dispose()

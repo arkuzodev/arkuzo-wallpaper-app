@@ -1,12 +1,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Net;
 using System.Net.Cache;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
@@ -26,7 +25,7 @@ namespace Arkuzo
 
     internal static class AutoUpdater
     {
-        public const string CurrentVersion = "1.7.3";
+        public const string CurrentVersion = "1.8.0";
         public const string RepoOwner = "arkuzodev";
         public const string RepoName = "arkuzo-wallpaper-app";
 
@@ -34,10 +33,14 @@ namespace Arkuzo
         public const string MainChannel = "main";
         public const string BetaChannel = "beta";
 
+        private const string BranchArchive = "/archive/refs/heads/";
+
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
         private static readonly object CacheLock = new object();
         private static string _contentsEtag;
         private static UpdateInfo _cachedContentsInfo;
+        private static string _versionHead;       // commit _versionInfo was read from
+        private static UpdateInfo _versionInfo;
         private static string _rawEtag;
         private static UpdateInfo _cachedRawInfo;
         private static string _releasesEtag;
@@ -91,7 +94,7 @@ namespace Arkuzo
 
         private static string ArchiveUrl(string channel)
         {
-            return string.Format("https://github.com/{0}/{1}/archive/refs/heads/{2}.zip", RepoOwner, RepoName, channel);
+            return RepoFiles.GitHub + BranchArchive + channel + ".zip";
         }
 
         // Leaving beta has to offer main even though its version is usually lower.
@@ -109,12 +112,13 @@ namespace Arkuzo
                 {
                     ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
                 }
-                catch { }
+                catch (Exception ex) { Log.Write("Checking for updates", ex); }
 
                 if (forceRefresh)
                 {
                     lock (CacheLock)
                     {
+                        _versionHead = null;
                         _contentsEtag = null;
                         _rawEtag = null;
                         _releasesEtag = null;
@@ -139,6 +143,8 @@ namespace Arkuzo
                 }
 
                 string localVer = GetEffectiveLocalVersion();
+                // A version that had to be rolled back is only offered again when the user asks.
+                if (info != null && !forceRefresh && info.LatestVersion == UpdateInstaller.FailedVersion(AppDomain.CurrentDomain.BaseDirectory)) return null;
                 if (info != null && ShouldOffer(info.LatestVersion, localVer, channel, installedChannel))
                 {
                     info.CurrentVersion = localVer;
@@ -172,7 +178,7 @@ namespace Arkuzo
                     cachedMd = _cachedChangelogMd;
                 }
 
-                string url = string.Format("https://api.github.com/repos/{0}/{1}/contents/CHANGELOG.md?ref={2}", RepoOwner, RepoName, channel);
+                string url = RepoFiles.Api + "/contents/CHANGELOG.md?ref=" + channel;
                 bool notModified;
                 int statusCode;
                 string md = HttpGetConditional(url, "application/vnd.github.raw+json", ref etag, out notModified, out statusCode);
@@ -284,7 +290,7 @@ namespace Arkuzo
                     cachedInfo = _cachedReleaseInfo;
                 }
 
-                string url = string.Format("https://api.github.com/repos/{0}/{1}/releases/latest", RepoOwner, RepoName);
+                string url = RepoFiles.Api + "/releases/latest";
                 bool notModified;
                 int statusCode;
                 string raw = HttpGetConditional(url, "application/vnd.github+json", ref cachedEtag, out notModified, out statusCode);
@@ -356,12 +362,15 @@ namespace Arkuzo
         {
             try
             {
+                // Asking for the commit is free. The API is not: 60 calls an hour, and an update needs one for its file list.
+                string head = RepoFiles.ReadHead(channel);
                 string contentsEtag;
                 UpdateInfo cachedContents;
                 string rawEtag;
                 UpdateInfo cachedRaw;
                 lock (CacheLock)
                 {
+                    if (head != null && head == _versionHead && _versionInfo.Channel == channel) return _versionInfo;
                     contentsEtag = _contentsEtag;
                     cachedContents = _cachedContentsInfo;
                     rawEtag = _rawEtag;
@@ -371,13 +380,13 @@ namespace Arkuzo
                 if (cachedContents == null || cachedContents.Channel != channel) contentsEtag = null;
                 if (cachedRaw == null || cachedRaw.Channel != channel) rawEtag = null;
 
-                string apiUrl = string.Format("https://api.github.com/repos/{0}/{1}/contents/version.json?ref={2}", RepoOwner, RepoName, channel);
+                string apiUrl = RepoFiles.Api + "/contents/version.json?ref=" + (head ?? channel);
                 bool notModified;
                 int statusCode;
                 string raw = HttpGetConditional(apiUrl, "application/vnd.github.raw+json", ref contentsEtag, out notModified, out statusCode);
                 if (notModified)
                 {
-                    return cachedContents;
+                    return RememberVersion(head, cachedContents);
                 }
                 if (!string.IsNullOrEmpty(raw))
                 {
@@ -389,17 +398,17 @@ namespace Arkuzo
                             _contentsEtag = contentsEtag;
                             _cachedContentsInfo = parsed;
                         }
-                        return parsed;
+                        return RememberVersion(head, parsed);
                     }
                 }
 
-                string rawUrl = string.Format("https://raw.githubusercontent.com/{0}/{1}/{2}/version.json", RepoOwner, RepoName, channel);
+                string rawUrl = RepoFiles.Raw + "/" + (head ?? channel) + "/version.json";
                 bool rawNotModified;
                 int rawStatus;
                 string rawBody = HttpGetConditional(rawUrl, "application/json", ref rawEtag, out rawNotModified, out rawStatus);
                 if (rawNotModified)
                 {
-                    return cachedRaw;
+                    return RememberVersion(head, cachedRaw);
                 }
                 if (!string.IsNullOrEmpty(rawBody))
                 {
@@ -411,7 +420,7 @@ namespace Arkuzo
                             _rawEtag = rawEtag;
                             _cachedRawInfo = parsedRaw;
                         }
-                        return parsedRaw;
+                        return RememberVersion(head, parsedRaw);
                     }
                 }
                 return null;
@@ -420,6 +429,16 @@ namespace Arkuzo
             {
                 return null;
             }
+        }
+
+        private static UpdateInfo RememberVersion(string head, UpdateInfo info)
+        {
+            lock (CacheLock)
+            {
+                _versionHead = head;
+                _versionInfo = info;
+            }
+            return info;
         }
 
         internal static UpdateInfo ParseVersionJson(string raw, string channel)
@@ -438,8 +457,9 @@ namespace Arkuzo
             info.Title = "Arkuzo v" + ver;
             info.PublishedAt = root.ContainsKey("date") ? Convert.ToString(root["date"] ?? "") : "";
             info.ReleaseUrl = root.ContainsKey("releaseUrl") ? Convert.ToString(root["releaseUrl"]) : ("https://github.com/" + RepoOwner + "/" + RepoName + "/releases/latest");
-            // release.ps1 always writes the main.zip link, so beta builds its own.
-            info.DownloadUrl = channel == MainChannel && root.ContainsKey("downloadUrl") ? Convert.ToString(root["downloadUrl"]) : ArchiveUrl(channel);
+            // A merge between the branches can carry the other branch's archive link along.
+            string link = root.ContainsKey("downloadUrl") ? Convert.ToString(root["downloadUrl"]) : "";
+            info.DownloadUrl = channel == MainChannel && link.Length > 0 && link.IndexOf(BranchArchive, StringComparison.Ordinal) < 0 ? link : ArchiveUrl(channel);
 
             if (root.ContainsKey("notes") && root["notes"] is ArrayList)
             {
@@ -543,99 +563,120 @@ namespace Arkuzo
             return v;
         }
 
-        public static Task<bool> DownloadAndInstallAsync(UpdateInfo info, string appDir, Action<int, string> onProgress)
+        private static int _installing;
+
+        public static Task<bool> DownloadAndInstallAsync(UpdateInfo info, string appDir, string installedChannel, Action<int, string> onProgress)
         {
             return Task.Run(delegate
             {
+                if (Interlocked.Exchange(ref _installing, 1) == 1) return false;
+                string jobDir = null;
                 try
                 {
                     ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+                    UpdateInstaller.RequireWritable(appDir);
+
                     string tempRoot = Path.Combine(Path.GetTempPath(), "ArkuzoUpdate");
-                    if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true);
-                    Directory.CreateDirectory(tempRoot);
-
-                    string repoArchiveUrl = ArchiveUrl(info.Channel);
-                    string targetUrl = string.IsNullOrEmpty(info.DownloadUrl) ? repoArchiveUrl : info.DownloadUrl;
-                    bool isZip = targetUrl.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
-                    string pkgPath = Path.Combine(tempRoot, isZip ? "update.zip" : "Arkuzo.exe");
-
+                    DeleteFolder(tempRoot);
+                    jobDir = Path.Combine(tempRoot, Guid.NewGuid().ToString("N"));
+                    string newDir = Path.Combine(jobDir, "new");
+                    Directory.CreateDirectory(newDir);
                     if (onProgress != null) onProgress(5, "Downloading update...");
 
-                    try
-                    {
-                        DownloadPackage(targetUrl, pkgPath, onProgress);
-                    }
-                    catch
-                    {
-                        if (string.Equals(targetUrl, repoArchiveUrl, StringComparison.OrdinalIgnoreCase))
-                        {
-                            throw;
-                        }
-                        isZip = true;
-                        pkgPath = Path.Combine(tempRoot, "update.zip");
-                        if (onProgress != null) onProgress(5, "Downloading latest files from " + info.Channel + "...");
-                        DownloadPackage(repoArchiveUrl, pkgPath, onProgress);
-                    }
-
-                    string srcDir = tempRoot;
-                    if (isZip)
-                    {
-                        if (onProgress != null) onProgress(93, "Extracting package...");
-                        string extractDir = Path.Combine(tempRoot, "extracted");
-                        ZipFile.ExtractToDirectory(pkgPath, extractDir);
-                        srcDir = extractDir;
-                        // If zip contains a single top-level folder, use it
-                        string[] subDirs = Directory.GetDirectories(extractDir);
-                        if (subDirs.Length == 1 && Directory.GetFiles(extractDir).Length == 0)
-                        {
-                            srcDir = subDirs[0];
-                        }
-                    }
+                    bool confirmsStart;
+                    string version = DownloadChangedFiles(info, appDir, newDir, onProgress, out confirmsStart)
+                        ?? DownloadZip(info, appDir, jobDir, newDir, onProgress, out confirmsStart);
 
                     if (onProgress != null) onProgress(98, "Installing & restarting...");
-
-                    int pid = Process.GetCurrentProcess().Id;
-                    string exePath = Path.Combine(appDir, "Arkuzo.exe");
-                    string cmdPath = Path.Combine(tempRoot, "apply-update.cmd");
-
-                    StringBuilder sb = new StringBuilder();
-                    sb.AppendLine("@echo off");
-                    sb.AppendLine(":waitloop");
-                    sb.AppendLine(string.Format("tasklist /FI \"PID eq {0}\" 2>NUL | find /I \"{0}\" >NUL", pid));
-                    sb.AppendLine("if \"%ERRORLEVEL%\"==\"0\" (");
-                    sb.AppendLine("  timeout /t 1 /nobreak >NUL");
-                    sb.AppendLine("  goto waitloop");
-                    sb.AppendLine(")");
-                    if (isZip)
-                    {
-                        sb.AppendLine(string.Format("if exist \"{0}\\wallpapers\\VantaClouds\" rd /s /q \"{0}\\wallpapers\\VantaClouds\" 2>NUL", appDir));
-                        sb.AppendLine(string.Format("xcopy /E /I /Y \"{0}\\*\" \"{1}\\\" >NUL", srcDir, appDir));
-                    }
-                    else
-                    {
-                        sb.AppendLine(string.Format("copy /Y \"{0}\" \"{1}\" >NUL", pkgPath, exePath));
-                    }
-                    sb.AppendLine(string.Format("start \"\" \"{0}\"", exePath));
-                    sb.AppendLine(string.Format("rd /s /q \"{0}\" 2>NUL", tempRoot));
-
-                    File.WriteAllText(cmdPath, sb.ToString(), Encoding.ASCII);
-
-                    ProcessStartInfo psi = new ProcessStartInfo();
-                    psi.FileName = "cmd.exe";
-                    psi.Arguments = "/c \"" + cmdPath + "\"";
-                    psi.CreateNoWindow = true;
-                    psi.UseShellExecute = false;
-                    psi.WindowStyle = ProcessWindowStyle.Hidden;
-                    Process.Start(psi);
-
+                    UpdateInstaller.Launch(jobDir, appDir, version, confirmsStart, installedChannel);
                     return true;
                 }
                 catch (Exception ex)
                 {
+                    if (jobDir != null) DeleteFolder(jobDir);
                     if (onProgress != null) onProgress(0, "Update failed: " + ex.Message);
                     return false;
                 }
+                finally
+                {
+                    _installing = 0;
+                }
             });
+        }
+
+        // What an installation needs. Sources, docs, tests and the Workshop themes (fetched one by one from the Workshop tab) stay on GitHub.
+        private static bool IsAppFile(string path)
+        {
+            return Bootstrap.ShouldCopyRepoFile(path)
+                || string.Equals(path, "Arkuzo.exe", StringComparison.OrdinalIgnoreCase)
+                || (path.IndexOf('/') < 0 && path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Null when single files are not available, for example because GitHub's hourly limit is used up: then the zip has to do.
+        private static string DownloadChangedFiles(UpdateInfo info, string appDir, string newDir, Action<int, string> onProgress, out bool confirmsStart)
+        {
+            confirmsStart = false;
+            try
+            {
+                List<string> files = RepoFiles.FetchChanged(info.Channel, IsAppFile, appDir, newDir, delegate(int pct, string detail)
+                {
+                    if (onProgress != null) onProgress(5 + pct * 9 / 10, "Downloading update... " + detail);
+                });
+                return CheckPackage(info, files, appDir, newDir, out confirmsStart);
+            }
+            catch (Exception)
+            {
+                DeleteFolder(newDir);
+                return null;
+            }
+        }
+
+        private static string DownloadZip(UpdateInfo info, string appDir, string jobDir, string newDir, Action<int, string> onProgress, out bool confirmsStart)
+        {
+            string branchUrl = ArchiveUrl(info.Channel);
+            string firstUrl = (info.DownloadUrl ?? "").EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? info.DownloadUrl : branchUrl;
+            string zipPath = Path.Combine(jobDir, "update.zip");
+            for (string url = firstUrl; ; url = branchUrl)
+            {
+                try
+                {
+                    DownloadPackage(url, zipPath, onProgress);
+                    if (onProgress != null) onProgress(93, "Extracting package...");
+                    return CheckPackage(info, RepoFiles.Extract(zipPath, IsAppFile, newDir), appDir, newDir, out confirmsStart);
+                }
+                catch (Exception)
+                {
+                    DeleteFolder(newDir);
+                    if (url == branchUrl) throw;
+                }
+            }
+        }
+
+        // Returns the version of the new Arkuzo.exe. Throws unless the files make a complete Arkuzo of at least the announced version.
+        private static string CheckPackage(UpdateInfo info, List<string> files, string appDir, string newDir, out bool confirmsStart)
+        {
+            foreach (string name in new string[] { "Arkuzo.exe", "ui/index.html", "Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll" })
+            {
+                bool included = files.Exists(delegate(string f) { return string.Equals(f, name, StringComparison.OrdinalIgnoreCase); });
+                bool kept = name.EndsWith(".dll") && File.Exists(Path.Combine(appDir, name));
+                if (!included && !kept) throw new InvalidDataException("The download is incomplete: " + name + " is missing.");
+            }
+
+            string exe = Path.Combine(newDir, "Arkuzo.exe");
+            if (!File.Exists(exe)) exe = Path.Combine(appDir, "Arkuzo.exe");    // unchanged, so not downloaded
+            string version = UpdateInstaller.ReadExeVersion(exe, out confirmsStart);
+            if (IsNewer(info.LatestVersion, version)) throw new InvalidDataException("The download contains version " + version + " instead of " + info.LatestVersion + ".");
+            return version;
+        }
+
+        private static void DeleteFolder(string dir)
+        {
+            try
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+            catch (IOException) { }                  // the helper of an earlier update may still be running
+            catch (UnauthorizedAccessException) { }
         }
 
         private static void DownloadPackage(string url, string destinationPath, Action<int, string> onProgress)

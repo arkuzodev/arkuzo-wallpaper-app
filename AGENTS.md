@@ -32,7 +32,7 @@ Before releasing any new wallpaper, shader, widget, or engine change:
 2. Measure real 3D GPU engine utilization, CPU usage, and memory footprint to verify near-zero overhead.
 
 ## Branches & Versions
-The app updates itself from the zip of a GitHub branch and compares version numbers only. Users pick the branch under Settings → Update Branch.
+The app updates itself from a GitHub branch: it downloads only the files that changed, checks them, and compares version numbers only. Users pick the branch under Settings → Update Branch.
 - **`main` (default)**: stable. Only fixes and features the owner has confirmed working. Every push reaches new installs immediately.
 - **`beta`**: testing and early features. Anything new or not yet tested on real hardware goes here first.
 - **Bump the version on every publish** with `release.ps1 -Version x.y.z -Notes ...`, and add a `CHANGELOG.md` entry. Without a higher number, nobody is offered the update.

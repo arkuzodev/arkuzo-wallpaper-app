@@ -1,5 +1,7 @@
 // Adapted from Arkuzo Galaxy's panels.js. Each wallpaper owns its shadow DOM.
 window.createGalaxyMusic = function (shadow, slot) {
+  let german = false;
+  const say = (en, de) => german ? de : en;
   const host = shadow.host, live = {};
   let enabled = false, paused = false, pollTimer, progressTimer;
   const style = document.createElement('style');
@@ -71,8 +73,6 @@ window.createGalaxyMusic = function (shadow, slot) {
   #np:hover .np-tm { opacity: 1; }
   .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; flex: none; }
   .eq i { width: 2px; height: 10px; transform-origin:bottom; transform:scaleY(.3); border-radius: 1px; background: var(--c); }
-  #np.on .eq i { animation: eq 1s ease-in-out infinite; }
-  #np.on .eq i:nth-child(2) { animation-delay: -.35s; } #np.on .eq i:nth-child(3) { animation-delay: -.7s; }
   @keyframes eq { 0%, 100% { transform:scaleY(.3); } 50% { transform:scaleY(1); } }
   #np .np-ctl { display: flex; align-items: center; gap: 2px; }
   #np .np-ctl button { width: 34px; height: 34px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer; font-size: 16px; color: var(--text-2); background: transparent; transition: background .15s, color .15s, transform .1s; }
@@ -83,7 +83,7 @@ window.createGalaxyMusic = function (shadow, slot) {
   #np .np-ctl button[disabled] { opacity: .28; cursor: default; background: transparent; }
   #np .np-ctl button.main[disabled] { background: rgba(var(--ov), 0.2); }
   #np .np-line { position: absolute; left: 14px; right: 14px; bottom: 0; height: 2px; border-radius: 2px; background: rgba(var(--ov), 0.07); overflow: hidden; }
-  #np .np-line > i { display: block; height: 100%; transform-origin: left; background: var(--c); box-shadow: 0 0 8px var(--c); transition: transform 1s linear; }
+  #np .np-line > i { display: block; height: 100%; transform-origin: left; background: var(--c); box-shadow: 0 0 8px var(--c); }
   #np { cursor: pointer; }
   /* big player card above the bar (click the bar) */
   #npx { position: fixed; left: 50%; bottom: calc(max(24px, env(safe-area-inset-bottom, 0px)) + 70px); z-index: 8; width: min(360px, calc(100vw - 32px));
@@ -211,7 +211,7 @@ window.createGalaxyMusic = function (shadow, slot) {
   }
   // mini player, bottom centre; only there while something plays or is paused
   var npEl = document.createElement('div');
-  npEl.id = 'np'; npEl.setAttribute('role', 'region'); npEl.setAttribute('aria-label', 'Läuft gerade');
+  npEl.id = 'np'; npEl.setAttribute('role', 'region'); npEl.setAttribute('aria-label', 'Now playing');
   slot.appendChild(npEl);
   ['pointerdown', 'wheel', 'touchstart', 'dblclick'].forEach(function (ev) { npEl.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
   // click on the bar (not on a button) opens the big player card
@@ -368,17 +368,17 @@ window.createGalaxyMusic = function (shadow, slot) {
   function lyricsHtml(m) {
     var L = LYR[lyrKey(m)], ML = measured(m);
     if (ML) {
-      return '<div class="bx-off" title="Songtext früher/später"><button type="button" data-lyroff="-0.5" aria-label="Songtext früher">−</button><b>' + lyrOffLabel() + '</b><button type="button" data-lyroff="0.5" aria-label="Songtext später">+</button></div>' +
+      return '<div class="bx-off" title="' + say('Lyrics earlier or later', 'Songtext früher/später') + '"><button type="button" data-lyroff="-0.5" aria-label="' + say('Lyrics earlier', 'Songtext früher') + '">−</button><b>' + lyrOffLabel() + '</b><button type="button" data-lyroff="0.5" aria-label="' + say('Lyrics later', 'Songtext später') + '">+</button></div>' +
         '<div class="bx-lyr meas"><div class="bx-lines">' + ML.map(function (l, i) {
           var ws = l.x ? wordsOf(l) : null;
           var inner = !l.x ? '<span class="dots">• • •</span>' : ws ? ws.map(function (w, j) { return '<span class="wd" data-wi="' + j + '">' + esc(w) + '</span>'; }).join(' ') : esc(l.x);
           return '<p data-lt="' + (+l.t).toFixed(2) + '" data-li="' + i + '">' + inner + '</p>';
         }).join('') + '</div></div>';
     }
-    if (!L || L.state === 'loading') return '<div class="bx-lyr msg"><i class="ph ph-circle-notch spin"></i>Songtext wird gesucht …</div>';
-    if (L.state === 'none') return '<div class="bx-lyr msg"><i class="ph ph-music-notes-simple"></i>Kein Songtext gefunden</div>';
+    if (!L || L.state === 'loading') return '<div class="bx-lyr msg"><i class="ph ph-circle-notch spin"></i>' + say('Looking for lyrics …', 'Songtext wird gesucht …') + '</div>';
+    if (L.state === 'none') return '<div class="bx-lyr msg"><i class="ph ph-music-notes-simple"></i>' + say('No lyrics found', 'Kein Songtext gefunden') + '</div>';
     if (L.synced && L.synced.length) {
-      return '<div class="bx-off" title="Songtext früher/später"><button type="button" data-lyroff="-0.5" aria-label="Songtext früher">−</button><b>' + lyrOffLabel() + '</b><button type="button" data-lyroff="0.5" aria-label="Songtext später">+</button></div>' +
+      return '<div class="bx-off" title="' + say('Lyrics earlier or later', 'Songtext früher/später') + '"><button type="button" data-lyroff="-0.5" aria-label="' + say('Lyrics earlier', 'Songtext früher') + '">−</button><b>' + lyrOffLabel() + '</b><button type="button" data-lyroff="0.5" aria-label="' + say('Lyrics later', 'Songtext später') + '">+</button></div>' +
         '<div class="bx-lyr"><div class="bx-lines">' + L.synced.map(function (l, i) {
         return '<p data-lt="' + l.t.toFixed(2) + '" data-li="' + i + '">' + (l.x ? esc(l.x) : '<span class="dots">• • •</span>') + '</p>';
       }).join('') + '</div></div>';
@@ -523,9 +523,9 @@ window.createGalaxyMusic = function (shadow, slot) {
         (art ? '<img class="bx-img" src="' + esc(art) + '" alt="" decoding="async">' : '<div class="bx-ph"><i class="ph ph-music-notes-simple"></i></div>') + videoHtml(vid) +
         (lyricsOn ? lyricsHtml(m) : '') +
         '<div class="bx-top"><span class="bx-app"><span class="eq"><i></i><i></i><i></i></span>' + esc(m.app || '') + '</span><span class="bx-tb">' +
-          '<button type="button" class="bx-x' + (lyricsOn ? ' act' : '') + '" data-lyr title="Songtext ' + (lyricsOn ? 'ausblenden' : 'anzeigen') + '"><i class="ph ph-microphone-stage"></i></button>' +
-          '<button type="button" class="bx-x" data-full title="Großes Cover, ganzer Bildschirm"><i class="ph ph-arrows-out-simple"></i></button>' +
-          '<button type="button" class="bx-x" data-close title="Schließen (Esc)"><i class="ph ph-caret-down"></i></button></span></div>' +
+          '<button type="button" class="bx-x' + (lyricsOn ? ' act' : '') + '" data-lyr title="' + (lyricsOn ? say('Hide lyrics', 'Songtext ausblenden') : say('Show lyrics', 'Songtext anzeigen')) + '"><i class="ph ph-microphone-stage"></i></button>' +
+          '<button type="button" class="bx-x" data-full title="' + say('Large cover, full screen', 'Großes Cover, ganzer Bildschirm') + '"><i class="ph ph-arrows-out-simple"></i></button>' +
+          '<button type="button" class="bx-x" data-close title="' + say('Close (Esc)', 'Schließen (Esc)') + '"><i class="ph ph-caret-down"></i></button></span></div>' +
         '<div class="bx-meta"><div class="bx-t">' + esc(m.title) + '</div><div class="bx-a">' + esc(m.artist || '') + '</div>' +
           (m.album ? '<div class="bx-al"><i class="ph ph-vinyl-record"></i>' + esc(m.album) + '</div>' : '') + '</div>' +
       '</div>' +
@@ -533,11 +533,11 @@ window.createGalaxyMusic = function (shadow, slot) {
         (m.duration ? '<input class="bx-seek" type="range" min="0" max="' + Math.round(m.duration) + '" step="1" value="' + Math.round(pos) + '" data-seek aria-label="Position"' + (m.canSeek ? '' : ' disabled') + ' style="--p:' + (pos / m.duration * 100).toFixed(2) + '%">' +
           '<div class="bx-time"><span data-bx-pos>' + mmss(pos) + '</span><span>' + mmss(m.duration) + '</span></div>' : '') +
         '<div class="bx-ctl">' +
-          '<button type="button" data-mc="shuffle" class="sm' + (m.shuffle ? ' act' : '') + '" title="Zufallswiedergabe"' + (m.canShuffle ? '' : ' disabled') + '><i class="ph ph-shuffle"></i></button>' +
-          '<button type="button" data-mc="prev" title="Zurück"' + (m.canPrev ? '' : ' disabled') + '><i class="ph ph-skip-back"></i></button>' +
-          '<button type="button" data-mc="toggle" class="main" title="' + (playing ? 'Pause' : 'Abspielen') + '"' + (m.canToggle ? '' : ' disabled') + '><i class="ph ' + (playing ? 'ph-pause' : 'ph-play') + '"></i></button>' +
-          '<button type="button" data-mc="next" title="Weiter"' + (m.canNext ? '' : ' disabled') + '><i class="ph ph-skip-forward"></i></button>' +
-          '<button type="button" data-mc="repeat" class="sm' + (m.repeat && m.repeat !== 'none' ? ' act' : '') + '" title="Wiederholen' + (m.repeat === 'track' ? ': dieser Titel' : m.repeat === 'list' ? ': alle' : '') + '"' + (m.canRepeat ? '' : ' disabled') + '><i class="ph ' + rep + '"></i></button>' +
+          '<button type="button" data-mc="shuffle" class="sm' + (m.shuffle ? ' act' : '') + '" title="' + say('Shuffle', 'Zufallswiedergabe') + '"' + (m.canShuffle ? '' : ' disabled') + '><i class="ph ph-shuffle"></i></button>' +
+          '<button type="button" data-mc="prev" title="' + say('Previous', 'Zurück') + '"' + (m.canPrev ? '' : ' disabled') + '><i class="ph ph-skip-back"></i></button>' +
+          '<button type="button" data-mc="toggle" class="main" title="' + (playing ? 'Pause' : say('Play', 'Abspielen')) + '"' + (m.canToggle ? '' : ' disabled') + '><i class="ph ' + (playing ? 'ph-pause' : 'ph-play') + '"></i></button>' +
+          '<button type="button" data-mc="next" title="' + say('Next', 'Weiter') + '"' + (m.canNext ? '' : ' disabled') + '><i class="ph ph-skip-forward"></i></button>' +
+          '<button type="button" data-mc="repeat" class="sm' + (m.repeat && m.repeat !== 'none' ? ' act' : '') + '" title="' + say('Repeat', 'Wiederholen') + '' + (m.repeat === 'track' ? say(': this song', ': dieser Titel') : m.repeat === 'list' ? say(': all', ': alle') : '') + '"' + (m.canRepeat ? '' : ' disabled') + '><i class="ph ' + rep + '"></i></button>' +
         '</div>' +
       '</div>';
     wireVideo(bigEl);
@@ -546,7 +546,7 @@ window.createGalaxyMusic = function (shadow, slot) {
   // ---------- full screen, like Spotify's: the cover as large as the screen allows, the title big beside it, ----------
   // the cover blurred behind everything; the controls fade out when nothing moves for a few seconds
   var fullEl = document.createElement('div');
-  fullEl.id = 'npf'; fullEl.setAttribute('role', 'dialog'); fullEl.setAttribute('aria-label', 'Läuft gerade, ganzer Bildschirm');
+  fullEl.id = 'npf'; fullEl.setAttribute('role', 'dialog'); fullEl.setAttribute('aria-label', 'Now playing, full screen');
   shadow.appendChild(fullEl);
   ['pointerdown', 'wheel', 'touchstart', 'dblclick'].forEach(function (ev) { fullEl.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
   var fullOpen = false, fullSig = null, fullArt = '', idleT = 0;
@@ -586,12 +586,12 @@ window.createGalaxyMusic = function (shadow, slot) {
     var swap = fullArt && art !== fullArt; fullArt = art;
     fullEl.innerHTML =
       '<div class="nf-bg">' + (art ? '<img src="' + esc(art) + '" alt="">' : '') + '</div>' +
-      '<button type="button" class="bx-x nf-x" data-nfclose title="Verkleinern (Esc)"><i class="ph ph-arrows-in-simple"></i></button>' +
+      '<button type="button" class="bx-x nf-x" data-nfclose title="' + say('Smaller (Esc)', 'Verkleinern (Esc)') + '"><i class="ph ph-arrows-in-simple"></i></button>' +
       '<div class="nf-in">' +
         '<div class="nf-art' + (swap ? ' swap' : '') + '">' + (art ? '<img src="' + esc(art) + '" alt="Cover: ' + esc(m.album || m.title) + '" decoding="async">' : '<i class="ph ph-music-notes-simple"></i>') + videoHtml(vid) + '</div>' +
         '<div class="nf-meta">' +
-          '<div class="bx-app nf-app"><span class="eq"><i></i><i></i><i></i></span>' + esc(m.app || '') + (m.spotify && m.spotify.elsewhere ? ' · auf einem anderen Gerät' : '') +
-            (m.spotify && m.spotify.url ? '<a class="nf-sp" href="' + esc(m.spotify.url) + '" target="_blank" rel="noopener noreferrer" title="In Spotify öffnen"><i class="ph ph-spotify-logo"></i></a>' : '') + '</div>' +
+          '<div class="bx-app nf-app"><span class="eq"><i></i><i></i><i></i></span>' + esc(m.app || '') + (m.spotify && m.spotify.elsewhere ? say(' · on another device', ' · auf einem anderen Gerät') : '') +
+            (m.spotify && m.spotify.url ? '<a class="nf-sp" href="' + esc(m.spotify.url) + '" target="_blank" rel="noopener noreferrer" title="' + say('Open in Spotify', 'In Spotify öffnen') + '"><i class="ph ph-spotify-logo"></i></a>' : '') + '</div>' +
           '<div class="nf-t">' + esc(m.title) + '</div>' +
           '<div class="nf-a">' + esc(m.artist || '') + '</div>' +
           (m.album ? '<div class="nf-al"><i class="ph ph-vinyl-record"></i>' + esc(m.album) + '</div>' : '') +
@@ -599,11 +599,11 @@ window.createGalaxyMusic = function (shadow, slot) {
             (m.duration ? '<input class="bx-seek" type="range" min="0" max="' + Math.round(m.duration) + '" step="1" value="' + Math.round(pos) + '" data-seek aria-label="Position"' + (m.canSeek ? '' : ' disabled') + ' style="--p:' + (pos / m.duration * 100).toFixed(2) + '%">' +
               '<div class="bx-time"><span data-nf-pos>' + mmss(pos) + '</span><span>' + mmss(m.duration) + '</span></div>' : '') +
             '<div class="bx-ctl nf-ctl">' +
-              '<button type="button" data-mc="shuffle" class="sm' + (m.shuffle ? ' act' : '') + '" title="Zufallswiedergabe"' + (m.canShuffle ? '' : ' disabled') + '><i class="ph ph-shuffle"></i></button>' +
-              '<button type="button" data-mc="prev" title="Zurück"' + (m.canPrev ? '' : ' disabled') + '><i class="ph ph-skip-back"></i></button>' +
-              '<button type="button" data-mc="toggle" class="main" title="' + (playing ? 'Pause' : 'Abspielen') + '"' + (m.canToggle ? '' : ' disabled') + '><i class="ph ' + (playing ? 'ph-pause' : 'ph-play') + '"></i></button>' +
-              '<button type="button" data-mc="next" title="Weiter"' + (m.canNext ? '' : ' disabled') + '><i class="ph ph-skip-forward"></i></button>' +
-              '<button type="button" data-mc="repeat" class="sm' + (m.repeat && m.repeat !== 'none' ? ' act' : '') + '" title="Wiederholen"' + (m.canRepeat ? '' : ' disabled') + '><i class="ph ' + rep + '"></i></button>' +
+              '<button type="button" data-mc="shuffle" class="sm' + (m.shuffle ? ' act' : '') + '" title="' + say('Shuffle', 'Zufallswiedergabe') + '"' + (m.canShuffle ? '' : ' disabled') + '><i class="ph ph-shuffle"></i></button>' +
+              '<button type="button" data-mc="prev" title="' + say('Previous', 'Zurück') + '"' + (m.canPrev ? '' : ' disabled') + '><i class="ph ph-skip-back"></i></button>' +
+              '<button type="button" data-mc="toggle" class="main" title="' + (playing ? 'Pause' : say('Play', 'Abspielen')) + '"' + (m.canToggle ? '' : ' disabled') + '><i class="ph ' + (playing ? 'ph-pause' : 'ph-play') + '"></i></button>' +
+              '<button type="button" data-mc="next" title="' + say('Next', 'Weiter') + '"' + (m.canNext ? '' : ' disabled') + '><i class="ph ph-skip-forward"></i></button>' +
+              '<button type="button" data-mc="repeat" class="sm' + (m.repeat && m.repeat !== 'none' ? ' act' : '') + '" title="' + say('Repeat', 'Wiederholen') + '"' + (m.canRepeat ? '' : ' disabled') + '><i class="ph ' + rep + '"></i></button>' +
             '</div></div></div></div>';
     wireVideo(fullEl);
   }
@@ -697,14 +697,14 @@ window.createGalaxyMusic = function (shadow, slot) {
     var c = APP_COLOR[m.app] || '#f472b6', pos = mediaPos(m);
     npEl.style.setProperty('--c', c);
     npEl.innerHTML =
-      '<div class="cv" data-np-full title="Großes Cover, ganzer Bildschirm">' + (m.cover ? '<img src="' + esc(m.cover) + '" alt="">' : '<i class="ph ph-music-notes-simple"></i>') + '<span class="cv-x"><i class="ph ph-arrows-out-simple"></i></span></div>' +
+      '<div class="cv" data-np-full title="' + say('Large cover, full screen', 'Großes Cover, ganzer Bildschirm') + '">' + (m.cover ? '<img src="' + esc(m.cover) + '" alt="">' : '<i class="ph ph-music-notes-simple"></i>') + '<span class="cv-x"><i class="ph ph-arrows-out-simple"></i></span></div>' +
       '<div class="np-i"><div class="np-t" title="' + esc(m.title) + '">' + esc(m.title) + '</div>' +
         '<div class="np-a"><span class="eq"><i></i><i></i><i></i></span><span class="np-s">' + esc([m.artist, m.app].filter(Boolean).join(' · ')) + '</span>' +
         (m.duration ? '<span class="np-tm" data-np-pos>' + mmss(pos) + ' / ' + mmss(m.duration) + '</span>' : '') + '</div></div>' +
       '<div class="np-ctl">' +
-        '<button type="button" data-mc="prev" title="Zurück"' + (m.canPrev ? '' : ' disabled') + '><i class="ph ph-skip-back"></i></button>' +
-        '<button type="button" class="main" data-mc="toggle" title="' + (playing ? 'Pause' : 'Abspielen') + '"' + (m.canToggle ? '' : ' disabled') + '><i class="ph ' + (playing ? 'ph-pause' : 'ph-play') + '"></i></button>' +
-        '<button type="button" data-mc="next" title="Weiter"' + (m.canNext ? '' : ' disabled') + '><i class="ph ph-skip-forward"></i></button></div>' +
+        '<button type="button" data-mc="prev" title="' + say('Previous', 'Zurück') + '"' + (m.canPrev ? '' : ' disabled') + '><i class="ph ph-skip-back"></i></button>' +
+        '<button type="button" class="main" data-mc="toggle" title="' + (playing ? 'Pause' : say('Play', 'Abspielen')) + '"' + (m.canToggle ? '' : ' disabled') + '><i class="ph ' + (playing ? 'ph-pause' : 'ph-play') + '"></i></button>' +
+        '<button type="button" data-mc="next" title="' + say('Next', 'Weiter') + '"' + (m.canNext ? '' : ' disabled') + '><i class="ph ph-skip-forward"></i></button></div>' +
       (m.duration ? '<i class="np-line"><i data-np-fill style="transform:scaleX(' + (pos / m.duration).toFixed(4) + ')"></i></i>' : '');
   }
 
@@ -725,17 +725,24 @@ window.createGalaxyMusic = function (shadow, slot) {
     bigEl.style.top = Math.max(12,top)+'px';
   }
 
+  // The page itself may see a lower ratio than the screen really has (render-scale.js).
+  const pixelRatio = () => window.arkuzo?.pixelRatio ? arkuzo.pixelRatio() : devicePixelRatio;
   function poll() {
     if (!active()) return;
-    const r = bigEl.getBoundingClientRect(), d = devicePixelRatio;
+    const r = bigEl.getBoundingClientRect(), d = pixelRatio();
     post({type:'musicPoll', knownCover:live.media?.coverVersion || 0, expanded:bigOpen, full:fullOpen, lyrics:bigOpen && lyricsOn,
       x:r.x*d,y:r.y*d,w:r.width*d,h:r.height*d});
   }
 
+  // Four steps a second: an endless animation here would redraw the desktop at the full monitor rate while music plays.
+  function tickBars(playing) {
+    npEl.querySelectorAll('.eq i').forEach(bar => { bar.style.transform = playing && !REDUCED_M ? 'scaleY(' + (.3 + .7 * Math.random()).toFixed(2) + ')' : ''; });
+  }
+
   function updatePlayback() {
     const playing = active() && live.media?.status === 'playing';
-    if (playing && !progressTimer) progressTimer = setInterval(tickMedia,250);
-    if (!playing) { clearInterval(progressTimer); progressTimer = null; }
+    if (playing && !progressTimer) progressTimer = setInterval(() => { tickMedia(); tickBars(true); },250);
+    if (!playing) { clearInterval(progressTimer); progressTimer = null; tickBars(false); }
     scheduleLyrics();
     syncVideos();
     if (active()) { tickMedia(); tickLyrics(); }
@@ -750,7 +757,7 @@ window.createGalaxyMusic = function (shadow, slot) {
 
   let drag, pressed, plainY, hovered;
   function pointer(m) {
-    const x = m.x/devicePixelRatio, y = m.y/devicePixelRatio;
+    const d = pixelRatio(), x = m.x/d, y = m.y/d;
     if (fullOpen) fullWake();
     const el = shadow.elementFromPoint(x,y);
     const target = el?.closest('button,.cv');
@@ -811,6 +818,12 @@ window.createGalaxyMusic = function (shadow, slot) {
   window.arkuzo?.onPause(value => { paused = value; lifecycle(); });
   renderMedia();
   return {place, configure(cfg) {
+    if (german !== (cfg.language === 'de')) {
+      german = !german;
+      npEl.setAttribute('aria-label', say('Now playing', 'Läuft gerade'));
+      npSig = bigSig = fullSig = null;
+      renderMedia();
+    }
     if (mvOn !== !!cfg.musicVideo) {
       mvOn = !!cfg.musicVideo;
       bigSig = fullSig = null;

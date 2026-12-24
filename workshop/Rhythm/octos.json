@@ -1,11 +1,11 @@
 {
   "name": "Rhythm",
   "author": "Arkuzo",
-  "version": "2.0.1",
+  "version": "3.0.0",
   "audio": true,
-  "description": "Luminous dual-spectrum plasma portal with harmonic smoke waves and sparks driven live by your music.",
+  "description": "Your music as light: bass, mids and highs shape a plasma ring or an aurora over a dark horizon.",
   "entry": "index.html",
-  "image": "image.png",
+  "image": "image.webp",
   "options": {
     "theme": {
       "type": "select",
@@ -20,6 +20,15 @@
         "Custom RGB"
       ],
       "value": "Aether (Cyan & Violet)"
+    },
+    "layout": {
+      "type": "select",
+      "label": "Layout",
+      "value": "Ring",
+      "options": [
+        "Ring",
+        "Horizon"
+      ]
     },
     "colorLeft": {
       "type": "color",
