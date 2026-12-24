@@ -1,11 +1,41 @@
 {
   "name": "Last Train",
   "author": "Arkuzo",
-  "version": "2.0.0",
-  "description": "A 3D alpine valley at blue hour. A lit mountain train crosses a stone viaduct above the river, framed by snow-laden firs.",
+  "version": "3.0.0",
+  "description": "A red two-car train crosses a high steel arch towards a small lit station, below snowy peaks. Light and weather follow your day, or stay as you set them, from blue hour to a moonlit night or a snowstorm.",
   "entry": "index.html",
-  "image": "image.png",
+  "image": "image.webp",
   "options": {
+    "time": {
+      "type": "select",
+      "label": "Time of day",
+      "options": [
+        "Auto (Clock)",
+        "Morning",
+        "Midday",
+        "Evening",
+        "Night"
+      ],
+      "value": "Auto (Clock)"
+    },
+    "weather": {
+      "type": "select",
+      "label": "Weather",
+      "options": [
+        "Light snow",
+        "Auto (Live)",
+        "Clear",
+        "Cloudy",
+        "Snowstorm",
+        "Fog"
+      ],
+      "value": "Light snow"
+    },
+    "location": {
+      "type": "location",
+      "label": "Location",
+      "value": ""
+    },
     "train": {
       "type": "checkbox",
       "label": "Passing train",

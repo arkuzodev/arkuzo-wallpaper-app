@@ -1,10 +1,10 @@
 {
   "name": "Live Weather",
   "author": "Arkuzo",
-  "version": "2.0.1",
-  "description": "Volumetric 3D clouds, branching fractal lightning with in-cloud illumination, multi-layer gusting rain & glass droplets, depth snow, and volumetric sunbeams driven by live local weather.",
+  "version": "3.0.0",
+  "description": "Floating above a sea of clouds under your real local weather. Storm towers glow from inside, rain and snow hang from the dark layer above, and the light follows your sunrise and sunset.",
   "entry": "index.html",
-  "image": "image.png",
+  "image": "image.webp",
   "options": {
     "location": {
       "type": "location",
@@ -27,12 +27,6 @@
       ],
       "value": "Auto (Live)"
     },
-    "units": {
-      "type": "select",
-      "label": "Temperature Units",
-      "options": ["Celsius (°C)", "Fahrenheit (°F)"],
-      "value": "Celsius (°C)"
-    },
     "intensity": {
       "type": "range",
       "label": "Weather Intensity",
@@ -40,6 +34,26 @@
       "max": 150,
       "step": 5,
       "value": 100
+    },
+    "timeOfDay": {
+      "type": "select",
+      "label": "Time of Day",
+      "options": [
+        "Automatic",
+        "Morning",
+        "Midday",
+        "Evening",
+        "Night"
+      ],
+      "value": "Automatic"
+    },
+    "fps": {
+      "type": "range",
+      "label": "Frame Rate",
+      "min": 24,
+      "max": 120,
+      "step": 6,
+      "value": 60
     }
   }
 }

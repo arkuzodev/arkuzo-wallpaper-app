@@ -9,6 +9,6 @@ workshop/
   MyThemeName/
     index.html       (required)
     octos.json       (recommended: name, author, description, image, options)
-    image.png        (recommended: 16:9 preview thumbnail)
+    image.webp       (recommended: 16:9 preview, named in octos.json; PNG works too)
     ...any js/css/assets
 ```
