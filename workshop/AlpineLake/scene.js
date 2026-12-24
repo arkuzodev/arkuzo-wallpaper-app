@@ -1,6 +1,6 @@
 /* Alpine Lake: a lake valley baked with separate lights, relit every frame by the weather above it. */
 (() => {
-  const FULL = 2560, SNAP = 7, ROWS = 26, SNOW_TIME = 70, G = window.GLSL;
+  const FULL = 2560, BOLT = .0055, GLOW = .16, SNAP = 7, ROWS = 26, SNOW_TIME = 70, G = window.GLSL;
   const MODES = {'Auto (Live)':1, 'Clear Day':['Clear','midday'], 'Golden Sunset':['Partly cloudy','evening'], 'Starry Night':['Clear','night'], 'Partly Cloudy':['Partly cloudy'],
     'Heavy Rain':['Rain'], 'Thunderstorm':['Thunderstorm'], 'Snowfall':['Snow'], 'Misty Fog':['Fog']};
   const TIMES = {'Automatic':1, 'Morning':'morning', 'Midday':'midday', 'Evening':'evening', 'Night':'night'}, PICK = {weatherMode:MODES, timeOfDay:TIMES};
@@ -15,7 +15,7 @@
   const VEC = ['zen','hor','glow','sun','amb','map','at'], NUM = ['lamp','stars','expo','disc','mist'];
   const canvas = document.querySelector('canvas'), gl = canvas.getContext('webgl2', {alpha:false, antialias:false, depth:false, stencil:false, powerPreference:'default'});
   let ready = false, paused = false, idle = false, epoch = 0, timer = 0, frame = 0, previous = 0, deadline = 0, clock = 0, time = 0, lamps = 1;
-  let P = {}, noise2, noise3, sky, mirror, sets = {}, snaps = [], crop = [0,0,1,1], wide = FULL, boltBuf, boltCount = 0, half = false;
+  let P = {}, noise2, noise3, sky, mirror, sets = {}, snaps = [], crop = [0,0,1,1], wide = FULL, boltBuf, boltCount = 0, boltSoft = 0, half = false;
   let goal = null, W = null, sun = null, snowCover = 0, wet = 0, run = [0,0], drift = [0,0], strikes = [], wait = 3, flash = 0, strike = [0,.2,14,0], bolts = false;
 
   const fallback = () => { canvas.style.display = 'none'; };
@@ -51,7 +51,7 @@
   const free = t => { if (t) { gl.deleteTexture(t.id); if (t.fb) gl.deleteFramebuffer(t.fb); } };
 
   async function picture(name, w) {
-    const r = await fetch('art/' + name + '.webp?v=1.0.0'); if (!r.ok) throw Error(name);
+    const r = await fetch('art/' + name + '.webp?v=1.1.0'); if (!r.ok) throw Error(name);
     return createImageBitmap(await r.blob(), {imageOrientation:'flipY', premultiplyAlpha:'none', colorSpaceConversion:'none', ...(w ? {resizeWidth:w, resizeHeight:Math.round(w * 9 / 16), resizeQuality:'high'} : {})});
   }
   function upload(image, format = gl.RGBA8, layout = gl.RGBA) {
@@ -121,19 +121,27 @@
 
   // ---- lightning
   function makeBolt(az, el, ground) {
-    const out = [], asp = 16 / 9;
-    const line = (a, b, width, power, depth) => {
+    const out = [], soft = [], asp = 16 / 9;
+    const strip = (pts, half, power, depth, to) => {      // a band around the line, joined at the corners
+      const N = pts.length - 1, reach = half === BOLT ? 2 : 1, side = pts.map((p, i) => {
+        const a = pts[Math.max(0, i - reach)], c = pts[Math.min(N, i + reach)], dx = (c[0] - a[0]) * asp, dy = c[1] - a[1], l = Math.hypot(dx, dy) || 1, f = i / N;
+        const b = power * (depth ? 1 - .9 * f : Math.min(1, f * 4) * (1 - .15 * f)), nx = -dy / l * half / asp, ny = dx / l * half;
+        return [[p[0] - nx, p[1] - ny, -1, b], [p[0] + nx, p[1] + ny, 1, b]];
+      });
+      for (let i = 0; i < N; i++) { const v = [...side[i], ...side[i + 1]]; for (const j of [0,1,2,2,1,3]) to.push(...v[j]); }
+    };
+    const line = (a, b, power, depth) => {
       let pts = [a, b]; const len = Math.hypot((b[0] - a[0]) * asp, b[1] - a[1]);
-      for (let n = 0, amp = len * .15; n < 6; n++, amp *= .55) { const q = [pts[0]]; for (let i = 1; i < pts.length; i++) { const p = pts[i - 1], r = pts[i], o = (Math.random() - .5) * 2 * amp, dx = (r[0] - p[0]) * asp, dy = r[1] - p[1], l = Math.hypot(dx, dy) || 1; q.push([(p[0] + r[0]) / 2 - dy / l * o / asp, (p[1] + r[1]) / 2 + dx / l * o], r); } pts = q; }
+      for (let n = 0, amp = len * .13; n < (depth ? 5 : 7); n++, amp *= .54) { const q = [pts[0]]; for (let i = 1; i < pts.length; i++) { const p = pts[i - 1], r = pts[i], o = (Math.random() - .5) * 2 * amp, dx = (r[0] - p[0]) * asp, dy = r[1] - p[1], l = Math.hypot(dx, dy) || 1; q.push([(p[0] + r[0]) / 2 - dy / l * o / asp, (p[1] + r[1]) / 2 + dx / l * o], r); } pts = q; }
+      strip(pts, BOLT, power, depth, out); if (!depth) strip(pts.filter((p, i) => i % 16 === 0), GLOW, power, 0, soft);
       const N = pts.length - 1;
       for (let i = 0; i < N; i++) {
-        const p = pts[i], r = pts[i + 1], dx = (r[0] - p[0]) * asp, dy = r[1] - p[1], l = Math.hypot(dx, dy) || 1, f = i / N, w = Math.max(.0042, width * (1 - .4 * f)), b = power * (depth ? 1 - .8 * f : 1) * Math.min(1, (i + 1) / N * (depth ? 9 : 4)), nx = -dy / l * w / asp, ny = dx / l * w;
-        const v = [[p[0] - nx, p[1] - ny, -1, b], [p[0] + nx, p[1] + ny, 1, b], [r[0] - nx, r[1] - ny, -1, b], [r[0] + nx, r[1] + ny, 1, b]]; for (const j of [0,1,2,2,1,3]) out.push(...v[j]);
-        if (depth < 3 && Math.random() < (depth ? .05 : .16) && f > .1 && f < .85) { const s = (Math.random() < .5 ? -1 : 1) * (.25 + Math.random() * .6), left = len * (1 - f) * (.35 + Math.random() * .55), ca = Math.cos(s), sa = Math.sin(s), ux = dx / l, uy = dy / l; line(p, [p[0] + (ux * ca - uy * sa) * left / asp, p[1] + (ux * sa + uy * ca) * left], width * .62, power * .60, depth + 1); }
+        const p = pts[i], dx = (b[0] - a[0]) * asp, dy = b[1] - a[1], l = len || 1, f = i / N;
+        if (depth < 3 && Math.random() < (depth ? .035 : .075) && f > .15 && f < .8) { const s = (Math.random() < .5 ? -1 : 1) * (.3 + Math.random() * .45), left = len * (1 - f) * (.25 + Math.random() * .5), ca = Math.cos(s), sa = Math.sin(s), ux = dx / l, uy = dy / l; line(p, [p[0] + (ux * ca - uy * sa) * left / asp, p[1] + (ux * sa + uy * ca) * left], power * .5, depth + 1); }
       }
     };
-    const x = .5 + Math.tan(az) / .64941 / 2, y = .5 + (Math.tan(el) - .0629) / .36529 / 2; line([x, y], [x + (Math.random() - .5) * .12, ground], .0062, 1, 0);
-    const data = new Float32Array(out); gl.bindBuffer(gl.ARRAY_BUFFER, boltBuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); boltCount = data.length / 4;
+    const x = .5 + Math.tan(az) / .64941 / 2, y = .5 + (Math.tan(el) - .0629) / .36529 / 2; line([x, y], [x + (Math.random() - .5) * .12, ground], 1, 0);
+    const data = new Float32Array([...soft, ...out]); boltSoft = soft.length / 4; gl.bindBuffer(gl.ARRAY_BUFFER, boltBuf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); boltCount = data.length / 4;
   }
   function thunder(dt) {
     if (W.storm > .3) { if ((wait -= dt * Math.min(1.4, W.storm)) <= 0) { strikeNow(Math.random() < .62); wait = 3.2 + Math.random() * 8; } }
@@ -141,7 +149,7 @@
     for (const s of strikes) if (time > s.t) flash += s.a * Math.min(1, (time - s.t) / .02) * (Math.exp(-(time - s.t) * 13) + .16 * Math.exp(-(time - s.t) * 2.6));
   }
   function strikeNow(visible) {
-    const gap = Math.random() < .55, az = (gap ? 3.8 + (Math.random() - .5) * 9 : (Math.random() - .5) * 44) * rad, el = (15 + Math.random() * 5) * rad, power = visible ? .75 + Math.random() * .45 : .3 + Math.random() * .35;
+    const gap = Math.random() < .55, az = (gap ? 3.8 + (Math.random() - .5) * 9 : (Math.random() - .5) * 44) * rad, el = (18 + Math.random() * 6) * rad, power = visible ? .75 + Math.random() * .45 : .3 + Math.random() * .35;
     strike = [Math.tan(az), Math.sin(el), visible ? 13 : 7 + Math.random() * 14, 0]; bolts = visible; if (visible) makeBolt(az, el, .405);
     let t = time + .01; for (let i = 0, n = 1 + Math.floor(Math.random() * 2.6); i < n; i++) { strikes.push({t, a:power * (i ? .45 + Math.random() * .5 : 1)}); t += .13 + Math.random() * .22; }   // never more than three pulses a second
   }
@@ -167,9 +175,14 @@
     const green = sets.green, snow = sets.snow && sets.snow.ok && snowCover > 0 ? sets.snow : green; if (snow !== green) all.uCover = snowCover;
     const [A, B] = snaps, k = Math.max(0, Math.min(1, (time - A.at) / (B.at - A.at)));
     gl.disable(gl.BLEND); into(sky); use('sky', {...all, uBlend:[time - A.at, time - B.at, k * k * (3 - 2 * k), 0]}, {uA:A, uB:B, uN:noise2}); quad();
-    if (bolts && flash > .02) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); use('bolt', {uCol:times([.86,.90,1.25], Math.min(1.5, flash) * 5)}); gl.bindVertexArray(boltVao); gl.drawArrays(gl.TRIANGLES, 0, boltCount); gl.bindVertexArray(null); gl.disable(gl.BLEND); }
+    const lightning = sharp => {
+      if (!bolts || flash <= .02) return;
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, sharp ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); use('bolt', {...all, uSharp:sharp, uPx:1 / (BOLT * canvas.height / crop[3]) * Math.max(1, canvas.height / 1080), uCol:times([.86,.90,1.25], Math.min(1.5, flash) * 5)}, {uC0:green.color, uC1:snow.color});
+      gl.bindVertexArray(boltVao); gl.drawArrays(gl.TRIANGLES, sharp ? boltSoft : 0, sharp ? boltCount - boltSoft : boltSoft); gl.bindVertexArray(null); gl.disable(gl.BLEND);
+    };
+    lightning(0);
     into(mirror); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, mirror.w, Math.ceil(mirror.h * .44)); use('refl', all, {uC0:green.rcolor, uL0:green.rlight, uD0:green.rlamp, uC1:snow.rcolor, uL1:snow.rlight, uD1:snow.rlamp, uN:noise2}); quad(); gl.disable(gl.SCISSOR_TEST);
-    into(null); use('main', all, {uC0:green.color, uL0:green.light, uD0:green.lamp, uM0:green.mask, uC1:snow.color, uL1:snow.light, uD1:snow.lamp, uM1:snow.mask, uN:noise2, uSky:sky, uRefl:mirror}); quad();
+    into(null); use('main', all, {uC0:green.color, uL0:green.light, uD0:green.lamp, uM0:green.mask, uC1:snow.color, uL1:snow.light, uD1:snow.lamp, uM1:snow.mask, uN:noise2, uSky:sky, uRefl:mirror}); quad(); lightning(1);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const bits = (kind, count, amount) => { if (amount < .02) return; const s = snowCover > .5 ? snow : green, loc = use('bit', {...all, uAmount:Math.min(1, amount), uLamps:SPOTS, uSmoke:[-13.92,42.23,9.5]}, {uD0:s.lamp, uM0:s.mask, uN:noise2}); gl.uniform1i(loc('uKind'), kind); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count); };
     bits(3, 26, 1); bits(2, 900, W.rain * .75); bits(0, 7000, W.rain * .72); bits(1, 6000, W.snow * .8);
@@ -218,7 +231,7 @@
     canvas.width = Math.max(2, Math.round(innerWidth * devicePixelRatio)); canvas.height = Math.max(2, Math.round(innerHeight * devicePixelRatio));
     const a = canvas.width / canvas.height, full = 16 / 9, w = a > full ? 1 : a / full, h = a > full ? full / a : 1; crop = [(1 - w) / 2, (1 - h) * .42, w, h];
     wide = Math.min(FULL, Math.ceil(Math.max(canvas.width, canvas.height * full) / 64) * 64);
-    free(sky); free(mirror); const s = Math.min(1600, Math.round(wide * .5)); sky = target(s, Math.round(s * 9 / 16), half ? gl.RGBA16F : gl.RGBA8); mirror = target(s, Math.round(s * 9 / 16), half ? gl.RGBA16F : gl.RGBA8);
+    free(sky); free(mirror); const s = Math.min(1600, Math.round(wide * .5)), k = Math.min(1920, Math.round(wide * .75)); sky = target(k, Math.round(k * 9 / 16), half ? gl.RGBA16F : gl.RGBA8); mirror = target(s, Math.round(s * 9 / 16), half ? gl.RGBA16F : gl.RGBA8);
   }
   async function init() {
     const born = ++epoch;
@@ -226,11 +239,12 @@
       half = !!gl.getExtension('EXT_color_buffer_float'); sets = {}; P = {}; sky = mirror = null;
       program('pack', G.PACK); program('n2', G.NOISE2); program('n3', G.NOISE3); program('cloud', G.CLOUD); program('sky', G.SKY); program('bolt', G.BOLTF, G.BOLT); program('refl', G.REFL); program('main', G.MAIN); program('bit', G.BITF, G.BIT); check();
       gl.disable(gl.DITHER); sizeCanvas();
-      noise2 = target(512, 512, gl.RGBA8, true, true); into(noise2); use('n2'); quad(); gl.bindTexture(gl.TEXTURE_2D, noise2.id); gl.generateMipmap(gl.TEXTURE_2D);
+      // half floats: 256 steps are too coarse for the slope of calm water
+      noise2 = target(512, 512, half ? gl.RGBA16F : gl.RGBA8, true, true); into(noise2); use('n2'); quad(); gl.bindTexture(gl.TEXTURE_2D, noise2.id); gl.generateMipmap(gl.TEXTURE_2D);
       const N = 80; noise3 = {id:gl.createTexture(), kind:gl.TEXTURE_3D}; gl.bindTexture(gl.TEXTURE_3D, noise3.id); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RG8, N, N, N);
       for (const [a, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, a, v);
       const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, N, N); for (let z = 0; z < N; z++) { gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, noise3.id, 0, z); use('n3', {uZ:(z + .5) / N}); quad(); } gl.deleteFramebuffer(fb);
-      snaps = [0,1,2].map(() => target(1152, 648, gl.RGBA8));
+      snaps = [0,1,2].map(() => target(1600, 900, gl.RGBA8));
       boltBuf = gl.createBuffer(); boltVao = gl.createVertexArray(); gl.bindVertexArray(boltVao); gl.bindBuffer(gl.ARRAY_BUFFER, boltBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
       await season('green'); if (born !== epoch || gl.isContextLost()) return;
       W = sun = null; await settle(); if (born !== epoch) return;
