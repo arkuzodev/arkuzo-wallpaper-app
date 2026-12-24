@@ -1,0 +1,59 @@
+{
+  "name": "Alpine Lake",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "description": "A lake valley under your real local sky. Rain wets the path and rings the lake, snow settles on roofs and trees, storms light up clouds and mountains, and the light follows your sunrise and sunset.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "location": {
+      "type": "location",
+      "label": "Location",
+      "value": ""
+    },
+    "weatherMode": {
+      "type": "select",
+      "label": "Weather Mode",
+      "options": [
+        "Auto (Live)",
+        "Clear Day",
+        "Golden Sunset",
+        "Starry Night",
+        "Partly Cloudy",
+        "Heavy Rain",
+        "Thunderstorm",
+        "Snowfall",
+        "Misty Fog"
+      ],
+      "value": "Auto (Live)"
+    },
+    "intensity": {
+      "type": "range",
+      "label": "Weather Intensity",
+      "min": 30,
+      "max": 150,
+      "step": 5,
+      "value": 100
+    },
+    "timeOfDay": {
+      "type": "select",
+      "label": "Time of Day",
+      "options": [
+        "Automatic",
+        "Morning",
+        "Midday",
+        "Evening",
+        "Night"
+      ],
+      "value": "Automatic"
+    },
+    "fps": {
+      "type": "range",
+      "label": "Frame Rate",
+      "min": 24,
+      "max": 120,
+      "step": 6,
+      "value": 60
+    }
+  }
+}
