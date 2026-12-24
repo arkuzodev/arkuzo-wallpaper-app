@@ -51,10 +51,10 @@ with sync_playwright() as pw:
     show(rhythm, {'colorLeft': saved, 'theme': 'Custom RGB'})
     cycle.first.click()
     assert page.evaluate('messages.at(-1).value') == '#29b8ff'
-    for name in ['wallpapers/ArkuzoSpace', 'workshop/EmberTide']:
+    for name in ['wallpapers/ArkuzoSpace', 'wallpapers/EmberTide']:
         show(theme(name), {})
         assert cycle.count() == 1
-    show(theme('workshop/LastTrain'), {})
+    show(theme('wallpapers/LastTrain'), {})
     assert cycle.count() == 0
     show(dict(id='local', name='Local', options=[dict(id='sky', label='Sky', type='color-picker', value='#abcdef')]), {})
     page.locator('.color-pill').click()
