@@ -148,7 +148,7 @@ namespace Arkuzo
 
                 mgr.SetAdjustMode(true);
                 Check("entering Adjust Mode moves nothing", target, VisibleOf(f.Handle));
-                Rectangle bigger = new Rectangle(240, 180, 820, 560);
+                Rectangle bigger = new Rectangle(240, 180, 740, 520);  // fits GitHub's 1024 x 768 screen
                 Check("resizing reports the visible size", bigger, mgr.UpdateWindowSlot(cfg.Id, bigger));
                 Check("resizing sets the visible size", bigger, VisibleOf(f.Handle));
                 mgr.SetAdjustMode(false);

@@ -280,9 +280,16 @@ namespace Arkuzo
                 p.WaitForExit();
                 closed = p.ExitCode == 0;
             }
-            for (int i = 0; i < 300 && Directory.GetFiles(Temp, "plan.json", SearchOption.AllDirectories).Length > 0; i++) Thread.Sleep(100);
+            for (int i = 0; i < 300 && Installing(); i++) Thread.Sleep(100);
             Thread.Sleep(300);  // the program started last writes its log
             return closed;
+        }
+
+        private static bool Installing()
+        {
+            try { return Directory.GetFiles(Temp, "plan.json", SearchOption.AllDirectories).Length > 0; }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { return true; }  // the installer is deleting its folder right now
         }
 
         private static bool Requested(string part)

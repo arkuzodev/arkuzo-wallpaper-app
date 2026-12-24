@@ -22,7 +22,11 @@ foreach ($test in Get-ChildItem $PSScriptRoot -Filter '*Test.cs') {
   & C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /platform:x64 "/main:Arkuzo.$($test.BaseName)" "/out:$exe" @refs `
     "/reference:$root\Microsoft.Web.WebView2.Core.dll" "$root\src\*.cs" $test.FullName
   if ($LASTEXITCODE -ne 0) { throw "$($test.BaseName) does not compile" }
-  & $exe
-  $failed += $LASTEXITCODE
+  & $exe 2>&1 | Tee-Object -Variable log
+  if ($LASTEXITCODE) {
+    $failed++
+    # Annotations are readable on GitHub without opening the log.
+    if ($env:GITHUB_ACTIONS) { "$($log -match '^(FAIL|Unhandled|load=)' -join ' | ')" | ForEach-Object { "::error title=$($test.BaseName)::exit $LASTEXITCODE $_" } }
+  }
 }
 exit $failed

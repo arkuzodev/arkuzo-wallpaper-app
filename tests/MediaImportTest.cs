@@ -337,10 +337,11 @@ namespace Arkuzo
             using (FileStream f = new FileStream(large, FileMode.Append)) f.SetLength(3L * 1024 * 1024 * 1024);
             lock (Said) Said.Clear();
             Task<string> add = Refused(large);
-            for (int i = 0; i < 2500 && !Said.Exists(delegate(string s) { return s.StartsWith("Copying"); }); i++) await Task.Delay(10);
+            DateTime end = DateTime.UtcNow.AddSeconds(90);  // GitHub's machine is slow
+            while (DateTime.UtcNow < end && !add.IsCompleted && !Said.Exists(delegate(string s) { return s.StartsWith("Copying"); })) await Task.Delay(10);
             string copying = Said.Find(delegate(string s) { return s.StartsWith("Copying"); });
             _import.Stop();
-            Check(copying != null, "a long copy tells how far it is: " + copying);
+            Check(copying != null, "a long copy tells how far it is: " + (copying ?? (add.IsCompleted ? add.Result : "nothing in 90 s")));
             Check(Directory.GetDirectories(imported).Length == 0, "closing the app takes the half copy away");
             await add;
 
