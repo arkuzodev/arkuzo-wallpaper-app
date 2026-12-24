@@ -32,30 +32,34 @@ void main(){ float e=1./512.; o=vec4(fbm(v,3.),fbm(v,57.),.5+(wave(v+vec2(e,0))-
   // data: r sun, g sky, b inner light, a what shines through.  depth: distance of the visible cloud in kilometres
   const CLOUD = HEAD + `layout(location=0) out vec4 o; layout(location=1) out vec4 z; uniform sampler3D uVol; uniform sampler2D uN; uniform vec2 uCell,uBig,uDrift; uniform vec3 uSunDir; uniform vec4 uSea; uniform vec3 uDeck; uniform float uMorph,uTurn;
 float crest(vec2 p){ float a=texture(uN,p/26000.).r, b=texture(uN,p/11500.+.37).g; return uSea.y+(a-.47)*uSea.z*3.2+smoothstep(.50,.78,b)*uSea.w; }
-float dens(vec3 p,float H,bool fine){
-  float d=0.; vec3 q=vec3(p.xy,p.z*1.15);
+// Billows push the surface itself in and out. They only take away, so the plain shape with "more" on top always holds the finished one.
+float gap;                                  // set by dens: how far the next cloud is at least, in metres
+float dens(vec3 p,float H,bool fine,float more){
+  float d=0.; gap=600.; vec3 q=vec3(p.xy,p.z*1.15);
   if(p.z<H+520.){
-    float h=(p.z-H)/620.; float s=texture(uVol,q/4300.+uMorph).r*.68+texture(uVol,q/1750.+.31-uMorph).r*.32;
-    d=clamp((s-mix(.62,.18,uSea.x)-max(h,-.30)*.62)/.17,0.,1.)*smoothstep(120.,420.,p.z);
-    if(fine&&d>0.){ float e=texture(uVol,q/760.+.11).g*.6+texture(uVol,q/265.-uMorph*3.).g*.4; d=clamp((d-(1.-e)*mix(.60,.24,d))/.72,0.,1.); }
-  }
-  if(uDeck.x>.02&&p.z>uDeck.y){ float h=(p.z-uDeck.y)/uDeck.z; if(h<1.){ float s=texture(uVol,q/6900.+.5+uMorph).r*.7+texture(uVol,q/1900.).r*.3; d=max(d,clamp((s-mix(.80,.16,uDeck.x)+h*.10)/.24,0.,1.)*smoothstep(0.,.16,h)*smoothstep(1.,.7,h)*.8); } }
+    float h=(p.z-H)/620.; float s=texture(uVol,q/4300.+uMorph).r*.68+texture(uVol,q/1750.+.31-uMorph).r*.32+more-mix(.62,.18,uSea.x)-max(h,-.30)*.62;
+    if(fine&&s>0.&&s<.62) s-=(1.-texture(uVol,q/1700.+.11).g)*.27+(1.-texture(uVol,q/610.-uMorph).g)*.15+(1.-texture(uVol,q/190.+.4).g)*.06;
+    d=clamp(s/.10,0.,1.)*smoothstep(120.,420.,p.z); gap=max(-s,0.)*420.;
+  } else gap=(p.z-H-520.)*.55;
+  if(uDeck.x>.02&&p.z<=uDeck.y) gap=min(gap,uDeck.y-p.z+20.);
+  if(uDeck.x>.02&&p.z>uDeck.y){ float h=(p.z-uDeck.y)/uDeck.z; if(h<1.){ float s=texture(uVol,q/6900.+.5+uMorph).r*.7+texture(uVol,q/1900.).r*.3; float g=s-mix(.80,.16,uDeck.x)+h*.10, k=clamp(g/.24,0.,1.)*smoothstep(0.,.16,h)*smoothstep(1.,.7,h); if(fine&&k>0.){ float e=texture(uVol,q/820.+.2).g*.6+texture(uVol,q/290.).g*.4; k=clamp((k-(1.-e)*mix(.55,.15,k))/.62,0.,1.); } d=max(d,k*.8); gap=min(gap,max(-g,0.)*700.); } }
   return d;
 }
 void main(){
   vec2 px=floor(gl_FragCoord.xy)*4.+uCell+.5; vec3 d=normalize(ray(px/uBig)); float hi=uDeck.x>.02?uDeck.y+uDeck.z:uSea.y+uSea.z+uSea.w+700.;
   float t=20., end=27000.; if(d.z>0.) end=min(end,max(hi-EYE,0.)/d.z); else end=min(end,(EYE-100.)/-d.z);
   if(EYE>hi){ if(d.z>=0.){ o=vec4(0,0,0,1); z=vec4(60.); return; } t=max(t,(EYE-hi)/-d.z); }
-  float jit=fract(52.9829189*fract(dot(px,vec2(.06711056,.00583715)))+uTurn), T=1.,S=0.,A=0.,B=0.,dd=0.,dw=0.; bool in_=false; t+=jit*max(42.,t*.021);
-  for(int i=0;i<132&&t<end;i++){
-    float dt=max(42.,t*.021); vec3 p=vec3(0,0,EYE)+d*t; p.xy-=uDrift; float H=crest(p.xy);
-    if(p.z>H+540.&&(uDeck.x<.02||p.z<uDeck.y)){ t+=max(dt*1.5,min((p.z-H-500.)*.55,dt*3.)); continue; }        // clear air: longer steps
-    float k=dens(p,H,t<15000.);
+  // the shape of the clouds says how far the ray may jump, short steps begin right before one
+  float jit=fract(52.9829189*fract(dot(px,vec2(.06711056,.00583715)))+uTurn), T=1.,S=0.,A=0.,B=0.,dd=0.,dw=0.; t+=jit*max(42.,t*.021);
+  for(int i=0;i<150&&t<end;i++){
+    float dt=max(42.,t*.021); vec3 p=vec3(0,0,EYE)+d*t; p.xy-=uDrift; float H=crest(p.xy), k=dens(p,H,true,.21);
+    if(k<=.006){ t+=clamp(gap,dt*.34,dt*3.); continue; }
+    dt*=mix(.9,.32,T);
     if(k>.006){
-      float ext=k*.0088, a=1.-exp(-ext*dt), od=0., s=55.; vec3 q=p;
-      for(int j=0;j<5;j++){ q+=uSunDir*s; od+=dens(q,crest(q.xy),j<1)*s; s*=1.9; }
-      od*=.0088; float up=clamp((p.z-H+900.)/1300.,0.,1.); if(p.z>uDeck.y) up=.25+.5*(p.z-uDeck.y)/uDeck.z;
-      S+=T*a*(exp(-od)*.62+exp(-od*.24)*.27+exp(-od*.05)*.11)*mix(1.,1.-exp(-(ext*420.+.10)*2.),.75); A+=T*a*mix(.16,1.,up*up*(3.-2.*up))*mix(1.,.62,k); B+=T*a*mix(1.,.35,k); dd+=T*a*t; dw+=T*a; T*=1.-a;
+      float ext=k*.0135, a=1.-exp(-ext*dt), od=0., s=55.; vec3 q=p;
+      for(int j=0;j<5;j++){ q+=uSunDir*s; od+=dens(q,crest(q.xy),j<1,j<1?.21:0.)*s; s*=1.9; }
+      od*=.0135; float up=clamp((p.z-H+900.)/1300.,0.,1.); if(p.z>uDeck.y) up=.25+.5*(p.z-uDeck.y)/uDeck.z;
+      S+=T*a*(exp(-od)*.62+exp(-od*.24)*.27+exp(-od*.05)*.11)*mix(1.,1.-exp(-(ext*270.+.10)*2.),.75); A+=T*a*mix(.16,1.,up*up*(3.-2.*up))*mix(1.,.62,k); B+=T*a*mix(1.,.45,k)*(1.-exp(-(ext*190.+.25)*2.)); dd+=T*a*t; dw+=T*a; T*=1.-a;
       if(T<.012){ T=0.; break; }
     }
     t+=dt;
@@ -63,14 +67,21 @@ void main(){
   o=vec4(S,A,B,T); z=vec4(dw>.001?dd/dw*.001:60.);
 }`;
   // Puts this frame's pixels into the full picture and carries the others along with the wind.
+  // Edges move with the nearest cloud beside them, and the old picture is read with a sharp filter: a soft one would blur it a little more every frame.
   const MERGE = HEAD + `in vec2 v; layout(location=0) out vec4 o; layout(location=1) out vec4 z; uniform sampler2D uNew,uNewZ,uOld,uOldZ; uniform vec2 uCell,uBig,uMoved; uniform float uReset;
+vec4 sharp(vec2 u){
+  vec2 x=u*uBig, c=floor(x-.5)+.5, f=x-c, w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f), w=w1+w2, m=(c+w2/w)/uBig, l=(c-1.)/uBig, r=(c+2.)/uBig;
+  vec4 q=texture(uOld,m); float k=w.x*w.y; vec4 t=q*k; float n=k;
+  k=w.x*w0.y; t+=texture(uOld,vec2(m.x,l.y))*k; n+=k; k=w0.x*w.y; t+=texture(uOld,vec2(l.x,m.y))*k; n+=k; k=w3.x*w.y; t+=texture(uOld,vec2(r.x,m.y))*k; n+=k; k=w.x*w3.y; t+=texture(uOld,vec2(m.x,r.y))*k; n+=k;
+  ivec2 i=ivec2(c), e=ivec2(uBig)-1; vec4 A=texelFetch(uOld,clamp(i,ivec2(0),e),0),B=texelFetch(uOld,clamp(i+ivec2(1,0),ivec2(0),e),0),C=texelFetch(uOld,clamp(i+ivec2(0,1),ivec2(0),e),0),E=texelFetch(uOld,clamp(i+1,ivec2(0),e),0);
+  return clamp(t/n,min(min(A,B),min(C,E)),max(max(A,B),max(C,E))); }
 void main(){
   ivec2 p=ivec2(gl_FragCoord.xy), c=p/4; vec4 n=texelFetch(uNew,c,0), nz=texelFetch(uNewZ,c,0);
   if(uReset>.5){ o=n; z=nz; return; } bool fresh=p-c*4==ivec2(uCell);
-  float D=min(texture(uOldZ,v).r,40.); vec3 P=normalize(ray(v))*D*1000.; P.xy-=uMoved; vec2 u=project(P);
-  if(fresh){ P=normalize(ray(v))*min(nz.r,40.)*1000.; P.xy-=uMoved; u=project(P); }
+  vec2 e=2./uBig; float D=min(texture(uOldZ,v).r,40.); for(int i=0;i<4;i++) D=min(D,texture(uOldZ,v+e*(vec2(i&1,i>>1)*2.-1.)).r); if(fresh) D=min(D,nz.r);
+  vec3 P=normalize(ray(v))*D*1000.; P.xy-=uMoved; vec2 u=project(P);
   if(u.x<0.||u.x>1.||u.y<0.||u.y>1.){ o=texture(uNew,v); z=texture(uNewZ,v); return; }
-  o=texture(uOld,u); z=texture(uOldZ,u); if(fresh){ o=mix(o,n,.30); z=mix(z,nz,.30); }         // every fresh look is averaged with the last ones: smooth without more steps
+  o=sharp(u); z=texelFetch(uOldZ,ivec2(u*uBig),0); if(fresh){ o=mix(o,n,.30); z=mix(z,nz,.30); }         // every fresh look is averaged with the last ones: smooth without more steps
 }`;
   const LIGHT = `
 uniform vec3 uZen,uHor,uGlow,uSun,uAmb,uSunDir,uFogCol,uFlash,uGround; uniform vec4 uStrike; uniform float uHaze,uGrey,uRain,uSnowy;
@@ -89,7 +100,7 @@ void main(){
   }
   // silver edges towards the sun, soft bodies elsewhere
   float ph=.50+.42*pow(mu,3.)+1.9*pow(mu,22.)+.10*pow(max(-dot(d,uSunDir),0.),2.);
-  vec3 cl=uSun*k.r*ph+uAmb*k.g;
+  vec3 cl=uSun*k.r*ph+uAmb*mix(k.g,k.g*k.g,.45);
   // lightning sits at a real place: clouds close to it glow from inside
   vec3 L=P-uStrike.xyz; float r=length(L*vec3(1,1,.8)); cl+=uFlash*k.b*(exp(-r/700.)*4.2+exp(-r/2600.)*1.1+.09)*uStrike.w;
   float a=1.-exp(-D*(.000030+.00016*uHaze)-pow(D*.000042,3.)); vec3 air=mix(uHor,uFogCol,.35+.5*uGrey)+uGlow*pow(mu,10.)*.28*(1.-uGrey);

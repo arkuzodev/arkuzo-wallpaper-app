@@ -10,7 +10,7 @@
   // zenith, horizon, glow around the sun, light on the clouds, light of the open sky, colour far below
   const LIGHTS = {
     morning: {zen:[.16,.34,.74], hor:[.95,.74,.62], glow:[1.7,.95,.55], sun:[2.5,1.65,1.02], amb:[.24,.31,.54], ground:[.34,.36,.48], stars:0, expo:.70, disc:1, rays:.7, at:dir(-21,8.5)},
-    midday:  {zen:[.09,.28,.74], hor:[.58,.78,1.0], glow:[.80,.82,.80], sun:[2.15,2.04,1.84], amb:[.25,.38,.66], ground:[.16,.30,.46], stars:0, expo:.74, disc:0, rays:.15, at:dir(-48,42)},
+    midday:  {zen:[.09,.28,.74], hor:[.58,.78,1.0], glow:[.80,.82,.80], sun:[2.15,2.04,1.84], amb:[.25,.38,.66], ground:[.16,.30,.46], stars:0, expo:.64, disc:0, rays:.15, at:dir(-48,42)},
     evening: {zen:[.10,.14,.40], hor:[.92,.40,.24], glow:[2.0,.72,.24], sun:[2.7,1.02,.40], amb:[.20,.19,.38], ground:[.22,.14,.24], stars:0, expo:.80, disc:1, rays:1, at:dir(11,4.6)},
     night:   {zen:[.006,.012,.036], hor:[.026,.048,.095], glow:[.075,.105,.17], sun:[.23,.31,.48], amb:[.028,.045,.095], ground:[.010,.018,.036], stars:1, expo:1.45, disc:1, rays:.4, at:dir(-15,8.8)}};
   const VEC = ['zen','hor','glow','sun','amb','ground','at'], NUM = ['stars','expo','disc','rays'];
@@ -82,9 +82,10 @@
   // ---- clouds: one pixel of every 4 x 4 block per frame, the rest is carried along by the wind
   const wind = () => [.93, -.37];
   function clouds(reset) {
-    const i = ORDER[cell = (cell + 1) % 16], uCell = [i % 4, i >> 2], [old, now] = seas, uBig = [now.w, now.h];
+    if (!(cell = (cell + 1) % 16)) turn = (turn + .618034) % 1;      // once per round: every pixel then sees well spread offsets
+    const i = ORDER[cell], uCell = [i % 4, i >> 2], [old, now] = seas, uBig = [now.w, now.h];
     gl.disable(gl.BLEND); into(few);
-    use('cloud', {uCell, uBig, uDrift:drift, uSunDir:norm(sun.at), uSea:[W.cover, W.top, W.relief, W.tower], uDeck:[W.deck, 2520, 1300], uMorph:time * .00035 % 1, uTurn:(turn = (turn + .618034) % 1)}, {uVol:noise3, uN:noise2}); quad();
+    use('cloud', {uCell, uBig, uDrift:drift, uSunDir:norm(sun.at), uSea:[W.cover, W.top, W.relief, W.tower], uDeck:[W.deck, 2520, 1300], uMorph:time * .00035 % 1, uTurn:turn}, {uVol:noise3, uN:noise2}); quad();
     into(now); use('merge', {uCell, uBig, uMoved:moved, uReset:reset ? 1 : 0}, {uNew:few, uNewZ:few.z, uOld:old, uOldZ:old.z}); quad();
     moved = [0,0]; seas.reverse();
   }
@@ -100,7 +101,7 @@
       for (let i = 0; i < N; i++) {
         const p = pts[i], r = pts[i + 1], dx = (r[0] - p[0]) * asp, dy = r[1] - p[1], l = Math.hypot(dx, dy) || 1, f = i / N, w = Math.max(.0042, width * (1 - .4 * f)), b = power * (depth ? 1 - .8 * f : 1) * Math.min(1, (i + 1) / N * (depth ? 9 : 4)), nx = -dy / l * w / asp, ny = dx / l * w;
         const v = [[p[0] - nx, p[1] - ny, -1, b], [p[0] + nx, p[1] + ny, 1, b], [r[0] - nx, r[1] - ny, -1, b], [r[0] + nx, r[1] + ny, 1, b]]; for (const j of [0,1,2,2,1,3]) out.push(...v[j]);
-        if (depth < 3 && Math.random() < (depth ? .05 : .16) && f > .1 && f < .85) { const s = (Math.random() < .5 ? -1 : 1) * (.25 + Math.random() * .6), left = len * (1 - f) * (.35 + Math.random() * .55), ca = Math.cos(s), sa = Math.sin(s), ux = dx / l, uy = dy / l; line(p, [p[0] + (ux * ca - uy * sa) * left / asp, p[1] + (ux * sa + uy * ca) * left], width * .62, power * .60, depth + 1); }
+        if (depth < 3 && Math.random() < (depth ? .025 : .08) && f > .1 && f < .85) { const s = (Math.random() < .5 ? -1 : 1) * (.25 + Math.random() * .6), left = len * (1 - f) * (.25 + Math.random() * .45), ca = Math.cos(s), sa = Math.sin(s), ux = dx / l, uy = dy / l; line(p, [p[0] + (ux * ca - uy * sa) * left / asp, p[1] + (ux * sa + uy * ca) * left], width * .62, power * .60, depth + 1); }
       }
     };
     line([.5 + Math.tan(az) / TX / 2, el], [.5 + Math.tan(az) / TX / 2 + (Math.random() - .5) * .14, ground], .0052, 1, 0);
@@ -180,7 +181,7 @@
     canvas.width = Math.max(2, Math.round(innerWidth * devicePixelRatio)); canvas.height = Math.max(2, Math.round(innerHeight * devicePixelRatio));
     const a = canvas.width / canvas.height, full = 16 / 9, w = a > full ? 1 : a / full, h = a > full ? full / a : 1; crop = [(1 - w) / 2, (1 - h) * .42, w, h];
     for (const t of [few, ...seas]) if (t) { free(t.z); free(t); } free(rays);
-    const tall = Math.min(864, Math.max(360, Math.round(Math.max(canvas.height, canvas.width * 9 / 16) * .6))) & ~3, long = Math.round(tall * 4 / 9) * 4;
+    const tall = Math.min(1080, Math.max(360, Math.round(Math.max(canvas.height, canvas.width * 9 / 16) * .75))) & ~3, long = Math.round(tall * 4 / 9) * 4;
     few = pair(long / 4, tall / 4); seas = [pair(long, tall), pair(long, tall)]; rays = target(480, 270, gl.RGBA8);
   }
   function init() {

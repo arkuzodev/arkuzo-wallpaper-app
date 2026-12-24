@@ -1,7 +1,7 @@
 {
   "name": "Live Weather",
   "author": "Arkuzo",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Floating above a sea of clouds under your real local weather. Storm towers glow from inside, rain and snow hang from the dark layer above, and the light follows your sunrise and sunset.",
   "entry": "index.html",
   "image": "image.webp",
