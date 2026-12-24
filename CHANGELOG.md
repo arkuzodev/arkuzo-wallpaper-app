@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.9.0] - 2026-12-24 (Beta)
+- Same as 1.8.0 on Main; new features to try out arrive here first
+
 ## [1.8.0] - 2026-12-24
 - Redesigned widget styles with real materials, a graphics card widget, and a new Widgets page with a live preview
 - Widget profiles save your whole layout, including pinned windows

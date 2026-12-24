@@ -1,18 +1,9 @@
 {
-  "version": "1.8.0",
+  "version": "1.9.0",
   "date": "2026-12-24",
   "notes": [
-    "Redesigned widget styles with real materials, a graphics card widget, and a new Widgets page with a live preview",
-    "Widget profiles save your whole layout, including pinned windows",
-    "Delete themes one by one or all at once, and restore them later",
-    "Glasshouse, Last Train and Ember Tide are built in, and Arkuzo Space has new views and skies",
-    "Use your own videos and pictures as wallpapers",
-    "Give every display its own theme, or change themes by time, day and night, or shuffle",
-    "Quality presets, and a battery mode that saves power or pauses",
-    "German and English interface",
-    "Updates download only changed files, are checked, and are undone if something goes wrong",
-    "Damaged settings or themes no longer stop the app from starting"
+    "Same as 1.8.0 on Main; new features to try out arrive here first"
   ],
-  "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
+  "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
 }
