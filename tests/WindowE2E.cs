@@ -108,7 +108,7 @@ namespace Arkuzo
             await Shot(Path.Combine(root, "widgets-en.png"));
 
             await Page.ExecuteScriptAsync("document.querySelector('[data-language=de]').click()");
-            await Shows("the window turns German", page, "document.querySelector('[data-tab=library]').textContent.trim()==='Meine Themes'");
+            await Shows("the window turns German", page, "document.querySelector('[data-tab=library]').textContent.trim()==='Bibliothek'");
             await Shows("the preview turns German", page, frame + ".querySelector('.gpu-title').textContent==='Grafikkarte'");
             await Shows("the desktop turns German", wall, overlay + ".querySelector('.gpu-title').textContent==='Grafikkarte'");
             Check("the tray menu turns German", tray.ContextMenuStrip.Items[0].Text == "Arkuzo \u00f6ffnen");
@@ -120,7 +120,7 @@ namespace Arkuzo
 
             await Page.ExecuteScriptAsync("document.querySelector('[data-language=en]').click()");
             await Shows("the window turns English again and keeps its themes", page,
-                "document.querySelector('[data-tab=library]').textContent.trim()==='My Library'&&document.querySelectorAll('.wp-card').length>2");
+                "document.querySelector('[data-tab=library]').textContent.trim()==='Library'&&document.querySelectorAll('.wp-card').length>2");
             await Shows("the desktop turns English again", wall, overlay + ".querySelector('.gpu-title').textContent==='Graphics card'");
             Check("the tray menu turns English again", tray.ContextMenuStrip.Items[0].Text == "Open Arkuzo");
             tray.Dispose();

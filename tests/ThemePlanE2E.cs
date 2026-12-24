@@ -148,7 +148,7 @@ namespace Arkuzo
             await Shows("both monitors start with the default", One, "Alpha");
             await Shows("  second", Two, "Alpha");
             _page.Navigate("https://ui.arkuzo.local/index.html");
-            Check("page: one ACTIVE badge", true, await PageShows("document.querySelectorAll('.wp-card').length===4 && " + Badge("Alpha") + "==='ACTIVE'"));
+            Check("page: one Active badge", true, await PageShows("document.querySelectorAll('.wp-card').length===4 && " + Badge("Alpha") + "==='Active'"));
             Check("page: Apply to is offered with two monitors", "false", await Js("document.getElementById('apply-target').hidden"));
 
             string before = await Shown(One);
@@ -156,7 +156,7 @@ namespace Arkuzo
             await Js(Card("Beta") + ".click()");
             await Shows("a theme for one monitor", Two, "Beta");
             Check("the other monitor does not reload", before, await Shown(One));
-            Check("page: badges name the monitors", true, await PageShows(Badge("Beta") + "==='DISPLAY 2' && " + Badge("Alpha") + "==='DISPLAY 1'"));
+            Check("page: badges name the monitors", true, await PageShows(Badge("Beta") + "==='Display 2' && " + Badge("Alpha") + "==='Display 1'"));
             Check("page: the inspector follows", "Beta", await Js("document.getElementById('insp-title').textContent"));
             await Shot(Path.Combine(root, "library-two.png"));
 
@@ -216,7 +216,7 @@ namespace Arkuzo
             rotation.Check();
             await Shows("rotation changes the default", One, "Alpha");
             Check("but not an own theme", beta, await Shown(Two));
-            Check("page: shows the new active theme", true, await PageShows(Badge("Alpha") + "==='DISPLAY 1' && document.getElementById('insp-title').textContent==='Alpha'"));
+            Check("page: shows the new active theme", true, await PageShows(Badge("Alpha") + "==='Display 1' && document.getElementById('insp-title').textContent==='Alpha'"));
 
             string alpha = await Shown(One);
             await Cover(true, false);
@@ -273,7 +273,7 @@ namespace Arkuzo
             _host.ShowThemes(null, false);
             MonitorLayout.Simulated = new List<MonitorArea> { first };
             await _host.SyncMonitorsAsync();
-            Check("one monitor: the page shows what is on it", true, await PageShows(Badge("Gamma") + "==='ACTIVE' && document.getElementById('insp-title').textContent==='Gamma'"));
+            Check("one monitor: the page shows what is on it", true, await PageShows(Badge("Gamma") + "==='Active' && document.getElementById('insp-title').textContent==='Gamma'"));
             await Js(Card("Alpha") + ".click()");
             await Shows("one monitor: Apply always works", One, "Alpha");
             Check("and it follows the default from then on", null, store.GetOwnTheme(One));

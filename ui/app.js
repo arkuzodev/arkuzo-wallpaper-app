@@ -45,6 +45,7 @@
   var workshopError = '';
   var installingIds = {};
 
+  var inspectorPane = document.querySelector('.inspector-pane');
   var inspHead = document.getElementById('insp-head');
   var inspTitle = document.getElementById('insp-title');
   var inspDesc = document.getElementById('insp-desc');
@@ -133,6 +134,9 @@
     syncToggle(togAdmin, state.runAsAdmin);
     send({ type: 'setRunAsAdmin', value: state.runAsAdmin });
   });
+
+  document.getElementById('btn-report').addEventListener('click', function () { send({ type: 'saveReport' }); });
+  document.getElementById('btn-report-page').addEventListener('click', function () { send({ type: 'openExternal', url: 'https://github.com/arkuzodev/arkuzo-wallpaper-app/issues/new' }); });
 
   btnCheckUpdate.addEventListener('click', function () {
     btnCheckUpdate.textContent = 'Checking...';
@@ -284,6 +288,7 @@
     widgetPage.setVisible(tab === 'widgets');
     document.getElementById('insp-theme').hidden = tab === 'widgets';
     inspWidgets.hidden = tab !== 'widgets';
+    inspectorPane.hidden = tab !== 'library' && tab !== 'widgets';     // nothing there belongs to the other pages
     viewSettings.hidden = tab !== 'settings';
     if (tab === 'workshop') {
       if (workshopLoaded) pollWorkshop();
@@ -498,7 +503,7 @@
     document.getElementById('lib-hint').textContent = state.runAsAdmin
       ? 'Windows blocks drag and drop while Arkuzo runs as administrator. Use the add buttons at the bottom of Browse Workshop.'
       : 'Drop a video, picture, theme folder or .zip file anywhere in this window to add it.';
-    wpCount.textContent = '(' + list.length + (list.length === 1 ? ' wallpaper)' : ' wallpapers)');
+    wpCount.textContent = list.length + (list.length === 1 ? ' theme' : ' themes');
     manager.update(list);
     cardGrid.innerHTML = '';
     manager.empty(cardGrid);
@@ -509,7 +514,7 @@
       var fav = isFav(w.id);
       var card = document.createElement('div');
       card.className = 'wp-card' + (active ? ' active' : '');
-      card.style.animationDelay = (idx * 35) + 'ms';
+      card.style.animationDelay = (Math.min(idx, 8) * 25) + 'ms';
 
       var wrap = document.createElement('div');
       wrap.className = 'wp-thumb-wrap';
@@ -529,7 +534,7 @@
       if (badgeText) {
         var badge = document.createElement('span');
         badge.className = 'active-badge';
-        badge.textContent = badgeText.toUpperCase();
+        badge.textContent = badgeText;
         wrap.appendChild(badge);
       }
 
@@ -552,7 +557,7 @@
       nm.textContent = w.name;
       var au = document.createElement('div');
       au.className = 'wp-author';
-      au.textContent = (active ? 'Active · ' : '') + (w.author || 'Arkuzo');
+      au.textContent = w.author || 'Arkuzo';
       meta.appendChild(nm);
       meta.appendChild(au);
       wrap.appendChild(meta);
@@ -1224,12 +1229,13 @@
 
   function renderWorkshop() {
     workshopGrid.innerHTML = '';
+    document.getElementById('ws-count').textContent = !workshopItems.length ? '' : workshopItems.length === 1 ? '1 theme' : workshopItems.length + ' themes';
     if (workshopError) {
       wsStatus.hidden = false;
       wsStatus.textContent = workshopError;
     } else if (!workshopItems.length) {
       wsStatus.hidden = false;
-      wsStatus.innerHTML = 'No optional themes found in <code>workshop/</code> on GitHub yet. Drop any theme folder (with <code>index.html</code> and <code>octos.json</code>) into <code>workshop/</code> and push to <code>main</code>, then click Refresh.';
+      wsStatus.textContent = 'There are no online themes right now.';
     } else {
       wsStatus.hidden = true;
     }

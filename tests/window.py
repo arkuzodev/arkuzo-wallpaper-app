@@ -18,7 +18,7 @@ if (window === top) {
 SAME = set('''ARKUZO|Arkuzo|Widgets|Workshop|HEX|Default|Name|Online|Arkuzo Space|Ember Tide|Glasshouse|Last Train|Live Weather|Rhythm|
 Singularity|Gargantua|Cryo Rift|Abyssal Violet|Solar Rift|Crimson Pulse|Emerald Nova|Astral Silver|Rainbow RGB|
 Obsidian Glass|Dark Gothic|Kawaii Pastel|Soft Cloud|Cyberpunk HUD|CRT Terminal|Frutiger Aero|Y2K Chrome|Neo-Brutalist|Retro 95|
-Celsius (°C)|Fahrenheit (°F)|Berlin, Germany|arkuzodev/arkuzo-wallpaper-app / workshop'''.replace('\n', '').split('|'))
+Celsius (°C)|Fahrenheit (°F)|Berlin, Germany'''.replace('\n', '').split('|'))
 
 
 def themes():
@@ -133,7 +133,7 @@ with sync_playwright() as pw:
     for theme in wallpapers:
         show(selectedId=theme['id'], options={o['id']: o['value'] for o in theme['options']}, **german)
         page.wait_for_timeout(30)
-    assert page.locator('[data-tab=library]').inner_text() == 'Meine Themes'
+    assert page.locator('[data-tab=library]').inner_text() == 'Bibliothek'
     for i in range(6):
         page.locator('[data-tab=widgets]').click()
         cards.nth(i).locator('.wg-pick').click()
@@ -160,7 +160,7 @@ with sync_playwright() as pw:
     with page.expect_navigation():
         show()
     show()
-    assert page.locator('[data-tab=library]').inner_text() == 'My Library'
+    assert page.locator('[data-tab=library]').inner_text() == 'Library'
     assert not errors, errors
     browser.close()
 print('ALL PASSED')

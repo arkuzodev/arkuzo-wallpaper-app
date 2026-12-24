@@ -125,12 +125,12 @@ with sync_playwright() as pw:
     shot('profiles')
     chips.nth(1).locator('.wg-prof-use').click()
     assert sent('useWidgetProfile') == [dict(type='useWidgetProfile', name='Play')]
-    page.locator('.wg-prof-add').click()
+    page.locator('.wg-prof-add').first.click()
     page.keyboard.type('  Movie night ')
     show()                                          # a refresh from the host keeps what was typed
     page.keyboard.press('Enter')
     assert sent('saveWidgetProfile') == [dict(type='saveWidgetProfile', name='Movie night')]
-    page.locator('.wg-prof-add').click()
+    page.locator('.wg-prof-add').first.click()
     page.keyboard.type('play')
     page.keyboard.press('Enter')
     assert ask.locator('h3').inner_text() == 'Replace this profile?'
@@ -146,6 +146,14 @@ with sync_playwright() as pw:
     chips.nth(1).get_by_label('Delete profile').click()
     ask.locator('.danger-btn').click()
     assert sent('deleteWidgetProfile') == [dict(type='deleteWidgetProfile', name='Play')]
+    chips.nth(0).get_by_label('Save as a file to share').click()
+    page.get_by_text('Import', exact=True).click()
+    assert sent('exportWidgetProfile') == [dict(type='exportWidgetProfile', name='Work')] and len(sent('importWidgetProfile')) == 1
+    page.locator('#btn-settings').click()
+    page.locator('#btn-report').click()
+    page.locator('#btn-report-page').click()
+    assert len(sent('saveReport')) == 1 and sent('openExternal')[-1]['url'].startswith('https://github.com/arkuzodev/')
+    page.locator('[data-tab=widgets]').click()
     page.evaluate("emit({type:'widgetProfiles',data:[]})")
     assert chips.count() == 0
 
@@ -165,7 +173,7 @@ with sync_playwright() as pw:
     ask.locator('.ghost-btn').click()
     chips.nth(1).get_by_label('ersetzen').click()
     ask.locator('.ghost-btn').click()
-    page.locator('.wg-prof-add').click()
+    page.locator('.wg-prof-add').first.click()
     show(wallpapers=[], selectedId='', hiddenThemes=2, language='de', languageSetting='de')
     page.wait_for_timeout(100)
     known = page.evaluate("Object.values(arkuzoGerman.text)")

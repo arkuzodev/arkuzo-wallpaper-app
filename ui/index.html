@@ -16,7 +16,7 @@
     <header id="titlebar">
       <div class="tb-left">
         <img class="tb-logo" src="logo.png" alt="Arkuzo">
-        <span class="tb-brand">ARKUZO</span>
+        <span class="tb-brand">Arkuzo</span>
         <button type="button" id="status-pill" class="status-pill" title="Click to pause or resume">
           <i class="status-dot"></i>
           <span id="status-text">Active · 1920×1080</span>
@@ -26,14 +26,14 @@
       <div class="tb-center">
         <div class="seg-tabs" id="nav-tabs" role="tablist">
           <span class="seg-slider" id="nav-slider"></span>
-          <button type="button" class="seg-btn active" data-tab="library" role="tab">My Library</button>
+          <button type="button" class="seg-btn active" data-tab="library" role="tab">Library</button>
           <button type="button" class="seg-btn" data-tab="widgets" role="tab">Widgets</button>
-          <button type="button" class="seg-btn" data-tab="workshop" role="tab">Browse Workshop</button>
+          <button type="button" class="seg-btn" data-tab="workshop" role="tab">Workshop</button>
         </div>
       </div>
 
       <div class="tb-right">
-        <button type="button" id="btn-top-adjust" class="win-btn top-tool-btn" title="Adjust Widget Positions" aria-label="Adjust Widget Positions">
+        <button type="button" id="btn-top-adjust" class="win-btn top-tool-btn" title="Arrange widgets on the desktop" aria-label="Arrange widgets on the desktop">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="5 9 2 12 5 15"/>
             <polyline points="9 5 12 2 15 5"/>
@@ -65,13 +65,13 @@
     <div id="update-banner" class="update-banner" hidden>
       <div class="ub-left">
         <i class="ub-dot"></i>
-        <span class="ub-label">Update Available</span>
+        <span class="ub-label">Update available</span>
         <span id="ub-ver" class="ub-ver">v1.1.0</span>
         <span id="ub-summary" class="ub-summary"></span>
       </div>
       <div class="ub-actions">
-        <button type="button" id="btn-ub-notes" class="ub-ghost">What's New</button>
-        <button type="button" id="btn-ub-install" class="ub-primary">Update &amp; Restart</button>
+        <button type="button" id="btn-ub-notes" class="ub-ghost">What's new</button>
+        <button type="button" id="btn-ub-install" class="ub-primary">Update and restart</button>
       </div>
     </div>
 
@@ -84,7 +84,7 @@
           <div class="pane-top">
             <div class="pane-heading">
               <h1>Library</h1>
-              <span id="wp-count" class="wp-count">(0 wallpapers)</span>
+              <span id="wp-count" class="wp-count"></span>
             </div>
             <div class="lib-tools">
               <div class="seg-tabs small" id="filter-tabs">
@@ -132,8 +132,8 @@
         <div id="view-workshop" class="tab-view" hidden>
           <div class="pane-top">
             <div class="pane-heading">
-              <h1>Online Workshop</h1>
-              <span class="wp-count">arkuzodev/arkuzo-wallpaper-app / workshop</span>
+              <h1>Workshop</h1>
+              <span id="ws-count" class="wp-count"></span>
             </div>
             <button type="button" id="btn-ws-refresh" class="ws-refresh-btn">Refresh</button>
           </div>
@@ -144,23 +144,22 @@
 
           <div class="pane-top ws-local-top">
             <div class="pane-heading">
-              <h1>Local &amp; Custom</h1>
-              <span class="wp-count">Octos &amp; HTML Wallpapers</span>
+              <h1>Your own themes</h1>
             </div>
           </div>
           <div class="workshop-card">
             <div class="workshop-copy">
-              <h2>Add Local Wallpaper Folder</h2>
-              <p>Import any HTML, WebGL, or Octos-compatible wallpaper folder (containing <code>index.html</code> and optional <code>octos.json</code>).</p>
+              <h2>Add a theme folder</h2>
+              <p>Any HTML, WebGL or Octos wallpaper with an <code>index.html</code> works.</p>
             </div>
-            <button type="button" id="btn-add-folder" class="primary-btn">+ Add Folder</button>
+            <button type="button" id="btn-add-folder" class="primary-btn">Add folder</button>
           </div>
           <div class="workshop-card">
             <div class="workshop-copy">
-              <h2>Add Your Own Videos &amp; Pictures</h2>
+              <h2>Add your own videos and pictures</h2>
               <p>Use mp4, mov, webm or mkv videos and jpg, png, webp, gif, avif or bmp pictures as wallpapers. Arkuzo keeps its own copy and leaves your file alone.</p>
             </div>
-            <button type="button" id="btn-add-media" class="primary-btn">+ Add Files</button>
+            <button type="button" id="btn-add-media" class="primary-btn">Add files</button>
           </div>
           <div id="custom-list" class="custom-list"></div>
         </div>
@@ -170,17 +169,16 @@
           <div class="pane-top">
             <div class="pane-heading">
               <h1>Settings</h1>
-              <span class="wp-count">Displays, Playback &amp; App</span>
             </div>
-            <button type="button" id="btn-mon-refresh" class="ws-refresh-btn">Refresh Displays</button>
+            <button type="button" id="btn-mon-refresh" class="ws-refresh-btn">Refresh displays</button>
           </div>
 
           <div class="settings-stack">
             <div class="settings-card">
               <div class="settings-card-head">
                 <div>
-                  <h2>Displays &amp; Monitors</h2>
-                  <p>Enable or disable Arkuzo wallpaper rendering on individual monitors. Disabled monitors show your native Windows desktop background.</p>
+                  <h2>Displays</h2>
+                  <p>A display that is off shows your normal Windows background.</p>
                 </div>
               </div>
               <div id="monitor-list" class="monitor-list"></div>
@@ -303,7 +301,7 @@
             <div class="settings-card">
               <div class="settings-row">
                 <div class="settings-copy">
-                  <span class="opt-label">Arkuzo Version</span>
+                  <span class="opt-label">Version</span>
                   <span id="app-version" class="ver-label">v1.4.2</span>
                 </div>
                 <button type="button" id="btn-check-update" class="ver-btn">Check for updates</button>
@@ -311,7 +309,7 @@
 
               <div class="settings-row">
                 <div class="settings-copy">
-                  <span class="opt-label">Update Branch</span>
+                  <span class="opt-label">Update channel</span>
                   <span class="settings-sub">Beta gets new features first and may be unstable. You can switch back to Main at any time.</span>
                 </div>
                 <div id="channel-wrap" class="select-wrap channel-select">
@@ -324,6 +322,17 @@
                     <button type="button" class="select-item" data-channel="main">Main (default)</button>
                     <button type="button" class="select-item" data-channel="beta">Beta (For Testing and Early Features)</button>
                   </div>
+                </div>
+              </div>
+
+              <div class="settings-row">
+                <div class="settings-copy">
+                  <span class="opt-label">Report a problem</span>
+                  <span class="settings-sub">Saves the log and details about this PC to a text file that you can attach to a report on GitHub. Nothing is sent, and your name and places are left out.</span>
+                </div>
+                <div class="report-buttons">
+                  <button type="button" id="btn-report-page" class="ver-btn">Open GitHub</button>
+                  <button type="button" id="btn-report" class="ws-refresh-btn">Save report</button>
                 </div>
               </div>
             </div>
@@ -357,7 +366,7 @@
         <div class="modal-head">
           <img class="modal-logo" src="logo.png" alt="Arkuzo">
           <div>
-            <h3 id="upd-title">Update Available</h3>
+            <h3 id="upd-title">Update available</h3>
             <span id="upd-versions" class="ver-badge">v1.0.0 → v1.1.0</span>
           </div>
           <button type="button" id="btn-upd-close" class="modal-close" title="Close" aria-label="Close">
@@ -365,7 +374,7 @@
           </button>
         </div>
         <div class="modal-body">
-          <div class="modal-cap">What's New</div>
+          <div class="modal-cap">What's new</div>
           <ul id="upd-notes" class="upd-notes"></ul>
           <div id="upd-prog-wrap" class="upd-prog-wrap" hidden>
             <div class="upd-prog-track"><i id="upd-prog-bar"></i></div>
@@ -375,7 +384,7 @@
         <div class="modal-actions">
           <button type="button" id="btn-upd-later" class="ghost-btn">Later</button>
           <button type="button" id="btn-upd-github" class="ghost-btn">View on GitHub</button>
-          <button type="button" id="btn-upd-install" class="primary-btn">Update &amp; Restart</button>
+          <button type="button" id="btn-upd-install" class="primary-btn">Update and restart</button>
         </div>
       </div>
     </div>

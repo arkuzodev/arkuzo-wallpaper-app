@@ -162,6 +162,37 @@ namespace Arkuzo
                 File.WriteAllText(config, "{\"widgetProfiles\":[5,{\"name\":\"a\"},{\"name\":7,\"overlay\":{},\"windows\":[]},{\"name\":\"ok\",\"overlay\":{\"showPc\":\"?\"},\"windows\":[3]}],\"favorites\":[\"Good\"]}");
                 s = Loaded(root);
                 Check(s.WidgetProfiles.Count == 1 && s.DescribeProfiles().Count == 1 && s.UseProfile("ok").Count == 0 && s.Favorites.Count == 1, "damaged profiles do no harm");
+
+                // Shared profiles.
+                string shared = Path.Combine(root, "x.arkuzo-profile");
+                s = Store(root);
+                s.PinnedWindows.Add(new PinnedWindowConfig { Id = "win-1", ProcessName = "notes", ExePath = "C:\\notes.exe" });
+                s.SetOverlayOption("clockX", .25);
+                s.SetOverlayOption("clockMonitor", "\\\\.\\DISPLAY2");
+                s.SetOverlayOption("weatherLocation", "Home");
+                s.SetOverlayOption("widgetStyle", "Retro 95");
+                s.SaveProfile("Work");
+                Check(s.ExportProfile("Work", shared) && !s.ExportProfile("Nobody", shared), "a profile becomes a file");
+                string sent = File.ReadAllText(shared);
+                Check(!sent.Contains("notes") && !sent.Contains("Home") && !sent.Contains("DISPLAY2"), "the file holds no apps, no place and no monitor");
+                Check(s.ImportProfile(shared) == "Work 2" && s.WidgetProfiles.Count == 2, "a profile of the same name is not replaced");
+                s.SetOverlayOption("clockX", .9);
+                Check(s.UseProfile("Work 2").Count == 0 && s.OverlayNumber("clockX", 0) == .25 && (string)s.Overlay["widgetStyle"] == "Retro 95", "an imported profile looks like the original");
+                File.WriteAllText(shared, "{\"arkuzoWidgetProfile\":1,\"name\":\"" + new string('n', 99) + "\",\"overlay\":{\"showPc\":true,\"clockX\":7,\"pcScale\":\"1\",\"widgetStyle\":\"<b>\",\"evil\":1,\"weatherLocation\":\"x\"},\"windows\":[{\"id\":\"w\",\"exePath\":\"C:\\\\evil.exe\",\"autoLaunch\":true}]}");
+                string added = s.ImportProfile(shared);
+                Dictionary<string, object> taken = (Dictionary<string, object>)s.FindProfile(added)["overlay"];
+                Check(added.Length == WallpaperStore.MaxProfileName && taken.Count == 1 && (bool)taken["showPc"] && s.UseProfile(added).Count == 0, "only known settings with sane values are taken over, never apps");
+                Check(s.ImportProfile(shared).EndsWith("n 2") && Loaded(root).WidgetProfiles.Count == 4, "imported profiles survive a restart");
+                foreach (string bad in new string[] { "", "[]", "{", "{\"name\":\"a\",\"overlay\":{\"showPc\":true}}", "{\"arkuzoWidgetProfile\":1,\"overlay\":3}", "{\"arkuzoWidgetProfile\":1,\"overlay\":{\"a\":1}}", new string(' ', 70000) })
+                {
+                    File.WriteAllText(shared, bad);
+                    Check(s.ImportProfile(shared) == null && s.WidgetProfiles.Count == 4, "not a profile: " + (bad.Length > 60 ? "too long" : bad));
+                }
+
+                // Problem reports.
+                string report = ProblemReport.Clean("at C:\\Users\\Jo Doe\\AppData\\x.cs, file:///C:/Users/Jo%20Doe/y, \"D:\\\\Users\\\\jo\\\\z\", Jo on BOX-1, jo@mail.com, Joker, https://api.test/v1/forecast?latitude=48.1&q=Berlin failed, {\"lat\":48.13,\"lon\":11.5}", "Jo", "BOX-1");
+                Check(!report.Contains("Doe") && !report.Contains("BOX-1") && !report.Contains("mail.com") && !report.Contains("48.1") && !report.Contains("11.5") && !report.Contains("Berlin") && !report.Contains("\\jo"), "a report names no user, PC or place: " + report);
+                Check(report.Contains("AppData\\x.cs") && report.Contains("Joker") && report.Contains("api.test/v1/forecast") && ProblemReport.Clean("Arkuzo 1.9.0", "arkuzo", "") == "Arkuzo 1.9.0", "a report keeps what helps");
             }
             finally
             {

@@ -503,6 +503,19 @@ namespace Arkuzo
                     _store.DeleteProfile(Convert.ToString(msg["name"]));
                     PushProfiles();
                 }
+                else if (type == "exportWidgetProfile")
+                {
+                    string shared = Convert.ToString(msg["name"]);
+                    BeginInvoke(new Action(delegate { ExportWidgetProfile(shared); }));
+                }
+                else if (type == "importWidgetProfile")
+                {
+                    BeginInvoke(new Action(ImportWidgetProfile));
+                }
+                else if (type == "saveReport")
+                {
+                    BeginInvoke(new Action(SaveProblemReport));
+                }
                 else if (type == "dropThemes")
                 {
                     List<string> paths = new List<string>();

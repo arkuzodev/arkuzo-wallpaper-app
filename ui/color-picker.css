@@ -8,18 +8,18 @@
 .color-row .opt-label { overflow-wrap: anywhere; }
 .color-row button {
   display: inline-flex; align-items: center; justify-content: center;
-  cursor: pointer; color: #dce5f6; padding: 0;
-  background: #191f2c; border: 1px solid #ffffff1f; border-radius: 10px;
+  cursor: pointer; color: var(--text); padding: 0;
+  background: var(--field); border: 1px solid #ffffff1f; border-radius: 10px;
   transition: background-color .15s, border-color .15s, box-shadow .15s;
 }
 .color-row svg { fill:none; stroke:currentColor; stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; }
-.color-row button:hover, .color-pill[aria-expanded=true] { border-color:#ffffff48; background-color:#232b3c; }
-.color-row :focus-visible { outline:2px solid #7dd3fc; outline-offset:3px; }
+.color-row button:hover, .color-pill[aria-expanded=true] { border-color:#ffffff48; background-color:var(--surface-2); }
+.color-row :focus-visible { outline:2px solid var(--cyan-hi); outline-offset:3px; }
 .color-row .color-pill {
   height:34px; padding:0 8px; gap:8px;
   font: 500 12px Consolas, monospace; letter-spacing:.25px;
 }
-.color-pill svg { margin-left:auto; color:#95a3ba; }
+.color-pill svg { margin-left:auto; color:var(--muted); }
 .color-pill i, .color-panel header i {
   background:var(--picked); width:19px; height:19px; border-radius:6px;
   box-shadow:inset 0 0 0 1px #ffffff38,0 1px 5px #0003;
@@ -31,8 +31,8 @@
   mask:radial-gradient(closest-side,transparent 71%,black 76% 93%,transparent);
 }
 .color-cycle[aria-pressed=true] {
-  border-color:#9bbcffb8; color:white; background:#323856;
-  box-shadow:0 0 12px #9673ff33, inset 0 0 9px #57ceff2e;
+  border-color:var(--cyan); color:white; background:var(--surface-2);
+  
 }
 .color-cycle[aria-pressed=true]::before { animation:rainbow-spin 3s linear infinite; }
 .color-cycle[aria-pressed=true] svg { display:none; }
@@ -42,15 +42,15 @@
 @keyframes rainbow-spin { to {transform:rotate(360deg)} }
 .color-panel {
   position:fixed; inset:auto; margin:0; width:min(288px,calc(100vw - 16px)); max-height:calc(100vh - 16px);
-  padding:15px; border:1px solid #ffffff26; color:#f1f5ff; border-radius:17px;
-  background:linear-gradient(145deg,#222b3b,#151b28 55%,#161d2a);
-  box-shadow:0 20px 56px #0009,0 2px 6px #0004,inset 0 1px #ffffff08;
+  padding:15px; border:1px solid #ffffff26; color:var(--text); border-radius:12px;
+  background:var(--surface-2);
+  box-shadow:0 12px 32px #0008;
 }
 .color-panel:popover-open { display:grid; gap:15px; animation:color-open .14s ease-out; }
 @keyframes color-open { from {opacity:0; transform:translateY(-3px)} }
 .color-panel header {display:flex; gap:9px; align-items:center; font:600 13px/1.3 var(--font);}
 .color-panel header strong {font-weight:600; overflow-wrap:anywhere;}
-.color-panel header button {width:26px;height:26px;flex-shrink:0;margin-left:auto;border-radius:7px;color:#c1cde0;}
+.color-panel header button {width:26px;height:26px;flex-shrink:0;margin-left:auto;border-radius:7px;color:var(--text-2);}
 .color-pad {
   position:relative; height:136px; border-radius:10px; cursor:crosshair; touch-action:none;
   background-image:linear-gradient(transparent,#000),linear-gradient(90deg,white,transparent);
@@ -67,16 +67,16 @@
 }
 .color-hue::-webkit-slider-thumb {appearance:none;background:hsl(var(--hue) 100% 50%);}
 .color-fields {display:grid; grid-template-columns:1.9fr repeat(3,1fr); gap:6px;}
-.color-fields label {min-width:0; color:#aab8cf; font:600 10px var(--font);letter-spacing:.7px;text-align:center;}
+.color-fields label {min-width:0; color:var(--muted); font:500 11px var(--font);text-align:center;}
 .color-fields input {
   display:block; margin-top:5px; width:100%; height:31px; border-radius:7px;
-  border:1px solid #ffffff1c; background:#0f141f; color:#f0f5ff;
+  border:1px solid #ffffff1c; background:var(--well); color:var(--text);
   font:12px Consolas,monospace; text-transform:uppercase; text-align:center; user-select:text;
 }
 .color-fields input:focus {outline:1px solid var(--cyan);outline-offset:0;}
 .color-presets {display:flex;justify-content:space-between;padding:1px 0 2px;}
 .color-presets button {width:19px;height:19px;border-radius:50%;border:1px solid #ffffff30;}
-.color-presets button:is(:hover,[aria-pressed=true]) {box-shadow:0 0 0 2px #151b28,0 0 0 3px #fff9;}
+.color-presets button:is(:hover,[aria-pressed=true]) {box-shadow:0 0 0 2px var(--surface-2),0 0 0 3px #fff9;}
 @media (prefers-reduced-motion: reduce) {
   .color-panel:popover-open, .color-cycle[aria-pressed=true]::before {animation:none;}
 }
