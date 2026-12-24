@@ -17,3 +17,20 @@ jobs:
       - name: JavaScript syntax
         shell: bash
         run: git ls-files '*.js' | while read -r f; do node --check "$f" || exit 1; done
+  # A version on main that has no release yet gets one with the tested commit's Arkuzo.exe.
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish release
+        run: |
+          v=$(tr -d '\r\n' < VERSION)
+          if gh release view "v$v" > /dev/null 2>&1; then exit 0; fi
+          awk -v h="## [$v]" 'index($0, "## [") == 1 { on = index($0, h) == 1; next } on' CHANGELOG.md > notes.md
+          gh release create "v$v" Arkuzo.exe --target "$GITHUB_SHA" --title "Arkuzo $v" --notes-file notes.md
