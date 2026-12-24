@@ -51,7 +51,7 @@ void main(){
   if(EYE>hi){ if(d.z>=0.){ o=vec4(0,0,0,1); z=vec4(60.); return; } t=max(t,(EYE-hi)/-d.z); }
   // the shape of the clouds says how far the ray may jump, short steps begin right before one
   float jit=fract(52.9829189*fract(dot(px,vec2(.06711056,.00583715)))+uTurn), T=1.,S=0.,A=0.,B=0.,dd=0.,dw=0.; t+=jit*max(42.,t*.021);
-  for(int i=0;i<150&&t<end;i++){
+  for(int i=0;i<320&&t<end;i++){
     float dt=max(42.,t*.021); vec3 p=vec3(0,0,EYE)+d*t; p.xy-=uDrift; float H=crest(p.xy), k=dens(p,H,true,.21);
     if(k<=.006){ t+=clamp(gap,dt*.34,dt*3.); continue; }
     dt*=mix(.9,.32,T);

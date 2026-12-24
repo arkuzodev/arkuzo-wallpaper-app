@@ -125,9 +125,9 @@ void main(){
   // wind: travelling gusts bend grass, reeds and leaves. Coarse noise only, fine noise would wrinkle them
   vec2 w=vec2(0); if(M.r>.02&&dc<300.){ vec2 g=vec2(uv.x*dc*TX*2.,dc); float gust=textureLod(uN,g*.021-uRun*.045,3.).r-.42, fl=textureLod(uN,g*.12+vec2(uTime*.085,uTime*.05),4.5).g-.5; vec2 e=smoothstep(vec2(0),vec2(.05,.09),uv)*smoothstep(vec2(1),vec2(.95,.93),uv); w=vec2(gust*1.25*uGust.x+fl*uGust.y*.8,fl*uGust.y*.22)*M.r*M.r*(1.-.55*uCover)/(dc*1.3)*.125*e.x*e.y; }
   vec2 u=uv+w; vec4 c=texture(uC0,u), L=texture(uL0,u), D=texture(uD0,u); float k=0.;
-  float dist=far(D.a); vec3 P=vec3(0,0,EYE)+r*dist;
   if(snow){ float th=texture(uN,uv*vec2(5.3,3.)).r*.55+texture(uN,uv*vec2(23.,13.)).g*.25+(1.-M.b)*.38; k=smoothstep(th-.10,th+.16,uCover*1.42-.10);
     if(k>0.){ vec4 c1=texture(uC1,u), M1=texture(uM1,uv); c=mix(c,c1,k); L=mix(L,texture(uL1,u),k); D=mix(D,texture(uD1,u),k); M=vec4(mix(M.rgb,M1.rgb,k),M.a); } }
+  float dist=far(D.a); vec3 P=vec3(0,0,EYE)+r*dist;
   vec3 alb=c.rgb*c.rgb/max(c.a,.02); float cl=shade(uN,P.xy);
   float water=M.a*step(.004,-r.z), wet=uWet*(1.-k)*smoothstep(400.,60.,dist)*(1.-water);
   float lum=dot(alb,vec3(.3,.6,.1)); alb=mix(alb,alb*alb*1.15+alb*.30,wet*(.45+.35*M.b)*step(.0,1.-M.r*.4));
