@@ -1,4 +1,4 @@
-"""Glasshouse: draws, pause, live weather (faked answers), offline, option changes, texture memory, context loss."""
+"""Glasshouse: draws, pause, fountain, live weather (faked answers), offline, option changes, texture memory, context loss."""
 import http.server, threading, functools, hashlib, sys, time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -52,6 +52,13 @@ with sync_playwright() as pw:
     for w in ('Snow', 'Fog', 'Cloudy', 'Clear', 'Thunderstorm', 'Rain'):
         for t in ('Morning', 'Midday', 'Evening', 'Night'): opt('weather', w); opt('time', t); p.wait_for_timeout(60)
     opt('time', 'Midday'); p.wait_for_timeout(8000); check('no layer leak after 24 quick changes', p.evaluate('__tex') <= 2, p.evaluate('__tex'))
+    # Fountain: off takes the stone, its water and its reflection away, on brings back exactly the same picture, also while paused.
+    draws = lambda: (p.evaluate('__d=0'), p.evaluate("dispatchEvent(new Event('resize'))"), p.wait_for_timeout(400), p.evaluate('__d'))[3] // 2
+    opt('weather', 'Clear'); p.evaluate('__pause(true)'); opt('weather', 'Clear'); p.wait_for_timeout(1500); x, w = shot(), draws()
+    opt('fountain', False); p.wait_for_timeout(1500); y = shot(); check('fountain off while paused', y != x and draws() == w - 3, (w, draws())); check('no layer leak without fountain', p.evaluate('__tex') <= 2, p.evaluate('__tex'))
+    for v in (True, False, True, False, True): opt('fountain', v)
+    p.wait_for_timeout(2500); check('fountain back on', shot() == x and draws() == w, draws())
+    p.evaluate('__pause(false)'); opt('fountain', False); opt('time', 'Night'); p.wait_for_timeout(6000); check('fountain off while running', p.evaluate('__tex') <= 2 and n(500) > 40, p.evaluate('__tex'))
     p.set_viewport_size({'width': 1280, 'height': 1600}); p.wait_for_timeout(700); check('portrait resize', n(500) > 40, p.evaluate('window.__w')); p.set_viewport_size({'width': 1920, 'height': 1080}); p.wait_for_timeout(500)
     p.evaluate("window.__x=__gl.getExtension('WEBGL_lose_context');__x.loseContext()"); p.wait_for_timeout(300); check('context lost shows still', vis() == 'hidden' and n(300) == 0)
     p.evaluate('__x.restoreContext()'); wait(); check('context restored', n(1000) > 100 and p.evaluate('__gl.getError()') == 0); check('no errors', not errs, (errs[:3], missing))

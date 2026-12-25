@@ -78,7 +78,7 @@
   // Themes name their options freely, so every option gets an icon: by a word in its id, else by its kind.
   var WORDS = [
     [/location/, 'location'], [/rainbow|color|tint|palette|^theme$/, 'palette'], [/^time|clock|day/, 'clock'], [/lightning|storm/, 'lightning'], [/weather|cloud|nebula/, 'weather'],
-    [/^rain|intensity/, 'rain'], [/snow/, 'snow'], [/wind/, 'wind'], [/mist|fog|haze/, 'mist'], [/wave|water|turbulence/, 'waves'], [/ring|pulse|core/, 'ring'],
+    [/^rain|intensity/, 'rain'], [/snow/, 'snow'], [/wind/, 'wind'], [/mist|fog|haze/, 'mist'], [/wave|water|turbulence|fountain/, 'waves'], [/ring|pulse|core/, 'ring'],
     [/spark|ember|star|firefl|bloom|glow/, 'sparks'], [/^light/, 'sun'], [/music|sensitiv|bass|audio/, 'music'], [/zoom/, 'zoom'], [/camera|angle|orbit|parallax/, 'camera'],
     [/train/, 'train'], [/fps|speed|rate/, 'speed'], [/interval|delay/, 'clock'], [/opacity/, 'opacity'], [/size|scale|layout/, 'size']
   ];
