@@ -130,6 +130,7 @@ namespace Arkuzo
                 if (_uiWeb == null) return;
                 try { _uiWeb.PostWebMessageAsJson(_json.Serialize(content)); } catch { }
             };
+            _host.ProfilePicked += UseWidgetProfile;
             _host.PerformanceChanged += delegate { PushPerformance(); PushStatus(); };
             _host.BrowserLost += DisposeUi;       // comes back with Initialized
             _host.Initialized += delegate
@@ -951,7 +952,8 @@ namespace Arkuzo
             Dictionary<string, Size> usual = new Dictionary<string, Size>
             {
                 { "clock", new Size(240, 100) }, { "pc", new Size(316, 320) }, { "weather", new Size(274, 175) },
-                { "gpu", new Size(274, 200) }, { "agents", new Size(296, 190) }, { "music", new Size(420, 58) }
+                { "gpu", new Size(274, 200) }, { "agents", new Size(296, 190) }, { "music", new Size(420, 58) },
+                { "profiles", new Size(240, 150) }
             };
             Dictionary<string, double> scales = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             foreach (KeyValuePair<string, Size> w in usual)

@@ -34,9 +34,9 @@ with sync_playwright() as pw:
     page.wait_for_function("document.getElementById('arkuzo-global-overlay-host').shadowRoot.querySelector('link').sheet!==null",timeout=3000)
     page.evaluate("""() => {
       window.sh=document.getElementById('arkuzo-global-overlay-host').shadowRoot;
-      window.keys=['clock','pc','weather','agents','gpu','music'];
+      window.keys=['clock','pc','weather','agents','gpu','music','profiles'];
       window.check=(name,scale,edge,global)=>{
-        const cfg={widgetStyle:name,showMusic:true,showGpu:true,widgetScale:global};
+        const cfg={widgetStyle:name,showMusic:true,showGpu:true,showProfiles:true,profiles:tele.empty?[]:[{name:'Work',current:true},{name:'A profile name of forty characters, wow',current:false},{name:'Play',current:false}],widgetScale:global};
         for(const k of keys) {
           cfg[k+'X']=edge; cfg[k+'Y']=edge; cfg[k+'Scale']=scale;
         }
@@ -69,7 +69,7 @@ with sync_playwright() as pw:
         for name,slug in styles:
             assert (root/'ui/widgets'/f'{slug}.png').is_file()
             for data in FULL, EMPTY:
-              page.evaluate("d=>tele(d)", data)
+              page.evaluate("d=>{tele(d);tele.empty=!d.agents.length}", data)
               page.evaluate("""name=>{
               const a=check(name,.55,0,75),b=check(name,1,1,100),c=check(name,1.8,1,125);
               // A small screen caps the size, so there the step may be missing.

@@ -7,7 +7,8 @@ window.createWidgetPage = function (app) {
     gpu: '<rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="9" cy="12" r="2.6"/><path d="M15 10.5h3M15 13.5h3M6 17v2.5M10 17v2.5"/>',
     weather: '<path d="M7.5 18.5h9.2a3.8 3.8 0 0 0 .5-7.6 5.6 5.6 0 0 0-10.8 1.2 3.3 3.3 0 0 0 1.1 6.4z"/><path d="M5 8.5a4 4 0 0 1 4.5-3.8"/>',
     agents: '<rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 8V4.5M9 13v1.5M15 13v1.5"/><circle cx="12" cy="4" r="1"/>',
-    music: '<path d="M9 17.5V6.5l10-2v11"/><circle cx="6.7" cy="17.5" r="2.3"/><circle cx="16.7" cy="15.5" r="2.3"/>'
+    music: '<path d="M9 17.5V6.5l10-2v11"/><circle cx="6.7" cy="17.5" r="2.3"/><circle cx="16.7" cy="15.5" r="2.3"/>',
+    profiles: '<path d="M4.5 9h13M14 5.5L17.5 9 14 12.5M19.5 15.5h-13M10 12l-3.5 3.5L10 19"/>'
   };
   var WIDGETS = [
     ['clock', 'Clock', 'Time and date'],
@@ -15,7 +16,8 @@ window.createWidgetPage = function (app) {
     ['gpu', 'Graphics card', 'Load, memory, temperature and fan'],
     ['weather', 'Weather', 'The weather in your city right now'],
     ['agents', 'AI agents', 'Coding assistants that are running'],
-    ['music', 'Music player', 'Current song, controls and lyrics']
+    ['music', 'Music player', 'Current song, controls and lyrics'],
+    ['profiles', 'Profile switcher', 'Change the widget profile with a click']
   ];
   var view = document.getElementById('view-widgets');
   var stage = document.getElementById('wg-stage'), cards = document.getElementById('wg-cards');
@@ -149,21 +151,55 @@ window.createWidgetPage = function (app) {
     post();
   }
 
+  // ---------- snapping, along the same lines as Arrange ----------
+  var guides = ['x', 'y'].map(function (axis) {
+    var line = document.createElement('i');
+    line.className = 'wg-guide ' + axis;
+    line.hidden = true;
+    stage.appendChild(line);
+    return line;
+  });
+
+  // The closest line wins: the rim and the middle of the screen, and the edges of the other widgets.
+  function snap(key, axis, at, reach) {
+    var side = axis ? 'h' : 'w', from = axis ? 'y' : 'x', s = size(), full = s[side], long = bounds[key][side], best = null;
+    var rim = Math.min(24, Math.floor(Math.min(s.w, s.h) * .045));      // as in overlay.js
+    function line(pos, part) {
+      var to = pos - long * part, off = Math.abs(to - at);
+      if (to >= 0 && to <= full - long && off <= reach && (!best || off < best.off)) best = { off: off, to: to, line: pos };
+    }
+    line(rim, 0);
+    line(full - rim, 1);
+    line(full / 2, .5);
+    WIDGETS.forEach(function (w) {
+      var b = bounds[w[0]];
+      if (w[0] === key || !b || !b.visible) return;
+      [b[from], b[from] + b[side]].forEach(function (pos) { line(pos, 0); line(pos, 1); });
+    });
+    guides[axis].hidden = !best;
+    if (best) guides[axis].style[axis ? 'top' : 'left'] = best.line / full * 100 + '%';
+    return best ? best.to : at;
+  }
+
   function drag(key, e) {
     if (e.button) return;
     var b = bounds[key], box = boxes[key], k = size().w / stage.clientWidth;
     var dx = b.x - e.clientX * k, dy = b.y - e.clientY * k, sx = e.clientX, sy = e.clientY, moved = false;
     box.setPointerCapture(e.pointerId);
+    function to(ev, done) {
+      move(key, snap(key, 0, ev.clientX * k + dx, 7 * k), snap(key, 1, ev.clientY * k + dy, 7 * k), done);
+    }
     function on(ev) {
       if (!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 4) return;
       moved = true;
-      move(key, ev.clientX * k + dx, ev.clientY * k + dy, false);
+      to(ev, false);
     }
     function off(ev) {
       box.removeEventListener('pointermove', on);
       box.removeEventListener('pointerup', off);
       box.removeEventListener('pointercancel', off);
-      if (moved) move(key, ev.clientX * k + dx, ev.clientY * k + dy, true);
+      if (moved) to(ev, true);
+      guides.forEach(function (line) { line.hidden = true; });
     }
     box.addEventListener('pointermove', on);
     box.addEventListener('pointerup', off);
@@ -172,7 +208,7 @@ window.createWidgetPage = function (app) {
 
   function post() {
     if (!frameReady) return;
-    var cfg = Object.assign({}, app.overlay(), { language: app.language(), picture: app.picture(device) });
+    var cfg = Object.assign({}, app.overlay(), { language: app.language(), picture: app.picture(device), profiles: app.profiles() });
     WIDGETS.forEach(function (w) {
       var m = monitorOf(w[0]);
       if (m && m.device !== device) cfg[showKey(w[0])] = false;

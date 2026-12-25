@@ -171,6 +171,10 @@ namespace Arkuzo
                 s.SetOverlayOption("clockFace", "Dial");
                 s.UseProfile("Play");
                 Check((string)s.Overlay["clockFace"] == "", "a profile from before the clock styles brings back the usual clock");
+                s.SetOverlayOption("showProfiles", true);
+                s.SetOverlayOption("profilesX", .5);
+                s.UseProfile("Play");
+                Check(s.IsWidgetOn("profiles") && s.OverlayNumber("profilesX", 0) == .5, "the profile switcher stays where it is");
                 s.PinnedWindows.Clear();
                 s.PinnedWindows.AddRange(s.UseProfile("Play"));
                 Check((bool)s.DescribeProfiles()[0]["current"], "and is recognized as the current one");

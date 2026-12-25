@@ -11,7 +11,9 @@ namespace Arkuzo
         public const int MaxProfileName = 40;
         private static readonly string[] Widgets = { "clock", "pc", "gpu", "weather", "agents", "music" };
         // About the user, not about an arrangement.
-        private static readonly string[] NotInProfiles = { "weatherLocation", "weatherUnits" };
+        // The switcher stays put, or the first click on a profile without it would take it away.
+        private static readonly string[] NotInProfiles = { "weatherLocation", "weatherUnits",
+            "showProfiles", "profilesX", "profilesY", "profilesScale", "profilesMonitor" };
 
         // Each one: name, overlay, windows. The same form as in the settings file.
         public readonly List<Dictionary<string, object>> WidgetProfiles = new List<Dictionary<string, object>>();
@@ -188,11 +190,13 @@ namespace Arkuzo
             _host.SendOverlayConfig(_store.Overlay);
             SyncTelemetryState();
             _winWidgets.SetPinned(windows);
+            _host.SendProfiles();       // again, now that the app windows fit the profile too
             PushFullState();
         }
 
         private void PushProfiles()
         {
+            _host.SendProfiles();
             if (_uiWeb == null) return;
             Dictionary<string, object> msg = new Dictionary<string, object>();
             msg["type"] = "widgetProfiles";

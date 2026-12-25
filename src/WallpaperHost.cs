@@ -81,7 +81,7 @@ namespace Arkuzo
         private int _repaintBurstLeft;
         private readonly Dictionary<string, MonitorSurface> _surfaces = new Dictionary<string, MonitorSurface>(StringComparer.OrdinalIgnoreCase);
 
-        private static readonly string[] WidgetKeys = new string[] { "clock", "pc", "weather", "gpu", "agents", "music" };
+        private static readonly string[] WidgetKeys = new string[] { "clock", "pc", "weather", "gpu", "agents", "music", "profiles" };
 
         private CoreWebView2Environment _env;
         private IntPtr _workerW;
@@ -902,6 +902,7 @@ namespace Arkuzo
             }
             // Our own themes show the weather of this place too. Imported ones only get it with the widget, which lives in their page.
             if (ThemeAccess.IsImported(s.Item) && (GetWidgetSurface("weather") != s || !_store.IsWidgetOn("weather"))) copy["weatherLocation"] = "";
+            if (GetWidgetSurface("profiles") == s && _store.IsWidgetOn("profiles")) copy["profiles"] = ProfileNames();
             copy["language"] = Lang.Current;
             // The widgets take their accent from the theme's picture, which lies next to its page.
             WallpaperItem item = s.Item;
@@ -916,6 +917,7 @@ namespace Arkuzo
             {
                 PostToSurface(s, new Dictionary<string, object> { { "type", "overlay" }, { "data", OverlayFor(s, overlay) } });
             }
+            SyncProfileInput();
         }
 
         private MonitorSurface GetPrimarySurface()
@@ -943,6 +945,11 @@ namespace Arkuzo
                 if (msgType == "musicPoll" || msgType == "musicCommand")
                 {
                     HandleMusic(surf, msgType, msg);
+                    return;
+                }
+                if (msgType == "useProfile")
+                {
+                    PickProfile(surf, Convert.ToString(msg["name"]));
                     return;
                 }
                 if (msgType == "widgetContent" || msgType == "widgetPicture")
@@ -1104,6 +1111,7 @@ namespace Arkuzo
         {
             _disposed = true;
             _musicInput.Dispose();
+            _profileInput.Dispose();
             try { SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged; } catch { }
             try { SystemEvents.PowerModeChanged -= OnPowerModeChanged; } catch { }
             _repaintTimer.Stop();

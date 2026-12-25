@@ -107,6 +107,17 @@
     '.w-ico { width: calc(24px * var(--s)); height: calc(24px * var(--s)); margin: calc(2px * var(--s)) 0; } .w-ico svg { display: block; width: 100%; height: 100%; }',
     '.ov-weather .w-stat { font-size: calc(11px * var(--s)); } .ov-weather .w-stat > * { display: inline; margin: 0; font-size: 1em; } .ov-weather .w-stat b { margin-left: .35em; }',
 
+    /* Profile switcher: the profile buttons of the Widgets page (.wg-prof in style.css) in the colors of each look */
+    ':host([data-style="obsidian-glass"]) .ov-profiles { width: calc(240px * var(--s)); }',
+    '.ov-profiles .ag-body { display: flex; flex-wrap: wrap; gap: calc(6px * var(--s)) !important; padding-top: calc(4px * var(--s)); }',
+    ':host(:is([data-style="neo-brutalist"], [data-style="retro-95"])) .ov-profiles .ag-body { padding: calc(10px * var(--s)); }',
+    '.pf-row { pointer-events: auto; cursor: pointer; max-width: 100%; box-sizing: border-box; padding: calc(7px * var(--s)) calc(12px * var(--s)); border-radius: calc(7px * var(--s)); background: linear-gradient(oklch(1 0 0 / .055), oklch(1 0 0 / 0)) color-mix(in srgb, currentColor 14%, transparent); box-shadow: inset 0 1px 0 oklch(1 0 0 / .13), inset 0 -1px 0 rgb(0 0 0 / .22), 0 1px 2px rgb(0 0 0 / .35); }',
+    '.pf-row span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(13px * var(--s)); line-height: calc(18px * var(--s)); font-weight: 500; }',
+    '.pf-row.hover { background-color: color-mix(in srgb, currentColor 26%, transparent); }',
+    '.pf-row.current { background-color: var(--accent, currentColor); }',
+    // Dark letters on a light button and light ones on a dark button
+    '.pf-row.current span { color: oklch(from var(--accent, currentColor) clamp(.2, (.62 - l) * 1000, 1) 0 0); font-weight: 600; text-shadow: none; }',
+
     /* AI Agents Card */
     '.ov-agents { width: calc(298px * var(--s)); }',
     '.ov-agents .ov-card-surface { padding: calc(15px * var(--s)) calc(16px * var(--s)); }',
@@ -255,6 +266,11 @@
     agentsX: 0.03,
     agentsY: 0.04,
     agentsScale: 1.0,
+    showProfiles: false,
+    profilesX: 0.03,
+    profilesY: 0.42,
+    profilesScale: 1.0,
+    profiles: [],
     showGpu: false,
     gpuX: 0.58,
     gpuY: 0.19,
@@ -272,6 +288,7 @@
   var weatherEl = null, wIconEl = null, wTempEl = null, wCondEl = null, wLocEl = null, wFeelsEl = null, wWindEl = null, wHumEl = null, wRangeEl = null, wHoursEl = null;
   var gpuEl = null, gpuSubEl = null, gpuBodyEl = null;
   var agentsEl = null, agPillEl = null, agBodyEl = null;
+  var profilesSlot = null, profilesEl = null, pfBodyEl = null, pfDrawn = '', pfHover = null;
   var mounted = false;
 
   var pcHist = { cpu: [], net: [], gpu: [] };
@@ -366,6 +383,7 @@
     german = !german;
     agentsEl.querySelector('.ag-title').textContent = L('AI Agents', 'KI-Agenten');
     agentsEl.querySelector('.ag-sub').textContent = L('Live process monitor', 'Laufende Programmierhelfer');
+    profilesEl.querySelector('.ag-title').textContent = L('Widget profiles', 'Widget-Profile');
     gpuEl.querySelector('.gpu-title').textContent = L('Graphics card', 'Grafikkarte');
     [L('Feels', 'Gefühlt'), 'Wind', L('Humidity', 'Feuchte')].forEach(function (t, i) {
       weatherEl.querySelectorAll('.w-stat span')[i].textContent = t;
@@ -502,11 +520,20 @@
     musicSlot = document.createElement('div');
     musicSlot.className = 'ov-slot';
     shadow.appendChild(musicSlot);
+
+    profilesSlot = document.createElement('div');
+    profilesSlot.className = 'ov-slot';
+    profilesEl = document.createElement('div');
+    profilesEl.className = 'ov-card ov-agents ov-profiles';
+    profilesEl.innerHTML = wrapCard('Profiles.exe', '<div class="ag-head"><div class="ag-title">Widget profiles</div></div><div class="ag-body"></div>');
+    pfBodyEl = profilesEl.querySelector('.ag-body');
+    profilesSlot.appendChild(profilesEl);
+    shadow.appendChild(profilesSlot);
     root.appendChild(hostEl);
     // Refit after metadata, clock/date or telemetry changes the actual footprint.
     // Observe dimensions only. Moving a slot must never trigger another layout.
     var sizeObserver = new ResizeObserver(autoFitWidgets);
-    [clockSlot,pcSlot,weatherSlot,agentsSlot,gpuSlot,musicSlot].forEach(function (slot) {
+    [clockSlot,pcSlot,weatherSlot,agentsSlot,gpuSlot,musicSlot,profilesSlot].forEach(function (slot) {
       sizeObserver.observe(slot);
     });
     mounted = true;
@@ -627,6 +654,8 @@
     if (music) music.configure(ovCfg);
     agentsSlot.hidden = !ovCfg.showAgents;
     gpuSlot.hidden = !ovCfg.showGpu;
+    profilesSlot.hidden = !ovCfg.showProfiles;
+    renderProfiles();
 
     var cx = clampNum(ovCfg.clockX, 0, 1, 0.82);
     clockEl.style.textAlign = faceEl.dataset.align = cx > 0.58 ? 'right' : (cx > 0.36 ? 'center' : 'left');
@@ -651,6 +680,7 @@
     positionSlot(pcSlot, ovCfg.pcX, ovCfg.pcY, ovCfg.pcScale, baseScale, vw, vh);
     positionSlot(weatherSlot, ovCfg.weatherX, ovCfg.weatherY, ovCfg.weatherScale, baseScale, vw, vh);
     positionSlot(gpuSlot, ovCfg.gpuX, ovCfg.gpuY, ovCfg.gpuScale, baseScale, vw, vh);
+    positionSlot(profilesSlot, ovCfg.profilesX, ovCfg.profilesY, ovCfg.profilesScale, baseScale, vw, vh);
     positionSlot(agentsSlot, ovCfg.agentsX, ovCfg.agentsY, ovCfg.agentsScale, baseScale, vw, vh);
 
     positionSlot(musicSlot, ovCfg.musicX, ovCfg.musicY, ovCfg.musicScale, baseScale, vw, vh);
@@ -663,7 +693,7 @@
     if (!mounted || !window.chrome || !window.chrome.webview) return;
     try {
       var res = {};
-      var map = { clock: clockSlot, pc: pcSlot, weather: weatherSlot, agents: agentsSlot, gpu: gpuSlot, music: musicSlot };
+      var map = { clock: clockSlot, pc: pcSlot, weather: weatherSlot, agents: agentsSlot, gpu: gpuSlot, music: musicSlot, profiles: profilesSlot };
       for (var k in map) {
         var el = map[k];
         if (!el || el.hidden) {
@@ -688,6 +718,32 @@
   }
 
   window.addEventListener('resize', autoFitWidgets);
+
+  function renderProfiles() {
+    if (!ovCfg.showProfiles) return;
+    var list = Array.isArray(ovCfg.profiles) ? ovCfg.profiles : [], drawn = JSON.stringify([german, list]);
+    if (drawn === pfDrawn) return;
+    pfDrawn = drawn;
+    pfHover = null;
+    pfBodyEl.innerHTML = list.map(function (p) {
+      return '<div class="pf-row' + (p.current ? ' current' : '') + '"><span>' + esc(p.name) + '</span></div>';
+    }).join('') || '<div class="ag-empty">' + L('Save a profile in Arkuzo first', 'Speichere zuerst ein Profil in Arkuzo') + '</div>';
+  }
+
+  // The desktop takes the mouse, so the host says where it is. x and y are screen pixels of this display.
+  function profilePointer(m) {
+    if (!mounted || !ovCfg.showProfiles) return;
+    var dpr = window.arkuzo && window.arkuzo.pixelRatio ? window.arkuzo.pixelRatio() : window.devicePixelRatio;
+    var at = shadow.elementFromPoint(m.x / dpr, m.y / dpr), row = at && at.closest('.pf-row');
+    if (pfHover !== row) {
+      if (pfHover) pfHover.classList.remove('hover');
+      if (row) row.classList.add('hover');
+      pfHover = row;
+    }
+    if (!m.click || !row) return;
+    var p = ovCfg.profiles[Array.prototype.indexOf.call(pfBodyEl.children, row)];
+    if (p) window.chrome.webview.postMessage({ type: 'useProfile', name: p.name });
+  }
 
   var lastAgentsH = -1;
   function renderAgents(agents) {
@@ -1088,6 +1144,7 @@
         var m = ev.data;
         if (m && m.type === 'requestBounds') reportWidgetBounds(true);
         if (m && m.type === 'requestContent') sendContent(m);
+        if (m && m.type === 'profilePointer') profilePointer(m);
         if (m && m.type === 'widgetContent') showContent(m);
       });
     }

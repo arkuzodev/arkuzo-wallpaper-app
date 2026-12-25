@@ -88,6 +88,7 @@ namespace Arkuzo
                     }
                 }
             }
+            SyncProfileInput();
             if ((changed || monitorsChanged) && PauseStateChanged != null)
             {
                 PauseStateChanged(IsPaused);

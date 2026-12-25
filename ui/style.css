@@ -296,6 +296,9 @@ button[data-icon] { justify-content: center; }
 .wg-stage iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; opacity: 0; transition: opacity .3s; }
 .wg-stage iframe.ready { opacity: 1; }
 .wg-box { position: absolute; padding: 0; border: 0; border-radius: 6px; background: none; cursor: move; touch-action: none; }
+.wg-guide { position: absolute; z-index: 2; pointer-events: none; background: var(--accent); box-shadow: 0 0 0 1px rgb(0 0 0 / .45); }
+.wg-guide.x { top: 0; bottom: 0; width: 1px; }
+.wg-guide.y { left: 0; right: 0; height: 1px; }
 .wg-box:hover { box-shadow: 0 0 0 1px rgb(255 255 255 / .6); }
 .wg-box.selected { box-shadow: 0 0 0 2px var(--accent), 0 0 0 3.5px #101010, inset 0 0 0 1.5px #101010; }
 .wg-hint { display: flex; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; margin: 10px 4px 18px; color: var(--muted); font-size: 12px; }
@@ -430,10 +433,17 @@ dialog.modal-backdrop::backdrop { background: none; }
 .modal-close svg { width: 12px; height: 12px; }
 .modal-body { min-height: 0; margin: 20px 0; overflow: hidden auto; }
 .modal-cap { margin-bottom: 8px; font-weight: 600; }
+/* With the wallpaper on top, as in the setup window (SetupForm.cs) */
+#update-modal.lit .modal-card { position: relative; width: min(560px, 100%); padding: 176px 28px 24px; overflow: hidden; }
+#update-modal.lit .modal-card::before { content: ""; position: absolute; inset: 0 0 auto; height: 200px; background: linear-gradient(transparent 50%, var(--panel)), var(--picture) center / cover; }
+#update-modal.lit .modal-head { position: relative; }
+#update-modal.lit .modal-logo { position: absolute; left: -8px; top: -158px; width: 24px; height: 24px; filter: drop-shadow(0 1px 3px rgb(0 0 0 / .6)); }
+#update-modal.lit .modal-close { position: absolute; right: -20px; top: -168px; color: #fff; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .8)); }
+#update-modal.lit h3 { font-size: 24px; line-height: 32px; }
 .upd-notes { margin: 0; padding-left: 18px; color: var(--text-2); }
 .upd-notes li { margin: 0 0 6px; padding-left: 2px; }
 .upd-notes li::marker { color: var(--accent); }
-.upd-prog-wrap { margin-top: 20px; }
+.upd-prog-wrap { margin-bottom: 20px; }
 .upd-prog-track { height: 6px; overflow: hidden; border-radius: 3px; background: var(--well); box-shadow: var(--sunk); }
 .upd-prog-track > i { display: block; width: 0; height: 100%; border-radius: 2px; background: var(--accent); transition: width .25s; }
 .upd-prog-txt { display: block; margin-top: 8px; color: var(--text-2); font-size: 12px; }

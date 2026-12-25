@@ -75,8 +75,8 @@ with sync_playwright() as pw:
     show()
     page.locator('[data-tab=widgets]').click()
     cards = page.locator('.wg-card')
-    assert cards.count() == 6
-    assert page.locator('#wg-count').inner_text() == '1 of 6 on'
+    assert cards.count() == 7
+    assert page.locator('#wg-count').inner_text() == '1 of 7 on'
     clock = page.locator('.wg-box[aria-label=Clock]')
     clock.wait_for()
     # The clock's settings are longer than the window: the panel must scroll to its last entry.
@@ -89,7 +89,7 @@ with sync_playwright() as pw:
     # Switch a widget on: it is sent, counted, selected and appears in the preview.
     cards.nth(2).locator('.toggle').click()
     assert sent()[-1] == dict(type='setOverlay', id='showGpu', value=True)
-    assert page.locator('#wg-count').inner_text() == '2 of 6 on'
+    assert page.locator('#wg-count').inner_text() == '2 of 7 on'
     page.locator('.wg-box[aria-label="Graphics card"]').wait_for()
     assert cards.nth(2).locator('.toggle').get_attribute('aria-checked') == 'true'
 
@@ -124,6 +124,34 @@ with sync_playwright() as pw:
     stage, box = page.locator('#wg-stage').bounding_box(), clock.bounding_box()
     assert box['x'] >= stage['x'] - 2 and box['y'] >= stage['y'] - 2, 'stays on the screen'
 
+    # Dragging catches the lines Arrange has: here the middle of the screen, then the edge of the graphics card widget.
+    def drag_to(left, top):
+        box = clock.bounding_box()
+        page.mouse.move(box['x'] + 5, box['y'] + 5)
+        page.mouse.down()
+        page.mouse.move(left + 5, top + 5, steps=5)
+        lines = page.locator('.wg-guide:visible').count()
+        page.mouse.up()
+        page.wait_for_timeout(200)
+        assert page.locator('.wg-guide:visible').count() == 0
+        return clock.bounding_box(), lines
+    middle = stage['x'] + (stage['width'] - box['width']) / 2
+    box, lines = drag_to(middle + 5, stage['y'] + stage['height'] * .7)
+    assert abs(box['x'] - middle) < 1 and lines == 1, (box, middle, lines)
+    gpu = page.locator('.wg-box[aria-label="Graphics card"]').bounding_box()
+    box, lines = drag_to(gpu['x'] - 5, gpu['y'] + gpu['height'] + 5)
+    assert abs(box['x'] - gpu['x']) < 1 and abs(box['y'] - gpu['y'] - gpu['height']) < 1 and lines == 2, (box, gpu, lines)
+    box, lines = drag_to(middle + 40, stage['y'] + stage['height'] * .7)
+    assert abs(box['x'] - middle - 40) < 1 and lines == 0, 'free between the lines'
+
+    # The profile switcher shows the saved profiles in the preview.
+    cards.nth(6).locator('.toggle').click()
+    page.evaluate("d => emit({type:'widgetProfiles',data:d})", [dict(name=n, widgets=['clock'], apps=[], current=n == 'Work') for n in ('Work', 'Play')])
+    inside = page.frame_locator('#wg-stage iframe')
+    inside.locator('.pf-row').nth(1).wait_for()
+    assert inside.locator('.pf-row').all_inner_texts() == ['Work', 'Play'] and inside.locator('.pf-row.current').count() == 1
+    cards.nth(6).locator('.toggle').click()
+
     # The other display shows only its own widgets.
     page.locator('#wg-screens button').nth(1).click()
     page.wait_for_timeout(300)
@@ -144,7 +172,7 @@ with sync_playwright() as pw:
         page.locator('[data-tab=widgets]').click()
         cards.nth(i).locator('.wg-pick').click()
         page.wait_for_timeout(30)
-    assert page.locator('#wg-count').inner_text() == '1 von 6 an'
+    assert page.locator('#wg-count').inner_text() == '1 von 7 an'
     page.wait_for_timeout(300)
     known = page.evaluate("Object.values(arkuzoGerman.text)")
     left = [t for t in page.evaluate("Object.keys(untranslated)") if t not in SAME and t not in known

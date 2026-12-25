@@ -335,6 +335,7 @@ namespace Arkuzo
                 AddIfPresent(bounds, "gpu", Lang.T("Graphics card"));
                 AddIfPresent(bounds, "agents", Lang.T("AI Agents"));
                 AddIfPresent(bounds, "music", Lang.T("Galaxy Music"));
+                AddIfPresent(bounds, "profiles", Lang.T("Profile switcher"));
             }
             _items.AddRange(preservedWindows);
         }

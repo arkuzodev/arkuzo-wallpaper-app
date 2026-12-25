@@ -143,6 +143,10 @@ namespace Arkuzo
             d["widgetStyle"] = "Obsidian Glass";
             d["showAgents"] = false;
             d["showMusic"] = false;
+            d["showProfiles"] = false;
+            d["profilesX"] = 0.03;
+            d["profilesY"] = 0.42;
+            d["profilesScale"] = 1.0;
             d["musicVideo"] = false;
             d["musicX"] = 0.39;
             d["musicY"] = 0.87;
@@ -177,7 +181,10 @@ namespace Arkuzo
             Overlay["musicX"] = 0.39;
             Overlay["musicY"] = 0.87;
             Overlay["musicScale"] = 1.0;
-            foreach (string key in new string[] { "clock", "pc", "weather", "gpu", "agents", "music" }) Overlay.Remove(key + "Monitor");
+            Overlay["profilesX"] = 0.03;
+            Overlay["profilesY"] = 0.42;
+            Overlay["profilesScale"] = 1.0;
+            foreach (string key in new string[] { "clock", "pc", "weather", "gpu", "agents", "music", "profiles" }) Overlay.Remove(key + "Monitor");
             SaveConfig();
         }
 
@@ -221,7 +228,7 @@ namespace Arkuzo
             SaveConfig();
         }
 
-        /// <summary>key: clock, pc, weather, gpu, agents or music.</summary>
+        /// <summary>key: clock, pc, weather, gpu, agents, music or profiles.</summary>
         public bool IsWidgetOn(string key)
         {
             return IsOn(Overlay, key);

@@ -249,6 +249,9 @@
     if (!data) return;
     updVersions.textContent = 'v' + (data.currentVersion || '1.0.0') + ' → v' + (data.latestVersion || '');
     pendingReleaseUrl = data.releaseUrl || pendingReleaseUrl;
+    var shown = (state.wallpapers || []).find(function (w) { return w.id === state.selectedId; });
+    updateModal.classList.toggle('lit', !!(shown && shown.imageUrl));
+    if (shown && shown.imageUrl) updateModal.style.setProperty('--picture', 'url("' + shown.imageUrl.replace(/"/g, '%22') + '")');
     updNotes.innerHTML = '';
     var list = (data.notes && data.notes.length) ? data.notes : ['Performance improvements and bug fixes'];
     list.forEach(function (line) {
@@ -1115,7 +1118,7 @@
       glassOpacity: 74,
       widgetScale: 100,
       widgetStyle: 'Obsidian Glass',
-      showMusic: false, musicVideo: false, showAgents: false
+      showMusic: false, musicVideo: false, showAgents: false, showProfiles: false
     };
     state.overlay = ov;
 
@@ -1273,6 +1276,7 @@
     if (key === 'pc') addToggle(grp, 'Show the busiest programs', 'showProcesses');
     if (key === 'gpu') note('Works with AMD, Intel and NVIDIA. Values your card does not report are left out.');
     if (key === 'agents') note('Claude Code, Codex and other coding assistants appear while they run on this PC.');
+    if (key === 'profiles') note('Click a profile on the desktop to switch to it. The switcher itself stays where it is.');
     if (key === 'music') {
       addToggle(grp, 'Music video covers', 'musicVideo');
       note('Click the song for controls and lyrics, or the cover for full screen. Artwork and previews come from iTunes, lyrics from LRCLIB.');
@@ -1417,6 +1421,7 @@
     overlay: function () { return state.overlay || {}; },
     monitors: function () { return state.monitors || []; },
     language: function () { return state.language || 'en'; },
+    profiles: function () { return state.widgetProfiles || []; },
     picture: function (device) {
       var m = (state.monitors || []).find(function (x) { return x.device === device; });
       var id = m ? m.theme : state.selectedId;
@@ -1634,6 +1639,7 @@
         libStatusTimer = setTimeout(function () { libStatus.hidden = true; }, m.error ? 20000 : 7000);
       } else if (m.type === 'widgetProfiles') {
         state.widgetProfiles = m.data;
+        widgetPage.update();
         widgetProfiles.update();
       } else if (m.type === 'themesDeleted') {
         if (!m.failed.length) return;
