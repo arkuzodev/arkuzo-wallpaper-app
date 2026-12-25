@@ -36,17 +36,17 @@ with sync_playwright() as pw:
             wallpapers=[item], selectedId=item['id'], options=values, favorites=[]))
 
     show(rhythm, {})
-    cycle = page.locator('.color-cycle')
+    cycle = page.locator('#insp-options .color-cycle')
     assert cycle.count() == 5
     cycle.first.click()
     saved = page.evaluate('messages.at(-1).value')
     assert saved == {'arkuzoRainbow': '#29b8ff'}
     assert page.evaluate('messages.at(-2).value') == 'Custom RGB'
     cycle.nth(1).click()
-    assert page.locator('.color-cycle[aria-pressed=true]').count() == 2
+    assert page.locator('#insp-options .color-cycle[aria-pressed=true]').count() == 2
     page.locator('#insp-options .select-btn').first.click()
     page.get_by_text('Solar Rift', exact=True).click()
-    assert page.locator('.color-cycle[aria-pressed=true]').count() == 0
+    assert page.locator('#insp-options .color-cycle[aria-pressed=true]').count() == 0
     assert page.evaluate('messages.at(-1).value') == 'Solar Rift'
     show(rhythm, {'colorLeft': saved, 'theme': 'Custom RGB'})
     cycle.first.click()
@@ -57,8 +57,8 @@ with sync_playwright() as pw:
     show(theme('wallpapers/LastTrain'), {})
     assert cycle.count() == 0
     show(dict(id='local', name='Local', options=[dict(id='sky', label='Sky', type='color-picker', value='#abcdef')]), {})
-    page.locator('.color-pill').click()
-    fields = page.locator('.color-fields input')
+    page.locator('#insp-options .color-pill').click()
+    fields = page.locator('#insp-options .color-fields input')
     fields.first.fill('2144fe')
     assert page.evaluate('messages.at(-1).value') == '#2144fe'
     fields.nth(1).fill('255')
@@ -66,7 +66,7 @@ with sync_playwright() as pw:
     fields.first.fill('invalid')
     fields.first.press('Enter')
     assert fields.first.input_value() == '#FF44FE'
-    pad = page.locator('.color-pad').bounding_box()
+    pad = page.locator('#insp-options .color-pad').bounding_box()
     page.mouse.move(pad['x'] + 10, pad['y'] + 10)
     page.mouse.down()
     page.mouse.move(pad['x'] + 90, pad['y'] + 50, steps=6)
@@ -74,10 +74,10 @@ with sync_playwright() as pw:
     assert page.evaluate('messages.at(-1).type') == 'previewOption'
     page.mouse.up()
     assert page.evaluate('messages.at(-1).type') == 'setOption'
-    page.get_by_title('Reset to default').click()
+    page.locator('#insp-options').get_by_title('Reset to default').click()
     assert page.evaluate('messages.at(-1).value') == '#abcdef'
     page.keyboard.press('Escape')
-    assert not page.locator('.color-panel').is_visible()
+    assert not page.locator('#insp-options .color-panel').is_visible()
 
     wall = browser.new_page()
     wall.on('pageerror', lambda e: errors.append(str(e)))
