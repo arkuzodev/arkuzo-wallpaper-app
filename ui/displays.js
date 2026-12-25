@@ -26,7 +26,7 @@ window.createDisplays = function (send, targetChanged) {
   function makeSelect(host, label, pick) {
     var wrap = document.createElement('div');
     wrap.className = 'select-wrap';
-    wrap.innerHTML = '<button type="button" class="select-btn" aria-haspopup="true" aria-expanded="false"><i class="select-dot"></i><span></span>' +
+    wrap.innerHTML = '<button type="button" class="select-btn" aria-haspopup="true" aria-expanded="false"><span></span>' +
       '<svg class="select-chev" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
       '<div class="select-menu" hidden></div>';
     var btn = wrap.firstChild, text = btn.querySelector('span'), menu = wrap.lastChild, last = '';
@@ -97,14 +97,14 @@ window.createDisplays = function (send, targetChanged) {
   // ---------- Rotation ----------
   var card = document.getElementById('rotation-card');
   card.innerHTML =
-    '<div class="settings-card-head"><div><h2>Theme Rotation</h2><p>Change the wallpaper automatically.</p></div></div>' +
+    '<div class="settings-card-head"><h2>Theme rotation</h2><p>Change the wallpaper automatically.</p></div><div class="settings-rows">' +
     '<div class="settings-row"><span class="opt-label">Change theme</span><div class="rot-controls" data-at="mode"></div></div>' +
     '<div class="settings-row" data-mode="interval"><label class="opt-label" for="rot-every">Every</label><div class="rot-controls" data-at="unit"><input type="number" id="rot-every" class="rot-input" min="1" step="1"></div></div>' +
     '<div class="settings-row" data-mode="interval"><span class="opt-label">Themes</span><div class="rot-controls" data-at="pool"></div></div>' +
     '<div class="settings-row" data-mode="interval"><span class="opt-label" id="rot-shuffle-label">Shuffle</span><button type="button" id="rot-shuffle" class="toggle" role="switch" aria-labelledby="rot-shuffle-label"><span class="toggle-knob"></span></button></div>' +
     '<div class="settings-row" data-mode="daynight"><span class="opt-label">Day</span><div class="rot-controls" data-at="dayTheme"><input type="time" id="rot-day" class="rot-input" aria-label="Day starts at"></div></div>' +
     '<div class="settings-row" data-mode="daynight"><span class="opt-label">Night</span><div class="rot-controls" data-at="nightTheme"><input type="time" id="rot-night" class="rot-input" aria-label="Night starts at"></div></div>' +
-    '<p id="rot-note" class="rot-note" role="status" hidden></p>';
+    '<p id="rot-note" class="rot-note" role="status" hidden></p></div>';
 
   function set(key, value) {
     var v = {};

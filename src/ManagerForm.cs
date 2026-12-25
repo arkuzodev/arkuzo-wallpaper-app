@@ -82,7 +82,8 @@ namespace Arkuzo
 
             Text = "Arkuzo";
             FormBorderStyle = FormBorderStyle.None;
-            Size = new Size(1040, 640);
+            Rectangle screen = Screen.PrimaryScreen.WorkingArea;
+            Size = new Size(Math.Max(880, Math.Min(1240, screen.Width - 80)), Math.Max(560, Math.Min(780, screen.Height - 60)));
             MinimumSize = new Size(880, 560);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(14, 17, 24);

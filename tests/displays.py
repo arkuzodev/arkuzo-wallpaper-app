@@ -56,7 +56,7 @@ with sync_playwright() as pw:
     assert page.evaluate('messages.length') == count, 'the active theme is not applied again'
     show([display(1, 'b', True)])
     assert badges() == ['Active'] and page.locator('#insp-title').inner_text() == 'Beta', 'one display with a theme of its own'
-    assert page.locator('.val-pill').first.inner_text() == '7'
+    assert page.locator('#insp-options .val-pill').first.inner_text() == '7'
 
     # Two displays, with the keyboard.
     show([display(1), display(2)])
@@ -66,8 +66,9 @@ with sync_playwright() as pw:
     page.keyboard.press('Escape')
     assert not target.locator('.select-menu').is_visible()
     page.keyboard.press('Enter')
-    for _ in range(3):
-        page.keyboard.press('Tab')
+    page.wait_for_timeout(50)
+    for _ in range(2):
+        page.keyboard.press('ArrowDown')
     page.keyboard.press('Enter')
     assert target.locator('.select-btn').inner_text() == 'Display 2'
     page.locator('.wp-card').first.click()

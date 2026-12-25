@@ -67,6 +67,14 @@ with sync_playwright() as pw:
     ask.locator('.danger-btn').click()
     assert sent('deleteThemes') == [dict(type='deleteThemes', ids=['D'])]
 
+    # Themes can be used with the keyboard, and a refresh from the host keeps the focus.
+    cards.nth(1).locator('.wp-use').focus()
+    show()
+    assert page.evaluate("document.activeElement.closest('.wp-card').dataset.theme") == 'B'
+    page.keyboard.press('Enter')
+    assert sent('selectWallpaper') == [dict(type='selectWallpaper', id='B')]
+    page.evaluate("messages = messages.filter(function (m) { return m.type !== 'selectWallpaper'; })")
+
     # Several: a click chooses instead of showing the theme, also with the keyboard.
     manage.click()
     assert page.locator('#mg-delete').is_disabled()
@@ -93,9 +101,13 @@ with sync_playwright() as pw:
     ask.locator('.danger-btn').click()
     assert sent('deleteThemes')[-1]['ids'] == ['A', 'B', 'C', 'D']
 
-    # "Select all" stays within the filter.
-    page.locator('[data-filter=favorites]').click()
+    # "Select all" stays within the filter, and a theme that is no longer shown is not deleted.
     manage.click()
+    page.locator('#mg-all').click()
+    page.locator('[data-filter=favorites]').click()
+    assert page.locator('#mg-count').inner_text() == '1 selected'
+    page.locator('#mg-all').click()
+    assert page.locator('#mg-count').inner_text() == '0 selected' and not page.locator('.wp-card .fav-btn').count()
     page.locator('#mg-all').click()
     assert page.locator('#mg-count').inner_text() == '1 selected'
     manage.click()
@@ -120,7 +132,21 @@ with sync_playwright() as pw:
     page.locator('[data-tab=widgets]').click()
     chips = page.locator('.wg-prof')
     assert chips.count() == 2 and chips.nth(0).locator('.wg-prof-use').get_attribute('aria-pressed') == 'true'
+    def change(i, what):
+        chips.nth(i).locator('.wg-prof-more').click()
+        chips.nth(i).locator('.select-menu').get_by_text(what).click()
+        assert not chips.nth(i).locator('.select-menu').is_visible() if chips.count() > i else True
+    chips.nth(0).locator('.wg-prof-more').click()
     assert '2 widgets' in chips.nth(0).inner_text() and '1 app window' in chips.nth(0).inner_text()
+    page.wait_for_timeout(50)
+    page.keyboard.press('ArrowDown')
+    assert page.evaluate("document.activeElement.textContent") == 'Save as a file to share'
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(50)
+    assert not chips.nth(0).locator('.select-menu').is_visible() and page.evaluate("document.activeElement.getAttribute('aria-expanded')") == 'false'
+    page.locator('#wg-settings .slider').focus()
+    show()
+    assert page.evaluate("document.activeElement.type") == 'range', 'a refresh keeps the keyboard where it was'
     page.wait_for_timeout(600)
     shot('profiles')
     chips.nth(1).locator('.wg-prof-use').click()
@@ -136,17 +162,17 @@ with sync_playwright() as pw:
     assert ask.locator('h3').inner_text() == 'Replace this profile?'
     ask.locator('.danger-btn').click()
     assert sent('saveWidgetProfile')[-1]['name'] == 'Play'
-    chips.nth(0).get_by_label('Rename profile').click()
+    change(0, 'Rename profile')
     page.keyboard.type('Play')
     page.keyboard.press('Enter')
     assert not sent('renameWidgetProfile'), 'the name is taken'
     page.locator('.wg-prof input').fill('Office')
     page.keyboard.press('Enter')
     assert sent('renameWidgetProfile') == [dict(type='renameWidgetProfile', name='Work', to='Office')]
-    chips.nth(1).get_by_label('Delete profile').click()
+    change(1, 'Delete profile')
     ask.locator('.danger-btn').click()
     assert sent('deleteWidgetProfile') == [dict(type='deleteWidgetProfile', name='Play')]
-    chips.nth(0).get_by_label('Save as a file to share').click()
+    change(0, 'Save as a file to share')
     page.get_by_text('Import', exact=True).click()
     assert sent('exportWidgetProfile') == [dict(type='exportWidgetProfile', name='Work')] and len(sent('importWidgetProfile')) == 1
     page.locator('#btn-settings').click()
@@ -169,9 +195,9 @@ with sync_playwright() as pw:
     page.locator('#mg-delete').click()
     ask.locator('.ghost-btn').click()
     page.locator('[data-tab=widgets]').click()
-    chips.nth(1).get_by_label('Profil löschen').click()
+    change(1, 'Profil löschen')
     ask.locator('.ghost-btn').click()
-    chips.nth(1).get_by_label('ersetzen').click()
+    change(1, 'ersetzen')
     ask.locator('.ghost-btn').click()
     page.locator('.wg-prof-add').first.click()
     show(wallpapers=[], selectedId='', hiddenThemes=2, language='de', languageSetting='de')

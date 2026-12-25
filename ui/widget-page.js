@@ -197,6 +197,7 @@ window.createWidgetPage = function (app) {
 
   return {
     update: render,
+    card: function (key) { return tiles[key]; },
     selected: function () { return WIDGETS.find(function (w) { return w[0] === selected; }); },
     monitorOf: monitorOf,
     monitors: monitors,

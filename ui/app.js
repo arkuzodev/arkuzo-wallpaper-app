@@ -16,21 +16,20 @@
   };
 
   var activeTab = 'library';
-  var lastMainTab = 'library';
   var activeFilter = 'all';
 
   var titlebar = document.getElementById('titlebar');
   var statusPill = document.getElementById('status-pill');
   var statusText = document.getElementById('status-text');
   var navTabs = document.getElementById('nav-tabs');
-  var navSlider = document.getElementById('nav-slider');
   var filterTabs = document.getElementById('filter-tabs');
-  var filterSlider = document.getElementById('filter-slider');
   var viewLibrary = document.getElementById('view-library');
   var viewWorkshop = document.getElementById('view-workshop');
   var viewSettings = document.getElementById('view-settings');
+  var shell = document.getElementById('app'), mainPane = document.querySelector('.main-pane');
+  var stage = document.getElementById('stage');
+  var ambient = window.createAmbient(document.documentElement);
   var btnTopAdjust = document.getElementById('btn-top-adjust');
-  var btnSettings = document.getElementById('btn-settings');
   var btnMonRefresh = document.getElementById('btn-mon-refresh');
   var monitorList = document.getElementById('monitor-list');
   var cardGrid = document.getElementById('card-grid');
@@ -45,12 +44,14 @@
   var workshopError = '';
   var installingIds = {};
 
-  var inspectorPane = document.querySelector('.inspector-pane');
   var inspHead = document.getElementById('insp-head');
   var inspTitle = document.getElementById('insp-title');
   var inspDesc = document.getElementById('insp-desc');
   var inspOptions = document.getElementById('insp-options');
-  var inspWidgets = document.getElementById('insp-widgets');
+  var widgetSettings = document.createElement('div');     // sits below the chosen widget in the list
+  widgetSettings.id = 'wg-settings';
+  widgetSettings.className = 'insp-options';
+  var widgetLooks = document.getElementById('wg-looks');
   var togAutoPause = document.getElementById('tog-autopause');
   var togStartup = document.getElementById('tog-startup');
   var togHideTaskbar = document.getElementById('tog-hide-taskbar');
@@ -98,7 +99,7 @@
   // ---------- Frameless Window Drag & Controls ----------
   titlebar.addEventListener('mousedown', function (e) {
     if (e.button !== 0) return;
-    if (e.target.closest('button, .seg-tabs')) return;
+    if (e.target.closest('button')) return;
     send({ type: 'windowDrag' });
   });
 
@@ -107,7 +108,9 @@
   document.getElementById('btn-close').addEventListener('click', function () { send({ type: 'windowClose' }); });
   statusPill.addEventListener('click', function () { send({ type: 'togglePause' }); });
   document.getElementById('btn-add-folder').addEventListener('click', function () { send({ type: 'addFolder' }); });
-  document.getElementById('btn-add-media').addEventListener('click', function () { send({ type: 'addMedia' }); });
+  ['btn-add-media', 'btn-lib-add'].forEach(function (id) {
+    document.getElementById(id).addEventListener('click', function () { send({ type: 'addMedia' }); });
+  });
 
   togAutoPause.addEventListener('click', function () {
     state.autoPause = !state.autoPause;
@@ -181,11 +184,8 @@
     }
   });
 
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !updateModal.hidden) {
-      dismissUpdateModal();
-    }
-  });
+  updateModal.addEventListener('cancel', function (e) { e.preventDefault(); dismissUpdateModal(); });
+  updateModal.addEventListener('close', function () { updateModal.hidden = true; });
 
   btnUbNotes.addEventListener('click', function () {
     if (pendingUpdate) {
@@ -221,8 +221,14 @@
 
   function dismissUpdateModal() {
     if (isInstallingUpdate) return;
+    updateModal.close();
     updateModal.hidden = true;
     send({ type: 'dismissUpdate' });
+  }
+
+  function showProgress(percent) {
+    updProgBar.style.width = percent + '%';
+    document.getElementById('upd-prog').setAttribute('aria-valuenow', percent);
   }
 
   function startInstallUpdate() {
@@ -233,7 +239,7 @@
     btnUpdClose.disabled = true;
     btnUbInstall.disabled = true;
     updProgWrap.hidden = false;
-    updProgBar.style.width = '5%';
+    showProgress(5);
     updProgTxt.textContent = 'Starting download...';
     send({ type: 'installUpdate' });
   }
@@ -256,6 +262,7 @@
       btnUpdClose.disabled = false;
     }
     updateModal.hidden = false;
+    if (!updateModal.open) updateModal.showModal();
   }
 
   function syncToggle(btn, on) {
@@ -263,33 +270,21 @@
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
   }
 
-  // ---------- Sliding Segmented Tabs ----------
-  function positionSlider(container, slider) {
-    var active = container.querySelector('.seg-btn.active');
-    if (!active || !slider) return;
-    slider.style.width = active.offsetWidth + 'px';
-    slider.style.transform = 'translateX(' + (active.offsetLeft - 3) + 'px)';
-  }
-
+  // ---------- Pages ----------
   function switchTab(tab) {
     activeTab = tab;
-    if (tab !== 'settings') {
-      lastMainTab = tab;
-    }
-    var onSettings = tab === 'settings';
-    btnSettings.classList.toggle('active', onSettings);
+    shell.dataset.page = tab;
     navTabs.querySelectorAll('.seg-btn').forEach(function (x) {
-      x.classList.toggle('active', !onSettings && x.dataset.tab === tab);
+      x.classList.toggle('active', x.dataset.tab === tab);
+      if (x.dataset.tab === tab) x.setAttribute('aria-current', 'page');
+      else x.removeAttribute('aria-current');
     });
-    if (navSlider) navSlider.style.opacity = onSettings ? '0' : '1';
-    if (!onSettings) positionSlider(navTabs, navSlider);
     viewLibrary.hidden = tab !== 'library';
     viewWorkshop.hidden = tab !== 'workshop';
     widgetPage.setVisible(tab === 'widgets');
-    document.getElementById('insp-theme').hidden = tab === 'widgets';
-    inspWidgets.hidden = tab !== 'widgets';
-    inspectorPane.hidden = tab !== 'library' && tab !== 'widgets';     // nothing there belongs to the other pages
     viewSettings.hidden = tab !== 'settings';
+    document.querySelectorAll('.inspector-pane [data-for]').forEach(function (x) { x.hidden = x.dataset.for !== tab; });
+    mainPane.scrollTop = document.getElementById('inspector-scroll').scrollTop = 0;
     if (tab === 'workshop') {
       if (workshopLoaded) pollWorkshop();
       else requestWorkshop(false);
@@ -298,13 +293,13 @@
 
   navTabs.addEventListener('click', function (e) {
     var b = e.target.closest('.seg-btn');
-    if (!b) return;
-    switchTab(b.dataset.tab);
+    if (b) switchTab(b.dataset.tab);
   });
 
-  btnSettings.addEventListener('click', function () {
-    switchTab(activeTab === 'settings' ? (lastMainTab || 'library') : 'settings');
-  });
+  // The title bar lies on the picture and only becomes solid when something else scrolls below it.
+  mainPane.addEventListener('scroll', function () {
+    shell.classList.toggle('scrolled', mainPane.scrollTop > (activeTab === 'library' ? stage.offsetHeight - 48 : 4));
+  }, { passive: true });
 
   var languageWrap = document.getElementById('language-wrap');
   languageWrap.addEventListener('click', function (e) {
@@ -314,7 +309,6 @@
   document.getElementById('btn-wg-adjust').addEventListener('click', function () {
     send({ type: 'startAdjustWidgets' });
   });
-  document.getElementById('btn-to-widgets').addEventListener('click', function () { switchTab('widgets'); });
 
   if (btnTopAdjust) {
     btnTopAdjust.addEventListener('click', function () {
@@ -384,14 +378,8 @@
     var b = e.target.closest('.seg-btn');
     if (!b) return;
     activeFilter = b.dataset.filter;
-    filterTabs.querySelectorAll('.seg-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
-    positionSlider(filterTabs, filterSlider);
+    filterTabs.querySelectorAll('.seg-btn').forEach(function (x) { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); });
     renderGallery();
-  });
-
-  window.addEventListener('resize', function () {
-    positionSlider(navTabs, navSlider);
-    positionSlider(filterTabs, filterSlider);
   });
 
   // ---------- Close Open Popovers ----------
@@ -404,11 +392,18 @@
       });
     }
   });
+  document.addEventListener('keydown', function (e) {
+    var open = e.key === 'Escape' && document.querySelector('.select-wrap.open');
+    if (!open) return;
+    open.classList.remove('open');
+    open.querySelector('.select-menu').hidden = true;
+    open.querySelector('[aria-haspopup]').focus();
+  });
 
   // ---------- Renderers ----------
   function renderStatus() {
     statusPill.classList.toggle('paused', !!state.paused);
-    statusText.textContent = state.paused ? (state.pausedOnBattery ? 'Paused on battery' : 'Paused') : ('Active · ' + (state.resolution || '1920×1080'));
+    statusText.textContent = state.paused ? (state.pausedOnBattery ? 'Paused on battery' : 'Paused') : 'Active';
     if (state.appVersion) appVersionEl.textContent = 'v' + state.appVersion + (state.installedChannel === 'beta' ? ' · Beta' : '') + (state.devMode ? ' · Dev' : '');
     syncToggle(togAutoPause, state.autoPause);
     syncToggle(togStartup, state.startup);
@@ -438,7 +433,9 @@
 
       var icon = document.createElement('div');
       icon.className = 'mon-icon';
-      icon.innerHTML = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2" y="3" width="14" height="9.5" rx="1.6"/><path d="M6.5 15h5M9 12.5V15" stroke-linecap="round"/></svg>';
+      icon.style.aspectRatio = m.width + ' / ' + m.height;
+      var shown = m.enabled && (state.wallpapers || []).find(function (w) { return w.id === m.theme; });
+      if (shown && shown.imageUrl) icon.style.backgroundImage = 'url("' + shown.imageUrl.replace(/"/g, '%22') + '")';
 
       var meta = document.createElement('div');
       meta.className = 'mon-meta';
@@ -475,6 +472,7 @@
       tog.className = 'toggle';
       tog.setAttribute('role', 'switch');
       tog.innerHTML = '<span class="toggle-knob"></span>';
+      tog.setAttribute('aria-label', m.label || m.device);
       syncToggle(tog, !!m.enabled);
       tog.addEventListener('click', function () {
         var next = !m.enabled;
@@ -494,42 +492,57 @@
     return (state.favorites || []).indexOf(id) >= 0;
   }
 
+  var thumbs = {};
   function renderGallery() {
     var list = (state.wallpapers || []).filter(function (w) {
       if (activeFilter === 'favorites') return isFav(w.id);
+      if (activeFilter === 'own') return !w.isBuiltIn && !w.isWorkshop;
       return true;
     });
 
     document.getElementById('lib-hint').textContent = state.runAsAdmin
-      ? 'Windows blocks drag and drop while Arkuzo runs as administrator. Use the add buttons at the bottom of Browse Workshop.'
+      ? 'Windows blocks drag and drop while Arkuzo runs as administrator. Use the Add buttons instead.'
       : 'Drop a video, picture, theme folder or .zip file anywhere in this window to add it.';
-    wpCount.textContent = list.length + (list.length === 1 ? ' theme' : ' themes');
+    wpCount.textContent = !list.length ? '' : list.length + (list.length === 1 ? ' theme' : ' themes');
     manager.update(list);
+    var focused = cardGrid.contains(document.activeElement) && document.activeElement.closest('.wp-card');
+    var focusedPart = focused && document.activeElement.className;
+    focused = focused && focused.dataset.theme;
     cardGrid.innerHTML = '';
     manager.empty(cardGrid);
+    if (!list.length && (state.wallpapers || []).length) {
+      var none = document.createElement('div');
+      none.className = 'lib-empty';
+      none.innerHTML = '<b></b><p></p>';
+      none.firstChild.textContent = activeFilter === 'favorites' ? 'No favorites yet' : 'Nothing added yet';
+      none.lastChild.textContent = activeFilter === 'favorites' ? 'Click the star on a theme to find it here.' : 'Your own videos, pictures and theme folders appear here.';
+      cardGrid.appendChild(none);
+    }
 
-    list.forEach(function (w, idx) {
+    list.forEach(function (w) {
       var active = w.id === displays.themeId();
       var badgeText = displays.badge(w.id);
       var fav = isFav(w.id);
       var card = document.createElement('div');
       card.className = 'wp-card' + (active ? ' active' : '');
-      card.style.animationDelay = (Math.min(idx, 8) * 25) + 'ms';
+      card.dataset.theme = w.id;
 
       var wrap = document.createElement('div');
       wrap.className = 'wp-thumb-wrap';
 
       if (w.imageUrl) {
-        var img = document.createElement('img');
-        img.className = 'wp-thumb';
-        img.src = w.imageUrl;
-        img.alt = w.name;
+        // The same element is used again, so a new state from the app does not make the pictures flash.
+        var img = thumbs[w.id];
+        if (!img || img.getAttribute('src') !== w.imageUrl) {
+          img = thumbs[w.id] = document.createElement('img');
+          img.className = 'wp-thumb';
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.alt = '';
+          img.src = w.imageUrl;
+        }
         wrap.appendChild(img);
       }
-
-      var scrim = document.createElement('div');
-      scrim.className = 'wp-scrim';
-      wrap.appendChild(scrim);
 
       if (badgeText) {
         var badge = document.createElement('span');
@@ -547,7 +560,8 @@
         ev.stopPropagation();
         send({ type: 'toggleFavorite', id: w.id });
       });
-      wrap.appendChild(favBtn);
+      favBtn.setAttribute('aria-label', favBtn.title);
+      favBtn.setAttribute('aria-pressed', String(fav));
 
       var meta = document.createElement('div');
       meta.className = 'wp-meta';
@@ -560,17 +574,30 @@
       au.textContent = w.author || 'Arkuzo';
       meta.appendChild(nm);
       meta.appendChild(au);
-      wrap.appendChild(meta);
-
       card.appendChild(wrap);
+      card.appendChild(meta);
       if (!manager.card(card, wrap, w)) {
+        // Covers the picture and is what the keyboard reaches. Its click is handled by the card.
+        var use = document.createElement('button');
+        use.type = 'button';
+        use.className = 'wp-use';
+        use.translate = false;
+        use.setAttribute('aria-label', w.name);
+        use.setAttribute('aria-pressed', String(active));
+        wrap.insertBefore(use, wrap.querySelector('.del-btn'));
         card.addEventListener('click', function () {
           displays.apply(w.id);
         });
       }
+      if (!card.classList.contains('picking')) wrap.appendChild(favBtn);
 
       cardGrid.appendChild(card);
     });
+    if (focused) {
+      var again = cardGrid.querySelector('[data-theme="' + CSS.escape(focused) + '"]');
+      again = again && (again.getElementsByClassName(focusedPart)[0] || again);
+      if (again) again.focus({ preventScroll: true });
+    }
 
     // Custom list in Browse Workshop tab (exclude built-in and workshop-managed themes)
     customList.innerHTML = '';
@@ -590,21 +617,39 @@
   }
 
   var lastInspId = '';
+  function showStage(url) {
+    if (stage.dataset.url === url) return;
+    stage.dataset.url = url;
+    ambient(url);
+    var old = stage.querySelectorAll('.stage-pic');
+    function drop() { old.forEach(function (x) { x.remove(); }); }
+    if (!url) return drop();
+    var pic = document.createElement('img');
+    pic.className = 'stage-pic';
+    pic.alt = '';
+    pic.onload = function () {
+      if (stage.dataset.url !== url) return pic.remove();
+      pic.classList.add('in');
+      setTimeout(drop, 400);
+    };
+    pic.onerror = function () { pic.remove(); if (stage.dataset.url === url) drop(); };
+    pic.src = url;
+    stage.insertBefore(pic, inspHead);
+  }
+
   function renderInspector() {
     var item = (state.wallpapers || []).find(function (w) { return w.id === displays.themeId(); });
+    showStage(item && item.imageUrl || '');
+    stage.classList.toggle('none', !item);
+    document.getElementById('insp-theme').classList.toggle('none', !item);
     if (!item) {
       lastInspId = '';
-      inspTitle.textContent = inspDesc.textContent = inspOptions.innerHTML = '';
+      inspDesc.textContent = inspOptions.innerHTML = '';
+      inspTitle.textContent = '';
       return;
     }
 
-    if (lastInspId !== item.id) {
-      lastInspId = item.id;
-      inspHead.style.animation = 'none';
-      void inspHead.offsetWidth;
-      inspHead.style.animation = '';
-    }
-
+    lastInspId = item.id;
     inspTitle.textContent = item.name;
     inspDesc.textContent = item.description || '';
     inspOptions.innerHTML = '';
@@ -637,7 +682,10 @@
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'select-btn';
-        btn.innerHTML = '<i class="select-dot"></i><span></span><svg class="select-chev" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        btn.setAttribute('aria-haspopup', 'true');
+        blk.classList.toggle('long', (opt.choices || []).some(function (c) { return String(c).length > 18; }));
+        btn.setAttribute('aria-label', opt.label + ': ' + String(val || ''));
+        btn.innerHTML = '<span></span><svg class="select-chev" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
         btn.querySelector('span').textContent = String(val || '');
 
         var menu = document.createElement('div');
@@ -657,6 +705,7 @@
               if (globalRainbow && globalRainbow.classList.contains('on')) globalRainbow.click();
             }
             btn.querySelector('span').textContent = ch;
+            btn.setAttribute('aria-label', opt.label + ': ' + ch);
             menu.querySelectorAll('.select-item').forEach(function (x) { x.classList.toggle('active', x === it); });
             wrap.classList.remove('open');
             menu.hidden = true;
@@ -707,6 +756,7 @@
         slider.max = max;
         slider.step = step;
         slider.value = numVal;
+        slider.setAttribute('aria-label', opt.label);
 
         var pill = document.createElement('div');
         pill.className = 'val-pill';
@@ -745,6 +795,7 @@
         tog.setAttribute('aria-checked', on ? 'true' : 'false');
         tog.innerHTML = '<span class="toggle-knob"></span>';
 
+        tog.setAttribute('aria-label', opt.label);
         if (opt.id === 'rainbow') globalRainbow = tog;
         tog.addEventListener('click', function () {
           var next = !tog.classList.contains('on');
@@ -799,8 +850,10 @@
 
         var locInp = document.createElement('input');
         locInp.type = 'text';
+        locInp.setAttribute('aria-label', opt.label);
         locInp.className = 'loc-input';
-        locInp.placeholder = 'Search city (or Auto)...';
+        locInp.setAttribute('aria-label', opt.label);
+        locInp.placeholder = 'Automatic';
         locInp.value = parsedLoc && parsedLoc.name ? parsedLoc.name : (typeof val === 'string' ? val : '');
 
         var locBtn = document.createElement('button');
@@ -865,6 +918,7 @@
         txtLbl.textContent = opt.label;
         var txtInp = document.createElement('input');
         txtInp.type = 'text';
+        txtInp.setAttribute('aria-label', opt.label);
         txtInp.className = 'loc-input';
         txtInp.value = String(val || '');
         txtInp.addEventListener('change', function () {
@@ -897,14 +951,8 @@
 
   var activeLocationPickers = {};
 
-  function renderWidgetsLink() {
-    document.querySelector('#btn-to-widgets span').textContent = document.getElementById('wg-count').textContent;
-  }
-
   function renderWidgetsInspector() {
-    renderWidgetsLink();
-    if (!inspWidgets) return;
-    inspWidgets.innerHTML = '';
+    widgetSettings.innerHTML = widgetLooks.innerHTML = '';
     var ov = state.overlay || {
       showClock: true,
       clockPosition: 'Top Right',
@@ -922,14 +970,13 @@
     };
     state.overlay = ov;
 
-    function setOv(key, val, rerender) {
+    function setOv(key, val) {
       ov[key] = val;
       send({ type: 'setOverlay', id: key, value: val });
       widgetPage.update();
-      if (rerender) renderWidgetsInspector();
     }
 
-    function addToggle(parent, label, key, rerender) {
+    function addToggle(parent, label, key) {
       var row = document.createElement('div');
       row.className = 'opt-toggle-row';
       var lbl = document.createElement('span');
@@ -941,11 +988,12 @@
       tog.className = 'toggle' + (on ? ' on' : '');
       tog.setAttribute('role', 'switch');
       tog.setAttribute('aria-checked', on ? 'true' : 'false');
+      tog.setAttribute('aria-label', label);
       tog.innerHTML = '<span class="toggle-knob"></span>';
       tog.addEventListener('click', function () {
         var next = !tog.classList.contains('on');
         syncToggle(tog, next);
-        setOv(key, next, rerender);
+        setOv(key, next);
       });
       row.appendChild(lbl);
       row.appendChild(tog);
@@ -967,8 +1015,10 @@
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'select-btn';
-      btn.innerHTML = '<i class="select-dot"></i><span></span><svg class="select-chev" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      btn.setAttribute('aria-haspopup', 'true');
+      btn.innerHTML = '<span></span><svg class="select-chev" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       btn.querySelector('span').textContent = (choices.find(function (c) { return c[0] === value; }) || choices[0])[1];
+      btn.setAttribute('aria-label', label + ': ' + btn.textContent.trim());
 
       var menu = document.createElement('div');
       menu.className = 'select-menu';
@@ -981,10 +1031,11 @@
         it.addEventListener('click', function (ev) {
           ev.stopPropagation();
           btn.querySelector('span').textContent = ch[1];
+          btn.setAttribute('aria-label', label + ': ' + ch[1]);
           menu.querySelectorAll('.select-item').forEach(function (x) { x.classList.toggle('active', x === it); });
           wrap.classList.remove('open');
           menu.hidden = true;
-          setOv(key, ch[0], false);
+          setOv(key, ch[0]);
         });
         menu.appendChild(it);
       });
@@ -1027,6 +1078,7 @@
       slider.max = max;
       slider.step = step;
       slider.value = numVal;
+      slider.setAttribute('aria-label', label);
       var pill = document.createElement('div');
       pill.className = 'val-pill';
 
@@ -1040,7 +1092,7 @@
       slider.addEventListener('input', function () {
         var v = Number(slider.value);
         sync(v);
-        setOv(key, v / (factor || 1), false);
+        setOv(key, v / (factor || 1));
       });
 
       row.appendChild(slider);
@@ -1050,16 +1102,8 @@
     }
 
     // What belongs to the selected widget only
-    var widget = widgetPage.selected(), key = widget[0], screens = widgetPage.monitors();
-    var title = document.createElement('div');
-    title.className = 'insp-head';
-    title.innerHTML = '<h2></h2><p></p>';
-    title.querySelector('h2').textContent = widget[1];
-    title.querySelector('p').textContent = widget[2];
-    inspWidgets.appendChild(title);
-    var grp = document.createElement('div');
-    grp.className = 'insp-options';
-    inspWidgets.appendChild(grp);
+    var key = widgetPage.selected()[0], screens = widgetPage.monitors(), grp = widgetSettings;
+    widgetPage.card(key).after(grp);
 
     function note(text) {
       var p = document.createElement('p');
@@ -1068,17 +1112,16 @@
       grp.appendChild(p);
     }
 
-    addToggle(grp, 'Show on the desktop', 'show' + key[0].toUpperCase() + key.slice(1), true);
     if (screens.length > 1) {
       addSelect(grp, 'Display', key + 'Monitor', screens.map(function (m) { return [m.device, m.label]; }), widgetPage.monitorOf(key).device);
     }
-    addSlider(grp, 'Size', key + 'Scale', 55, 180, 5, 100);
+    addSlider(grp, 'Size of this widget', key + 'Scale', 55, 180, 5, 100);
 
-    if (key === 'pc') addToggle(grp, 'Show the busiest programs', 'showProcesses', false);
+    if (key === 'pc') addToggle(grp, 'Show the busiest programs', 'showProcesses');
     if (key === 'gpu') note('Works with AMD, Intel and NVIDIA. Values your card does not report are left out.');
     if (key === 'agents') note('Claude Code, Codex and other coding assistants appear while they run on this PC.');
     if (key === 'music') {
-      addToggle(grp, 'Music video covers', 'musicVideo', false);
+      addToggle(grp, 'Music video covers', 'musicVideo');
       note('Click the song for controls and lyrics, or the cover for full screen. Artwork and previews come from iTunes, lyrics from LRCLIB.');
     }
     if (key === 'weather') {
@@ -1104,6 +1147,7 @@
       locRow.className = 'loc-row';
       var locInp = document.createElement('input');
       locInp.type = 'text';
+      locInp.setAttribute('aria-label', 'City');
       locInp.className = 'loc-input';
       locInp.placeholder = 'Search for a city';
       locInp.value = parsedLoc && parsedLoc.name ? parsedLoc.name : '';
@@ -1132,7 +1176,7 @@
         if (!q) {
           locMenu.hidden = true;
           locHint.textContent = 'Without a city, your internet address is used to find the place.';
-          setOv('weatherLocation', '', false);
+          setOv('weatherLocation', '');
           return;
         }
         if (q.length < 2) { locMenu.hidden = true; return; }
@@ -1158,13 +1202,13 @@
     }
 
     // The look of all widgets
-    var rule = document.createElement('div');
-    rule.className = 'insp-divider';
-    inspWidgets.appendChild(rule);
-    var all = document.createElement('div');
-    all.className = 'insp-section-head';
-    all.innerHTML = '<span>Look of all widgets</span>';
-    inspWidgets.appendChild(all);
+    var head = document.createElement('div');
+    head.className = 'looks-head';
+    head.innerHTML = '<h2><b>Look of all widgets</b><span translate="no"></span></h2>';
+    var lookName = head.querySelector('span');
+    widgetLooks.appendChild(head);
+    addSlider(head, 'Opacity', 'glassOpacity', 20, 100, 2);
+    addSlider(head, 'Size', 'widgetScale', 75, 125, 5);
     var styles = [
       'Obsidian Glass',
       'Dark Gothic',
@@ -1187,16 +1231,17 @@
       image.src = 'widgets/' + name.toLowerCase().replace(/ /g, '-') + '.png';
       image.alt = '';
       tile.appendChild(image);
-      tile.appendChild(document.createTextNode(name));
+      tile.title = name;
+      tile.setAttribute('aria-label', name);
       tile.onclick = function () {
         grid.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(tile === b)); });
+        lookName.textContent = name;
         setOv('widgetStyle', name);
       };
       grid.appendChild(tile);
     });
-    inspWidgets.appendChild(grid);
-    addSlider(inspWidgets, 'Opacity', 'glassOpacity', 20, 100, 2);
-    addSlider(inspWidgets, 'Size of all widgets', 'widgetScale', 75, 125, 5);
+    lookName.textContent = ov.widgetStyle || styles[0];
+    widgetLooks.appendChild(grid);
   }
 
   var manager = createThemeManager({
@@ -1356,18 +1401,17 @@
           b.classList.toggle('active', b.dataset.language === state.languageSetting);
           b.setAttribute('aria-pressed', String(b.dataset.language === state.languageSetting));
         });
-        displays.update(state);
-        renderStatus();
-        renderMonitors();
-        renderGallery();
-        renderInspector();
-        widgetPage.update();
-        widgetProfiles.update();
-        renderWidgetsInspector();
-        renderWidgetsLink();
-        if (workshopLoaded) renderWorkshop();
-        positionSlider(navTabs, navSlider);
-        positionSlider(filterTabs, filterSlider);
+        keepFocus(function () {
+          displays.update(state);
+          renderStatus();
+          renderMonitors();
+          renderGallery();
+          renderInspector();
+          widgetPage.update();
+          widgetProfiles.update();
+          renderWidgetsInspector();
+          if (workshopLoaded) renderWorkshop();
+        });
       } else if (m.type === 'status') {
         state.paused = !!m.paused;
         state.pausedOnBattery = !!m.pausedOnBattery;
@@ -1387,7 +1431,7 @@
         setTimeout(function () { btnCheckUpdate.textContent = 'Check for updates'; }, 2500);
       } else if (m.type === 'updateProgress') {
         updProgWrap.hidden = false;
-        updProgBar.style.width = (m.percent || 0) + '%';
+        showProgress(m.percent || 0);
         updProgTxt.textContent = m.status || '';
         if (!m.percent) {   // failed: let the user close the window or try again
           isInstallingUpdate = false;
@@ -1494,36 +1538,8 @@
     } else if (window.location.search.indexOf('previewBanner=1') !== -1) {
       pendingUpdate = previewSample;
       showUpdateBanner(previewSample);
-    } else if (window.location.search.indexOf('previewWorkshop=1') !== -1) {
-      activeTab = 'workshop';
-      navTabs.querySelectorAll('.seg-btn').forEach(function (x) { x.classList.toggle('active', x.dataset.tab === 'workshop'); });
-      positionSlider(navTabs, navSlider);
-      viewLibrary.hidden = true;
-      viewWorkshop.hidden = false;
-      workshopLoaded = true;
-      workshopItems = [
-        {
-          id: 'ArkuzoSpace',
-          name: 'Event Horizon',
-          author: 'Arkuzo',
-          description: 'Gravitationally lensed black hole with turbulent plasma and GPU bloom.',
-          imageUrl: '../wallpapers/ArkuzoSpace/image.webp',
-          installed: true
-        },
-        {
-          id: 'LiveWeather',
-          name: 'Live Weather',
-          author: 'Arkuzo',
-          description: 'Near-realistic volumetric 3D clouds synced to real-time local weather.',
-          imageUrl: '../workshop/LiveWeather/image.webp',
-          installed: false
-        }
-      ];
-      renderWorkshop();
     }
   } catch (e) {}
 
-  positionSlider(navTabs, navSlider);
-  positionSlider(filterTabs, filterSlider);
   send({ type: 'ready' });
 })();
