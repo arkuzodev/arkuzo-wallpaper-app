@@ -1,7 +1,10 @@
 # Changelog
 
 ## [1.9.1] - 2026-12-25 (Beta)
-- Calmer app window with neutral colors, less clutter and room for more themes per row
+- New app window: it takes its light from your wallpaper, all pages share one frame, and everything works with the keyboard
+- All ten widget looks reworked: one clear layout, new frames, black Dark Gothic with chrome thorns, and Y2K Chrome in silver and white only
+- Weather shows the next ten hours and the day's high and low
+- The opened music player matches the look of the widgets
 - Share widget profiles as a small file and import those of others
 - Save a problem report from Settings, without your name, email address or location
 - Alpine Lake has new mountains and forest, real lightning, sharper clouds and calmer grass

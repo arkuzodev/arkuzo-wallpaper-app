@@ -119,7 +119,7 @@ window.createWidgetPage = function (app) {
 
   function post() {
     if (!frameReady) return;
-    var cfg = Object.assign({}, app.overlay(), { language: app.language() });
+    var cfg = Object.assign({}, app.overlay(), { language: app.language(), picture: app.picture(device) });
     WIDGETS.forEach(function (w) {
       var m = monitorOf(w[0]);
       if (m && m.device !== device) cfg[showKey(w[0])] = false;

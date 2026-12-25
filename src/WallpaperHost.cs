@@ -125,6 +125,8 @@ namespace Arkuzo
                     _overlayJsCache = File.ReadAllText(overlayPath, Encoding.UTF8);
                     string musicPath = Path.Combine(_store.AppDir, "ui", "music.js");
                     if (File.Exists(musicPath)) _overlayJsCache = File.ReadAllText(musicPath, Encoding.UTF8) + "\n" + _overlayJsCache;
+                    string ambientPath = Path.Combine(_store.AppDir, "ui", "ambient.js");
+                    if (File.Exists(ambientPath)) _overlayJsCache = File.ReadAllText(ambientPath, Encoding.UTF8) + "\n" + _overlayJsCache;
                     string scalePath = Path.Combine(_store.AppDir, "ui", "render-scale.js");
                     if (File.Exists(scalePath)) _overlayJsCache = File.ReadAllText(scalePath, Encoding.UTF8) + "\n" + _overlayJsCache;
                 }
@@ -772,6 +774,10 @@ namespace Arkuzo
                 if (GetWidgetSurface(key) != s) copy["show" + char.ToUpperInvariant(key[0]) + key.Substring(1)] = false;
             }
             copy["language"] = Lang.Current;
+            // The widgets take their accent from the theme's picture, which lies next to its page.
+            WallpaperItem item = s.Item;
+            if (item != null && !string.IsNullOrEmpty(item.ImageFile) && Path.GetDirectoryName(item.ImageFile) == item.FolderPath)
+                copy["picture"] = Uri.EscapeDataString(Path.GetFileName(item.ImageFile));
             return copy;
         }
 
