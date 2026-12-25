@@ -27,23 +27,16 @@ namespace Arkuzo
         {
             if (args.Length == 1 && args[0] == UpdateInstaller.HelperArg)
             {
-                UpdateInstaller.Apply();
+                MakeDpiAware();
+                using (IDisposable window = SetupForm.WhileUpdating())
+                {
+                    UpdateInstaller.Restarting = window.Dispose;
+                    UpdateInstaller.Apply();
+                }
                 return;
             }
 
-            try
-            {
-                // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
-                if (!SetProcessDpiAwarenessContext(new IntPtr(-4)))
-                {
-                    SetProcessDPIAware();
-                }
-            }
-            catch
-            {
-                try { SetProcessDPIAware(); } catch { }
-            }
-
+            MakeDpiAware();
             foreach (string arg in args)
             {
                 int pid;
@@ -105,6 +98,18 @@ namespace Arkuzo
                 }
             }
 
+            string exe = Application.ExecutablePath;
+            if (!noUpdate && !bootstrapOnly && !startMinimized && Setup.IsNew(AppDomain.CurrentDomain.BaseDirectory))
+            {
+                string installed = Bootstrap.SetUp(exe);
+                if (installed == null || !string.Equals(installed, exe, StringComparison.OrdinalIgnoreCase))
+                {
+                    mutex.Dispose();        // or the installed one would take this one for a running Arkuzo
+                    if (installed != null) Elevation.OpenAsUser(installed);
+                    return;
+                }
+            }
+
             bool ready = noUpdate
                 ? Bootstrap.EnsureWebView2Only(AppDomain.CurrentDomain.BaseDirectory)
                 : Bootstrap.EnsureRuntimeFiles(AppDomain.CurrentDomain.BaseDirectory);
@@ -132,11 +137,28 @@ namespace Arkuzo
             GC.KeepAlive(mutex);
         }
 
+        private static void MakeDpiAware()
+        {
+            try
+            {
+                // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+                if (!SetProcessDpiAwarenessContext(new IntPtr(-4)))
+                {
+                    SetProcessDPIAware();
+                }
+            }
+            catch
+            {
+                try { SetProcessDPIAware(); } catch { }
+            }
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void RunApp(bool startMinimized, bool noUpdate)
         {
             WallpaperStore store = new WallpaperStore();
             store.Load();
+            if (!noUpdate) Setup.Remember(store.AppDir);
             Lang.Use(store.Language, store.AppDir);
 
             if (store.RunAsAdmin && !Elevation.IsAdmin)

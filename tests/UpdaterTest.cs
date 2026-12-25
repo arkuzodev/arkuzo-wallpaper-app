@@ -60,6 +60,7 @@ namespace Arkuzo
                 TestOffers();
                 TestWorkshop();
                 TestBootstrap();
+                TestSetup();
                 TestConfirmation();
                 TestUpdates();
             }
@@ -400,6 +401,58 @@ namespace Arkuzo
                 Check("the way it should" + how, blocked, Requested("/gh/archive"));
                 Check("and leaves other files alone" + how, "my unsaved work", Read("src\\Program.cs"));
             }
+        }
+
+        private static void TestSetup()
+        {
+            Setup.DataDir = Path.Combine(Root, "Setup data");
+            Setup.StartMenu = Path.Combine(Root, "Start menu");
+            Directory.CreateDirectory(Setup.StartMenu);
+            string download = Path.Combine(Root, "Downloads"), exe = Path.Combine(download, "Arkuzo.exe"), apps = Path.Combine(Root, "Apps");
+            Directory.CreateDirectory(download);
+            File.WriteAllText(exe, "the program");
+            Check("a lone Arkuzo.exe is new", true, Setup.IsNew(download));
+            Check("  and nothing is installed", null, Setup.Find(""));
+            Check("its own folder is kept", download, Setup.FolderFor(download));
+            File.WriteAllText(Path.Combine(download, "holiday.txt"), "");
+            Check("a folder with other files gets a folder of its own", download + "\\Arkuzo", Setup.FolderFor(" \"" + download + "\" "));
+            Check("a new folder is taken as it is", apps, Setup.FolderFor(apps));
+            foreach (string wrong in new string[] { "", null, "Arkuzo", "\\Arkuzo", "C:\\a|b", "Q:\\" })
+            {
+                bool refused = false;
+                try { Setup.FolderFor(wrong); } catch (Exception) { refused = true; }
+                Check("not a folder: " + (wrong ?? "null"), true, refused);
+            }
+
+            PublishVersion("2.0.0", "confirm");
+            string target = Setup.FolderFor(download);
+            int last = 0;
+            PointToServer(1);       // nobody answers there
+            bool failed = false;
+            try { Setup.Install(target, exe, delegate { }); } catch (Exception) { failed = true; }
+            Check("a setup without internet fails", true, failed && !Setup.IsInstalled(target) && Setup.Find("") == null);
+            PointToServer(_port);
+            Directory.CreateDirectory(target);
+            foreach (string dll in new string[] { "Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll" }) File.WriteAllText(Path.Combine(target, dll), "");     // these come from nuget.org
+            Setup.Install(target, exe, delegate(string status, int percent) { last = percent; });
+            Check("the setup fetches Arkuzo", true, Setup.IsInstalled(target) && last == 100);
+            Check("  copies the program", "the program", File.ReadAllText(Path.Combine(target, "Arkuzo.exe")));
+            Check("  leaves the download alone", 3, Directory.GetFileSystemEntries(download).Length);
+            // Not from the folder above: Windows takes no shortcut to a path with the text %TEMP% in it.
+            string odd = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "J\u00F6rg \u0416 100% ^x!", "Arkuzo.exe"), link = Path.Combine(Setup.StartMenu, "Arkuzo.lnk");
+            Directory.CreateDirectory(Path.GetDirectoryName(odd));
+            File.WriteAllText(odd, "");
+            Setup.AddToStartMenu(odd);
+            string raw = File.Exists(link) ? Encoding.Unicode.GetString(File.ReadAllBytes(link)) + Encoding.Unicode.GetString(File.ReadAllBytes(link), 1, (int)new FileInfo(link).Length - 1) : "";
+            Check("  and can be found in the Start menu", true, raw.Contains("\u0416 100% ^x!"));
+            Directory.Delete(Path.GetDirectoryName(odd), true);
+            Check("the next download finds it", target, Setup.Find(""));
+            File.Delete(Path.Combine(Setup.DataDir, "install-folder.txt"));
+            Check("  also by the autostart of an older version", target, Setup.Find("\"" + target + "\\Arkuzo.exe\" --minimized"));
+            Check("  but not by one that leads nowhere", null, Setup.Find("\"C:\\gone\\Arkuzo.exe\" --minimized"));
+            Setup.Remember(target + "\\");
+            Check("a start notes its folder", target, Setup.Find(null));
+            Check("an installation is not new, even without its page", false, Setup.IsNew(target));
         }
 
         private static void TestConfirmation()

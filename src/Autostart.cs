@@ -16,15 +16,21 @@ namespace Arkuzo
 
         public static bool IsEnabled()
         {
+            return Command().Length > 0 || HasTask();
+        }
+
+        /// <summary>What Windows runs when the user signs in, or an empty text.</summary>
+        public static string Command()
+        {
             try
             {
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKey, false))
                 {
-                    if (key != null && !string.IsNullOrEmpty(Convert.ToString(key.GetValue(Name)))) return true;
+                    if (key != null) return Convert.ToString(key.GetValue(Name)) ?? "";
                 }
             }
             catch (Exception ex) { Log.Write("Autostart", ex); }
-            return HasTask();
+            return "";
         }
 
         /// <summary>False when Windows refused: only an administrator may change the task.</summary>

@@ -30,6 +30,9 @@ namespace Arkuzo
         // Copied last: until then an interrupted update still counts as the old version and is offered again.
         private static readonly string[] Last = { "version.json", "VERSION", "Arkuzo.exe" };
 
+        /// <summary>Called when the files are in place and an Arkuzo is about to start.</summary>
+        internal static Action Restarting;
+
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -142,6 +145,7 @@ namespace Arkuzo
                 Install(newDir, appDir, backupDir, touched);
                 WriteState(appDir, "pending", version, null, null);
                 started = Run(exe, "");
+                if (Restarting != null) Restarting();
                 if (!StartsWell(started, appDir, version, (bool)plan["confirmsStart"], (int)plan["startTimeoutMs"])) problem = "it did not start properly";
             }
             catch (Exception ex)

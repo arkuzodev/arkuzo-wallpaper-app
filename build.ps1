@@ -29,6 +29,8 @@ $args = @(
   "/optimize+",
   "/out:$outExe",
   "/win32icon:$ico",
+  "/resource:$root\assets\setup.jpg,setup.jpg",
+  "/resource:$root\assets\setup-logo.png,setup-logo.png",
   "/reference:System.dll",
   "/reference:System.Core.dll",
   "/reference:System.Drawing.dll",

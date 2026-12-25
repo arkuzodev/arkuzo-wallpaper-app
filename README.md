@@ -31,7 +31,7 @@
 
 | Feature | How Arkuzo Does It |
 |---|---|
-| **Single-EXE Bootstrap** | `Arkuzo.exe` (about 400 KB) automatically downloads `WebView2Loader.dll`, `Microsoft.Web.WebView2.Core.dll`, and repo assets on first launch — zero installer required. |
+| **Single-EXE Setup** | `Arkuzo.exe` (about 500 KB) is its own installer: on a new PC it asks for a folder and downloads `WebView2Loader.dll`, `Microsoft.Web.WebView2.Core.dll`, and repo assets. If Arkuzo is already installed, it opens that one. |
 | **Zero-Lag Gaming** | Universal `requestAnimationFrame` freeze gate pauses animations when fullscreen games, borderless fullscreen apps, or maximized windows cover the screen (~0.02% 3D GPU) while keeping the static wallpaper visible. |
 | **Single Shared WebView2** | One shared `CoreWebView2Environment`; the Manager UI disposes its WebView2 controller when hidden to the system tray. |
 | **Desktop Widgets** | **Clock**, **PC statistics**, **Graphics card** (AMD, Intel, NVIDIA), **Weather** with the next hours, **AI agents** and **Music player** on *any* wallpaper, in ten styles, each freely resizable. The Widgets page shows them all with switches and a live preview. |
@@ -115,9 +115,10 @@ Install more themes from `workshop/` on GitHub, or add your own HTML, WebGL or O
 
 ## Quick Start
 
-1. Download **`Arkuzo.exe`** from the [latest release](https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest) (or copy it into any folder).
+1. Download **`Arkuzo.exe`** from the [latest release](https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest).
 2. Double-click **`Arkuzo.exe`**.
-   - On first run from a standalone EXE, `Bootstrap.cs` fetches the WebView2 runtime DLLs and latest `ui/` + `wallpapers/` assets from `main`.
+   - Choose a folder. The setup fetches the WebView2 runtime DLLs and the latest `ui/` + `wallpapers/` from `main`, copies `Arkuzo.exe` there and adds it to the Start menu. The downloaded file is no longer needed.
+   - To remove Arkuzo, turn off **Start with Windows**, quit it from the tray, and delete its folder, the Start menu entry and `%LocalAppData%\Arkuzo`.
 3. **Arkuzo Space** launches behind your desktop icons immediately, and Arkuzo sits quietly in your system tray.
 
 > **Requirements:** Windows 10/11, .NET Framework 4.8 (built into Windows), and Microsoft Edge WebView2 Runtime (pre-installed on Windows 11).
@@ -133,9 +134,10 @@ Every wallpaper in Arkuzo—pre-installed, Workshop, or imported—supports opti
 - **Graphics card**: Load, memory, temperature, fan and power for AMD, Intel and NVIDIA. Values a card does not report are left out.
 - **AI agents**: Coding assistants that are running on this PC.
 - **Music player**: Current song with controls and lyrics.
+- **Profile switcher**: Your saved widget profiles as buttons on the desktop. A click changes to one, and the switcher stays where it is.
 - **Weather**: Current temperature, conditions, feels-like, wind, humidity, the day's high and low, and the next ten hours as a line with chance of rain, via Open-Meteo (30-min cache) with a built-in **City Search** and **Device Location** button.
 
-Switch widgets on and off on the **Widgets** page and drag them into place in its preview, or click **Arrange on the desktop** to reveal your live desktop wallpaper with interactive drag bounds, snap guides, and per-widget corner/scroll-wheel resizing. Click **Finish** to lock your layout.
+Switch widgets on and off on the **Widgets** page and drag them into place in its preview, where they snap to the rim, the middle and each other, or click **Arrange on the desktop** to reveal your live desktop wallpaper with interactive drag bounds, snap guides, and per-widget corner/scroll-wheel resizing. Click **Finish** to lock your layout.
 
 ---
 
