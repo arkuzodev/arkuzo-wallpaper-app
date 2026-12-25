@@ -128,7 +128,7 @@ Install more themes from `workshop/` on GitHub, or add your own HTML, WebGL or O
 
 Every wallpaper in Arkuzo—pre-installed, Workshop, or imported—supports optional **Desktop Widgets**:
 
-- **Clock**: Clean time & date typography with automatic left/center/right alignment based on screen position.
+- **Clock**: Clean time & date typography with automatic left/center/right alignment based on screen position. Twenty clock styles, from thin and serif digits to a flip board, a dial and the time in words, with your color, 12 or 24 hours and an optional date.
 - **PC Statistics**: Native C# telemetry for CPU, RAM, GPU load & temperature, Network throughput, Disk free space, and optional Top Processes.
 - **Graphics card**: Load, memory, temperature, fan and power for AMD, Intel and NVIDIA. Values a card does not report are left out.
 - **AI agents**: Coding assistants that are running on this PC.
@@ -151,7 +151,7 @@ Switch widgets on and off on the **Widgets** page and drag them into place in it
 
 These themes come with the app:
 
-- [Glasshouse](wallpapers/Glasshouse/) — An overgrown Victorian greenhouse above a flooded floor. Light follows the clock and rain, snow, fog and storms follow your local weather, or set both yourself.
+- [Glasshouse](wallpapers/Glasshouse/) — An overgrown Victorian greenhouse above a flooded floor. Light follows the clock and rain, snow, fog and storms follow your local weather, or set both yourself. The fountain can be switched off.
 - [Arkuzo Space](wallpapers/ArkuzoSpace/) — A black hole bends the Milky Way behind its glowing disk. Four scenes, each with its own view and sky.
 - [Ember Tide](wallpapers/EmberTide/) — Breakers burst against sea stacks and waterfalls run down a basalt cliff in a rainstorm, at first light or under the moon. The glowing ring can beat with your music or be switched off.
 - [Last Train](wallpapers/LastTrain/) — A red train crosses a snowy alpine valley. Light and weather can follow your day, from blue hour to a moonlit night or a snowstorm.

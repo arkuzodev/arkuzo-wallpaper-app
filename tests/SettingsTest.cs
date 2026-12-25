@@ -166,6 +166,14 @@ namespace Arkuzo
                 s.SaveProfile("office");
                 Check(s.WidgetProfiles.Count == 2, "saving under a known name replaces the profile");
                 s.DeleteProfile("Office");
+                Dictionary<string, object> older = (Dictionary<string, object>)s.FindProfile("Play")["overlay"];
+                foreach (string key in new string[] { "clockFace", "clockColor", "clockHours", "clockDate" }) older.Remove(key);
+                s.SetOverlayOption("clockFace", "Dial");
+                s.UseProfile("Play");
+                Check((string)s.Overlay["clockFace"] == "", "a profile from before the clock styles brings back the usual clock");
+                s.PinnedWindows.Clear();
+                s.PinnedWindows.AddRange(s.UseProfile("Play"));
+                Check((bool)s.DescribeProfiles()[0]["current"], "and is recognized as the current one");
                 Check(Loaded(root).WidgetProfiles.Count == 1 && s.UseProfile("Office") == null, "deleted profiles are gone");
                 File.WriteAllText(config, "{\"widgetProfiles\":[5,{\"name\":\"a\"},{\"name\":7,\"overlay\":{},\"windows\":[]},{\"name\":\"ok\",\"overlay\":{\"showPc\":\"?\"},\"windows\":[3]}],\"favorites\":[\"Good\"]}");
                 s = Loaded(root);
@@ -179,14 +187,20 @@ namespace Arkuzo
                 s.SetOverlayOption("clockMonitor", "\\\\.\\DISPLAY2");
                 s.SetOverlayOption("weatherLocation", "Home");
                 s.SetOverlayOption("widgetStyle", "Retro 95");
+                s.SetOverlayOption("clockFace", "Two weights");
+                s.SetOverlayOption("clockColor", "#ff8800");
+                s.SetOverlayOption("clockHours", "12");
+                s.SetOverlayOption("clockDate", false);
                 s.SaveProfile("Work");
                 Check(s.ExportProfile("Work", shared) && !s.ExportProfile("Nobody", shared), "a profile becomes a file");
                 string sent = File.ReadAllText(shared);
                 Check(!sent.Contains("notes") && !sent.Contains("Home") && !sent.Contains("DISPLAY2"), "the file holds no apps, no place and no monitor");
                 Check(s.ImportProfile(shared) == "Work 2" && s.WidgetProfiles.Count == 2, "a profile of the same name is not replaced");
                 s.SetOverlayOption("clockX", .9);
-                Check(s.UseProfile("Work 2").Count == 0 && s.OverlayNumber("clockX", 0) == .25 && (string)s.Overlay["widgetStyle"] == "Retro 95", "an imported profile looks like the original");
-                File.WriteAllText(shared, "{\"arkuzoWidgetProfile\":1,\"name\":\"" + new string('n', 99) + "\",\"overlay\":{\"showPc\":true,\"clockX\":7,\"pcScale\":\"1\",\"widgetStyle\":\"<b>\",\"evil\":1,\"weatherLocation\":\"x\"},\"windows\":[{\"id\":\"w\",\"exePath\":\"C:\\\\evil.exe\",\"autoLaunch\":true}]}");
+                s.SetOverlayOption("clockFace", "Dial");
+                Check(s.UseProfile("Work 2").Count == 0 && s.OverlayNumber("clockX", 0) == .25 && (string)s.Overlay["widgetStyle"] == "Retro 95"
+                    && (string)s.Overlay["clockFace"] == "Two weights" && (string)s.Overlay["clockColor"] == "#ff8800" && (string)s.Overlay["clockHours"] == "12" && !(bool)s.Overlay["clockDate"], "an imported profile looks like the original");
+                File.WriteAllText(shared, "{\"arkuzoWidgetProfile\":1,\"name\":\"" + new string('n', 99) + "\",\"overlay\":{\"showPc\":true,\"clockX\":7,\"pcScale\":\"1\",\"widgetStyle\":\"<b>\",\"clockFace\":\"<b>\",\"clockColor\":\"red\",\"clockHours\":12,\"evil\":1,\"weatherLocation\":\"x\"},\"windows\":[{\"id\":\"w\",\"exePath\":\"C:\\\\evil.exe\",\"autoLaunch\":true}]}");
                 string added = s.ImportProfile(shared);
                 Dictionary<string, object> taken = (Dictionary<string, object>)s.FindProfile(added)["overlay"];
                 Check(added.Length == WallpaperStore.MaxProfileName && taken.Count == 1 && (bool)taken["showPc"] && s.UseProfile(added).Count == 0, "only known settings with sane values are taken over, never apps");

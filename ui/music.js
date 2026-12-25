@@ -818,7 +818,7 @@ window.createGalaxyMusic = function (shadow, slot) {
   document.addEventListener('visibilitychange', lifecycle);
   window.arkuzo?.onPause(value => { paused = value; lifecycle(); });
   renderMedia();
-  return {place, configure(cfg) {
+  return {place, media: () => live.media, configure(cfg) {
     if (german !== (cfg.language === 'de')) {
       german = !german;
       npEl.setAttribute('aria-label', say('Now playing', 'Läuft gerade'));

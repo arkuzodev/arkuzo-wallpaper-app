@@ -1,7 +1,7 @@
 """Quality presets: what Balanced and Low change in every bundled theme, and that widgets, layout and High stay as they are.
 
 Pass a folder to also save 1080p screenshots there."""
-import functools, http.server, json, sys, threading
+import base64, functools, http.server, json, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -143,6 +143,19 @@ def blank(page):
     return len(png) < 6000
 
 
+def snapshot(page):
+    """How far the still for the Widgets page is from the screen (0-255), or None if there is none."""
+    url = page.evaluate("new Promise(r => arkuzo.picture(r))")
+    if not url: return None
+    page.evaluate("document.getElementById('arkuzo-global-overlay-host').style.visibility = 'hidden'")
+    screen = 'data:image/png;base64,' + base64.b64encode(page.screenshot()).decode()
+    page.evaluate("document.getElementById('arkuzo-global-overlay-host').style.visibility = ''")
+    return round(page.evaluate("""async urls => {
+      const [a, b] = await Promise.all(urls.map(async u => { const i = Object.assign(new Image, {src: u}); await i.decode(); const c = new OffscreenCanvas(32, 18).getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(i, 0, 0, 32, 18); return c.getImageData(0, 0, 32, 18).data; }));
+      return a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
+    }""", [url, screen]), 1)
+
+
 def theme(browser, name, resolution, rate, factor):
     label = f'{name.split("/")[1]} at {round(factor * 100)}%'
     ctx = browser.new_context(viewport={'width': 1920, 'height': 1080}, device_scale_factor=factor)
@@ -153,6 +166,11 @@ def theme(browser, name, resolution, rate, factor):
     high = state(page); high_fps = fps(page)
     check(f'{label}: High is as before', high == before, (high['size'], f'{high_fps} FPS'))
     check(f'{label}: all widgets are shown', high['widgets'] == 5 and high['card'] and high['dpr'] == factor, high['widgets'])
+    off = snapshot(page)
+    check(f'{label}: the still is the wallpaper', off is not None and off < 12, off)
+    page.evaluate("emit({type:'pause',paused:true})"); page.wait_for_timeout(300)
+    page.evaluate("window.got = null; arkuzo.picture(u => got = u); setTimeout(() => emit({type:'pause',paused:false}), 100)"); page.wait_for_timeout(1700)
+    check(f'{label}: a covered wallpaper gives one too', page.evaluate('got && got.length') )
     folder = shots if factor == 1 else None
     if folder: page.screenshot(path=folder / f'{name.split("/")[1]}-high.png')
     sizes = {}

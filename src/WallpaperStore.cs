@@ -120,6 +120,10 @@ namespace Arkuzo
         {
             Dictionary<string, object> d = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
             d["showClock"] = true;
+            d["clockFace"] = "";
+            d["clockColor"] = "";
+            d["clockHours"] = "24";
+            d["clockDate"] = true;
             d["clockX"] = 0.82;
             d["clockY"] = 0.04;
             d["clockScale"] = 1.0;

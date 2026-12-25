@@ -17,13 +17,13 @@ window.createWidgetPage = function (app) {
     ['agents', 'AI agents', 'Coding assistants that are running'],
     ['music', 'Music player', 'Current song, controls and lyrics']
   ];
-  var WIDTH = 1920;
   var view = document.getElementById('view-widgets');
   var stage = document.getElementById('wg-stage'), cards = document.getElementById('wg-cards');
   var count = document.getElementById('wg-count'), screens = document.getElementById('wg-screens');
   var place = document.getElementById('wg-display');
   var frame = null, loading = 0, frameReady = false, bounds = {}, boxes = {}, tiles = {};
   var selected = 'clock', device = '';
+  var live = {}, pictures = {}, asking = 0, late = 0, turns = 0;      // what the desktop shows, per display
 
   function showKey(key) { return 'show' + key[0].toUpperCase() + key.slice(1); }
   function isOn(key) { return !!app.overlay()[showKey(key)]; }
@@ -85,21 +85,73 @@ window.createWidgetPage = function (app) {
   });
 
   // ---------- the desktop preview ----------
-  function height() {
-    var m = monitors().find(function (x) { return x.device === device; }) || primary();
-    return m && m.width ? Math.round(WIDTH * m.height / m.width) : 1080;
+  // As large as the page on the desktop. With Windows scaling that is less than the display has pixels.
+  function size() {
+    var m = monitors().find(function (x) { return x.device === device; }) || primary(), now = live[device];
+    if (now && now.w > 0 && now.h > 0) return now;
+    return m && m.width ? { w: m.width, h: m.height } : { w: 1920, h: 1080 };
+  }
+
+  function pictureKey() { return device + '|' + app.theme(device); }
+
+  // Asks the desktop what it shows. The still of the wallpaper follows its weather and daylight more slowly,
+  // and only the first one may wake a covered wallpaper.
+  function ask() {
+    clearTimeout(asking);
+    var first = !(pictureKey() in pictures);
+    if (first) turns = 0;
+    var song = live[device] && live[device].music;
+    if (!document.hidden && device) app.ask(device, turns++ % 5 === 0, first, song && song.cover && song.coverVersion || -1);
+    asking = setTimeout(ask, 2000);
+  }
+
+  function receive(m) {
+    if (!asking) return;
+    if (m.type === 'widgetPicture') {
+      var key = m.device + '|' + m.theme;
+      pictures[key] = /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(m.picture) ? m.picture : pictures[key] || '';
+      paint();
+      return;
+    }
+    var was = live[m.device] || {}, song = m.music;
+    if (song && !song.cover && was.music && was.music.coverVersion === song.coverVersion) song.cover = was.music.cover;
+    live[m.device] = m;
+    if (m.device !== device) return;
+    if (was.w !== m.w || was.h !== m.h) shape();
+    reveal();
+    if (frameReady) frame.contentWindow.postMessage(m, '*');
+  }
+
+  // Examples would flash up and jump, so the widgets wait a moment for the desktop.
+  function reveal() {
+    if (frame && bounds.clock && (live[device] || !late)) frame.classList.add('ready');
+  }
+
+  function paint() {
+    var picture = pictures[pictureKey()] || app.picture(device);
+    stage.style.backgroundImage = picture ? 'url("' + picture.replace(/"/g, '%22') + '")' : '';
+  }
+
+  function shape() {
+    var s = size();
+    stage.style.aspectRatio = s.w + ' / ' + s.h;
+    stage.parentNode.style.setProperty('--shape', s.w / s.h);
+    if (!frame) return;
+    frame.style.width = s.w + 'px';
+    frame.style.height = s.h + 'px';
+    fit();
   }
 
   function move(key, x, y, done) {
-    var b = bounds[key];
-    app.set(key + 'X', Math.max(0, Math.min(1 - b.w / WIDTH, x / WIDTH)), !done);
-    app.set(key + 'Y', Math.max(0, Math.min(1 - b.h / height(), y / height())), !done);
+    var b = bounds[key], s = size();
+    app.set(key + 'X', Math.max(0, Math.min(1 - b.w / s.w, x / s.w)), !done);
+    app.set(key + 'Y', Math.max(0, Math.min(1 - b.h / s.h, y / s.h)), !done);
     post();
   }
 
   function drag(key, e) {
     if (e.button) return;
-    var b = bounds[key], box = boxes[key], k = WIDTH / stage.clientWidth;
+    var b = bounds[key], box = boxes[key], k = size().w / stage.clientWidth;
     var dx = b.x - e.clientX * k, dy = b.y - e.clientY * k, sx = e.clientX, sy = e.clientY, moved = false;
     box.setPointerCapture(e.pointerId);
     function on(ev) {
@@ -125,24 +177,24 @@ window.createWidgetPage = function (app) {
       var m = monitorOf(w[0]);
       if (m && m.device !== device) cfg[showKey(w[0])] = false;
     });
-    frame.contentWindow.postMessage(cfg, '*');
+    frame.contentWindow.postMessage({ type: 'config', data: cfg }, '*');
   }
 
   function placeBoxes() {
-    var h = height();
+    var s = size();
     WIDGETS.forEach(function (w) {
       var b = bounds[w[0]], box = boxes[w[0]];
       box.hidden = !b || !b.visible;
       if (box.hidden) return;
-      box.style.left = b.x / WIDTH * 100 + '%';
-      box.style.top = b.y / h * 100 + '%';
-      box.style.width = b.w / WIDTH * 100 + '%';
-      box.style.height = b.h / h * 100 + '%';
+      box.style.left = b.x / s.w * 100 + '%';
+      box.style.top = b.y / s.h * 100 + '%';
+      box.style.width = b.w / s.w * 100 + '%';
+      box.style.height = b.h / s.h * 100 + '%';
     });
   }
 
   function fit() {
-    if (frame && stage.clientWidth) frame.style.transform = 'scale(' + stage.clientWidth / WIDTH + ')';
+    if (frame && stage.clientWidth) frame.style.transform = 'scale(' + stage.clientWidth / size().w + ')';
   }
   new ResizeObserver(fit).observe(stage);
 
@@ -150,10 +202,11 @@ window.createWidgetPage = function (app) {
     if (!frame || e.source !== frame.contentWindow || !e.data) return;
     if (e.data.type === 'widgetPreviewReady') {
       frameReady = true;
+      if (live[device]) frame.contentWindow.postMessage(live[device], '*');
       post();
     } else if (e.data.type === 'widgetBounds') {
       bounds = e.data.bounds;
-      frame.classList.add('ready');
+      reveal();
       placeBoxes();
     }
   });
@@ -189,19 +242,17 @@ window.createWidgetPage = function (app) {
     var here = all.find(function (m) { return m.device === device; });
     place.textContent = here ? here.label + ' · ' + here.width + '×' + here.height : '';
     place.hidden = !here;
-    var picture = app.picture(device);
-    stage.style.aspectRatio = WIDTH + ' / ' + height();
-    stage.parentNode.style.setProperty('--shape', WIDTH / height());
-    stage.style.backgroundImage = picture ? 'url("' + picture.replace(/"/g, '%22') + '")' : '';
+    paint();
+    shape();
+    if (asking && !(pictureKey() in pictures && live[device])) ask();
     if (!frame) return;
-    frame.style.height = height() + 'px';
-    fit();
     post();
     placeBoxes();
   }
 
   return {
     update: render,
+    receive: receive,
     card: function (key) { return tiles[key]; },
     selected: function () { return WIDGETS.find(function (w) { return w[0] === selected; }); },
     monitorOf: monitorOf,
@@ -210,12 +261,21 @@ window.createWidgetPage = function (app) {
     setVisible: function (visible, wait) {
       view.hidden = !visible;
       clearTimeout(loading);
+      if (visible && !asking) {
+        pictures = {};
+        late = setTimeout(function () { late = 0; reveal(); }, 1500);
+        ask();
+      } else if (!visible) {
+        clearTimeout(asking);
+        clearTimeout(late);
+        asking = late = 0;
+        live = {};
+      }
       if (visible && !frame) loading = setTimeout(function () {
         frame = document.createElement('iframe');
         frame.src = 'widget-preview.html';
         frame.tabIndex = -1;
         frame.setAttribute('aria-hidden', 'true');
-        frame.style.width = WIDTH + 'px';
         stage.insertBefore(frame, stage.firstChild);
         render();
       }, wait);

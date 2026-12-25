@@ -233,6 +233,10 @@
   // Widgets stay off until the host says which monitor each one belongs to.
   var ovCfg = {
     showClock: false,
+    clockFace: '',
+    clockColor: '',
+    clockHours: '24',
+    clockDate: true,
     clockX: 0.82,
     clockY: 0.04,
     clockScale: 1.0,
@@ -263,7 +267,7 @@
   var hostEl = null;
   var shadow = null, musicSlot, music, ambient;
   var clockSlot = null, pcSlot = null, weatherSlot = null, agentsSlot = null, gpuSlot = null;
-  var clockEl = null, clockTimeEl = null, clockDateEl = null;
+  var clockEl = null, faceEl = null, face = '', clockTimeEl = null, clockDateEl = null;
   var pcEl = null, pcSubEl = null, pcBodyEl = null;
   var weatherEl = null, wIconEl = null, wTempEl = null, wCondEl = null, wLocEl = null, wFeelsEl = null, wWindEl = null, wHumEl = null, wRangeEl = null, wHoursEl = null;
   var gpuEl = null, gpuSubEl = null, gpuBodyEl = null;
@@ -392,9 +396,10 @@
     shadow = hostEl.attachShadow({ mode: 'open' });
 
     var st = document.createElement('style');
-    st.textContent = OVERLAY_CSS;
+    st.textContent = OVERLAY_CSS + (window.arkuzoClock ? window.arkuzoClock.css : '');
     shadow.appendChild(st);
     registerWidgetFonts();
+    if (window.arkuzoClock) window.arkuzoClock.fonts(widgetAssetUrl);
     var skin = document.createElement('link');
     skin.id = 'widget-skins';
     skin.rel = 'stylesheet';
@@ -411,6 +416,7 @@
     clockTimeEl = clockEl.querySelector('.ov-clock-time');
     clockDateEl = clockEl.querySelector('.ov-clock-date');
     clockSlot.appendChild(clockEl);
+    faceEl = document.createElement('div');
     shadow.appendChild(clockSlot);
 
     // 2. PC Statistics slot
@@ -508,16 +514,23 @@
     return true;
   }
 
-  var lastTimeStr = '', lastDateStr = '';
+  var lastTimeStr = '', lastDateStr = '', lastFace = '';
   function tickClock() {
     if (!mounted || !ovCfg.showClock) return;
     var d = new Date();
-    var t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    var hour = ovCfg.clockHours === '12' ? String(d.getHours() % 12 || 12) : String(d.getHours()).padStart(2, '0');
+    var t = hour + ':' + String(d.getMinutes()).padStart(2, '0');
+    var ds = ovCfg.clockDate === false ? '' : d.toLocaleDateString(german ? 'de' : /^en/.test(navigator.language) ? undefined : 'en', { weekday: 'long', month: 'short', day: 'numeric' });
+    if (face) {
+      var now = [face, d.getHours(), t, ds, ovCfg.clockColor, german].join('|');
+      if (now !== lastFace) window.arkuzoClock.draw(faceEl, face, d, hour, ds, { color: ovCfg.clockColor, german: german });
+      lastFace = now;
+      return;
+    }
     if (t !== lastTimeStr) {
       lastTimeStr = t;
-      clockTimeEl.innerHTML = '<span>' + t.slice(0, 2) + '</span><i>:</i><span>' + t.slice(3) + '</span>';
+      clockTimeEl.innerHTML = '<span>' + hour + '</span><i>:</i><span>' + t.split(':')[1] + '</span>';
     }
-    var ds = d.toLocaleDateString(german ? 'de' : /^en/.test(navigator.language) ? undefined : 'en', { weekday: 'long', month: 'short', day: 'numeric' });
     if (ds !== lastDateStr) {
       lastDateStr = ds;
       clockDateEl.textContent = ds;
@@ -539,8 +552,8 @@
     var item = slot.firstElementChild;
     var naturalW = item ? item.offsetWidth : 1;
     var naturalH = item ? item.offsetHeight : 1;
-    if (slot !== musicSlot && hostEl.dataset.style === 'obsidian-glass') {
-      // The base stylesheet sizes each part with --s instead of CSS zoom.
+    if (slot !== musicSlot && (hostEl.dataset.style === 'obsidian-glass' || item === faceEl)) {
+      // The base stylesheet and the clock styles size each part with --s instead of CSS zoom.
       naturalW /= slot.__appliedScale || 1;
       naturalH /= slot.__appliedScale || 1;
     }
@@ -616,7 +629,13 @@
     gpuSlot.hidden = !ovCfg.showGpu;
 
     var cx = clampNum(ovCfg.clockX, 0, 1, 0.82);
-    clockEl.style.textAlign = cx > 0.58 ? 'right' : (cx > 0.36 ? 'center' : 'left');
+    clockEl.style.textAlign = faceEl.dataset.align = cx > 0.58 ? 'right' : (cx > 0.36 ? 'center' : 'left');
+    clockTimeEl.style.color = clockDateEl.style.color = /^#[0-9a-f]{6}$/i.test(ovCfg.clockColor) ? ovCfg.clockColor : '';
+    // A clock style of its own stands free on the wallpaper, without the frame of the look.
+    face = window.arkuzoClock && window.arkuzoClock.slug(ovCfg.clockFace) || '';
+    var shown = face ? faceEl : clockEl;
+    if (clockSlot.firstElementChild !== shown) clockSlot.replaceChildren(shown);
+    tickClock();
 
     autoFitWidgets();
   }
@@ -991,6 +1010,27 @@
     });
   }
 
+  // The Widgets page of the app shows this display: the same readings on a page of the same size, and the wallpaper as it looks now.
+  function sendContent(m) {
+    function post(d) { window.chrome.webview.postMessage(d); }
+    var song = music && ovCfg.showMusic ? music.media() : null;
+    if (song && song.cover && song.coverVersion === m.cover) {
+      song = Object.assign({}, song);
+      delete song.cover;
+    }
+    post({ type: 'widgetContent', w: window.innerWidth, h: window.innerHeight, pc: lastPcData, hist: pcHist, weather: weatherData, music: song });
+    if (m.picture && window.arkuzo && window.arkuzo.picture) window.arkuzo.picture(function (url) { post({ type: 'widgetPicture', picture: url }); });
+  }
+
+  function showContent(m) {
+    if (m.hist) pcHist = m.hist;
+    if (m.pc) renderPc(m.pc, true);
+    if (m.weather && JSON.stringify(m.weather) !== JSON.stringify(weatherData)) {
+      weatherData = m.weather;
+      renderWeather();
+    }
+  }
+
   function applyOverlayConfig(next) {
     if (!next) return;
     for (var k in next) {
@@ -1047,6 +1087,8 @@
       window.chrome.webview.addEventListener('message', function (ev) {
         var m = ev.data;
         if (m && m.type === 'requestBounds') reportWidgetBounds(true);
+        if (m && m.type === 'requestContent') sendContent(m);
+        if (m && m.type === 'widgetContent') showContent(m);
       });
     }
 

@@ -125,6 +125,11 @@ namespace Arkuzo
                 SyncAudioCaptureState();
                 if (IsHandleCreated) BeginInvoke(new Action(PushStatus));
             };
+            _host.WidgetContent += delegate(Dictionary<string, object> content)
+            {
+                if (_uiWeb == null) return;
+                try { _uiWeb.PostWebMessageAsJson(_json.Serialize(content)); } catch { }
+            };
             _host.PerformanceChanged += delegate { PushPerformance(); PushStatus(); };
             _host.BrowserLost += DisposeUi;       // comes back with Initialized
             _host.Initialized += delegate
@@ -405,6 +410,11 @@ namespace Arkuzo
                     _host.SendOverlayConfig(_store.Overlay);
                     SyncTelemetryState();
                     PushProfiles();
+                }
+                else if (type == "widgetContent")
+                {
+                    if (Convert.ToBoolean(msg["wake"]) && !_host.ManuallyPaused) _watcher.PulseLiveEdit(1500);      // a covered wallpaper draws nothing to take a picture of
+                    _host.RequestWidgetContent(Convert.ToString(msg["device"]), Convert.ToBoolean(msg["picture"]), Convert.ToInt32(msg["cover"]));
                 }
                 else if (type == "startAdjustWidgets")
                 {
@@ -802,10 +812,11 @@ namespace Arkuzo
             web.WebResourceRequested += delegate(object sender, CoreWebView2WebResourceRequestedEventArgs e)
             {
                 string file;
-                if (!_pictures.TryGetValue(e.Request.Uri, out file)) return;
+                // ambient.js asks a second time, to read the colors. That needs its own address and the permission below.
+                if (!_pictures.TryGetValue(e.Request.Uri.Replace("&tint", ""), out file)) return;
                 try
                 {
-                    e.Response = web.Environment.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(file)), 200, "OK", "Cache-Control: max-age=31536000");
+                    e.Response = web.Environment.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(file)), 200, "OK", "Cache-Control: max-age=31536000\r\nAccess-Control-Allow-Origin: *");
                 }
                 catch { }
             };

@@ -71,6 +71,7 @@ namespace Arkuzo
             public bool Ready;
             public bool Disposed;
             public bool Limited;           // see ThemeAccess
+            public int ContentAsked;       // when the Widgets page last asked for what this display shows
         }
 
         private readonly WallpaperStore _store;
@@ -94,6 +95,7 @@ namespace Arkuzo
         public event Action Initialized;
         public event Action DisplayChanged;
         public event Action<Dictionary<string, Rectangle>> WidgetBoundsUpdated;
+        public event Action<Dictionary<string, object>> WidgetContent;
 
         public WallpaperHost(WallpaperStore store)
         {
@@ -125,6 +127,8 @@ namespace Arkuzo
                     _overlayJsCache = File.ReadAllText(overlayPath, Encoding.UTF8);
                     string musicPath = Path.Combine(_store.AppDir, "ui", "music.js");
                     if (File.Exists(musicPath)) _overlayJsCache = File.ReadAllText(musicPath, Encoding.UTF8) + "\n" + _overlayJsCache;
+                    string clockPath = Path.Combine(_store.AppDir, "ui", "clock-faces.js");
+                    if (File.Exists(clockPath)) _overlayJsCache = File.ReadAllText(clockPath, Encoding.UTF8) + "\n" + _overlayJsCache;
                     string ambientPath = Path.Combine(_store.AppDir, "ui", "ambient.js");
                     if (File.Exists(ambientPath)) _overlayJsCache = File.ReadAllText(ambientPath, Encoding.UTF8) + "\n" + _overlayJsCache;
                     string scalePath = Path.Combine(_store.AppDir, "ui", "render-scale.js");
@@ -512,6 +516,7 @@ namespace Arkuzo
           delete nativeRafMap[fakeId];
           renderedFrames++;
           cb(ts);
+          if (pictureDue) pictureDue();
           if (renderedFrames <= 3 && window.chrome && window.chrome.webview) {
             try { window.chrome.webview.postMessage({ type: 'firstFrame' }); } catch (e) {}
           }
@@ -554,6 +559,61 @@ namespace Arkuzo
     clearTimeout(freezeTimer);
     if (hold) freezeTimer = setTimeout(freeze, Math.max(0, 2000 - performance.now()));
     else frozen.splice(0).forEach(function(a) { if (a.playState === 'paused') a.play(); });
+  }
+
+  // A still of the wallpaper without the widgets. WebGL can only be read right after it was drawn, so this waits for a frame.
+  var webgl = new WeakSet(), getContext = HTMLCanvasElement.prototype.getContext, pictureDue = null;
+  HTMLCanvasElement.prototype.getContext = function(kind) {
+    var c = getContext.apply(this, arguments);
+    if (c && /webgl/.test(kind)) webgl.add(this);
+    return c;
+  };
+  function drawPicture() {
+    var w = 960, h = Math.round(w * innerHeight / innerWidth), k = w / innerWidth, waiting = false;
+    var c = document.createElement('canvas'), tiny = document.createElement('canvas');
+    c.width = w; c.height = h; tiny.width = 16; tiny.height = 9;
+    var g = c.getContext('2d'), t = tiny.getContext('2d', { willReadFrequently: true });
+    function empty(source) {
+      t.clearRect(0, 0, 16, 9);
+      t.drawImage(source, 0, 0, 16, 9);
+      return !t.getImageData(0, 0, 16, 9).data.some(function(v, i) { return v && i % 4 !== 3; });
+    }
+    g.imageSmoothingQuality = 'high';
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, w, h);
+    document.querySelectorAll('canvas,img,video').forEach(function(el) {
+      var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+      var iw = el.videoWidth || el.naturalWidth || el.width, ih = el.videoHeight || el.naturalHeight || el.height;
+      if (!r.width || !r.height || !iw || !ih || s.visibility === 'hidden') return;
+      if (webgl.has(el) && (el.getAnimations().length || empty(el))) { waiting = true; return; }
+      var x = iw, y = ih, fit = s.objectFit;
+      if (fit === 'cover' || fit === 'contain') {
+        var z = Math[fit === 'cover' ? 'max' : 'min'](r.width / iw, r.height / ih);
+        x *= z; y *= z;
+      } else if (fit !== 'none') { x = r.width; y = r.height; }
+      g.save();
+      g.beginPath();
+      g.rect(r.left * k, r.top * k, r.width * k, r.height * k);
+      g.clip();
+      g.globalAlpha = Number(s.opacity);
+      g.drawImage(el, (r.left + (r.width - x) / 2) * k, (r.top + (r.height - y) / 2) * k, x * k, y * k);
+      g.restore();
+    });
+    return waiting || empty(c) ? '' : c.toDataURL('image/jpeg', .85);
+  }
+  function picture(done) {
+    if (pictureDue) return;
+    function attempt(last) {
+      var url = '';
+      try { url = drawPicture(); } catch (e) { last = true; }     // a picture from another site cannot be read
+      if (!url && !last) return;
+      clearTimeout(timer);
+      pictureDue = null;
+      done(url);
+    }
+    var timer = setTimeout(attempt, 1500, true);
+    pictureDue = attempt;
+    attempt();
   }
 
   function fire(arr, arg) {
@@ -613,7 +673,8 @@ namespace Arkuzo
     onOverlay: function(fn) { if (typeof fn === 'function') { overlayListeners.push(fn); if (lastOverlay) fn(lastOverlay); } },
     onPause: function(fn) { if (typeof fn === 'function') { pauseListeners.push(fn); fn(lastPaused); } },
     onIdle: function(fn) { if (typeof fn === 'function') { idleListeners.push(fn); fn(lastIdle); } },
-    getOptions: function() { return opts; }
+    getOptions: function() { return opts; },
+    picture: picture
   };
 
   function UserOptions() {}
@@ -797,6 +858,15 @@ namespace Arkuzo
             PostAll(new Dictionary<string, object> { { "type", "requestBounds" } });
         }
 
+        /// <summary>Asks a display for the readings in its widgets, and for a still of its wallpaper. WidgetContent brings the answers.</summary>
+        public void RequestWidgetContent(string device, bool picture, int cover)
+        {
+            MonitorSurface s;
+            if (!_surfaces.TryGetValue(device, out s) || !s.Ready) return;
+            s.ContentAsked = Environment.TickCount | 1;
+            PostToSurface(s, new { type = "requestContent", picture = picture, cover = cover });
+        }
+
         public List<MonitorArea> GetMonitorAreas()
         {
             List<MonitorArea> areas = MonitorLayout.Current();
@@ -873,6 +943,14 @@ namespace Arkuzo
                 if (msgType == "musicPoll" || msgType == "musicCommand")
                 {
                     HandleMusic(surf, msgType, msg);
+                    return;
+                }
+                if (msgType == "widgetContent" || msgType == "widgetPicture")
+                {
+                    if (!surf.Ready || surf.ContentAsked == 0 || unchecked(Environment.TickCount - surf.ContentAsked) > 3000 || WidgetContent == null) return;
+                    msg["device"] = surf.DeviceName;
+                    msg["theme"] = surf.Item.Id;
+                    WidgetContent(msg);
                     return;
                 }
                 if (msgType != "widgetBounds") return;

@@ -142,7 +142,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(300)
     known = page.evaluate("Object.values(arkuzoGerman.text)")
     left = [t for t in page.evaluate("Object.keys(untranslated)") if t not in SAME and t not in known
-            and not re.fullmatch(r'(Bildschirm \d|[\d×· ]+Position .*|#[0-9A-F]{6}.*|v?[\d.]+|\d von \d an|Aktiv · .*|.*#[0-9A-Fa-f]{6}.*)', t)]
+            and not re.fullmatch(r'(Bildschirm \d|[\d×· ]+Position .*|#[0-9A-F]{6}.*|v?[\d.]+|\d von \d an|Aktiv · .*|Regenbogen für .*|.* % Helligkeit|.*#[0-9A-Fa-f]{6}.*)', t)]
     assert not left, 'without German text: ' + json.dumps(left, ensure_ascii=False)
 
     # Names chosen by people stay as they are, and nothing is wider than the window.
