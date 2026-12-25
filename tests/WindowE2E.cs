@@ -105,6 +105,7 @@ namespace Arkuzo
             await Page.ExecuteScriptAsync("document.querySelectorAll('.wg-card .toggle')[2].click()");
             await Shows("a widget switched on appears in the preview", page, "document.querySelector('.wg-box[aria-label=\"Graphics card\"]').offsetWidth>20");
             await Shows("  and on the desktop", wall, overlay + ".querySelector('.gpu-title').getBoundingClientRect().width>5");
+            await Shows("the widgets on the desktop take their tint from the theme picture", wall, "document.getElementById('arkuzo-global-overlay-host').style.getPropertyValue('--tint')!==''");
             await Shot(Path.Combine(root, "widgets-en.png"));
 
             await Page.ExecuteScriptAsync("document.querySelector('[data-language=de]').click()");

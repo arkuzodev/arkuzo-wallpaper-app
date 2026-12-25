@@ -73,6 +73,9 @@
 :host([data-style]) #npx .bx-seek::-webkit-slider-runnable-track {background:linear-gradient(90deg,var(--accent) var(--p),var(--track) var(--p))}
 :host([data-style]) #npx .bx-ctl button.main {color:var(--btnink);background:var(--btn) center/100% 100% no-repeat;box-shadow:none}
 :host([data-style]) #npx .bx-ctl button:not(.main):is(:hover,.music-hover) {background:var(--wash)}
+:host([data-style]) #npf {--font:var(--body);--font-display:var(--body)}
+/* No app or cover color in the two looks without color. */
+:host(:is([data-style="dark-gothic"],[data-style="y2k-chrome"])) :is(#np,#npx,#npf) {--ac:#dcdcdc!important}
 
 /* ---------- Dark Gothic: black, chrome thorns, blackletter ---------- */
 :host([data-style="dark-gothic"]) {
