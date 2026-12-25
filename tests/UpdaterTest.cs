@@ -408,7 +408,8 @@ namespace Arkuzo
             Setup.DataDir = Path.Combine(Root, "Setup data");
             Setup.StartMenu = Path.Combine(Root, "Start menu");
             Directory.CreateDirectory(Setup.StartMenu);
-            string download = Path.Combine(Root, "Downloads"), exe = Path.Combine(download, "Arkuzo.exe"), apps = Path.Combine(Root, "Apps");
+            string root = Path.GetFullPath(Root);     // TEMP can hold a shortened name such as RUNNER~1
+            string download = Path.Combine(root, "Downloads"), exe = Path.Combine(download, "Arkuzo.exe"), apps = Path.Combine(root, "Apps");
             Directory.CreateDirectory(download);
             File.WriteAllText(exe, "the program");
             Check("a lone Arkuzo.exe is new", true, Setup.IsNew(download));
