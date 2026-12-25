@@ -161,6 +161,15 @@ with sync_playwright() as pw:
         show()
     show()
     assert page.locator('[data-tab=library]').inner_text() == 'Library'
+    # Every icon that is used exists, and an open menu is above the rows that follow it.
+    missing = page.evaluate("[...document.querySelectorAll('[data-icon]')].filter(e => !getComputedStyle(e).getPropertyValue('--icon')).map(e => e.dataset.icon)")
+    assert not missing, missing
+    page.locator('#btn-settings').click()
+    page.locator('#btn-quality').click()
+    page.wait_for_timeout(300)
+    assert page.evaluate("[...document.querySelectorAll('#quality-wrap .select-item')].every(e => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e; })")
+    page.keyboard.press('Escape')
+
     # Quick clicks through the pages: the last one wins, and no motion is left running. Without animations the page is there at once.
     for motion in 'no-preference', 'reduce':
         page.emulate_media(reduced_motion=motion)

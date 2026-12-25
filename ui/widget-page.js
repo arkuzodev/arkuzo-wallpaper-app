@@ -21,6 +21,7 @@ window.createWidgetPage = function (app) {
   var view = document.getElementById('view-widgets');
   var stage = document.getElementById('wg-stage'), cards = document.getElementById('wg-cards');
   var count = document.getElementById('wg-count'), screens = document.getElementById('wg-screens');
+  var place = document.getElementById('wg-display');
   var frame = null, loading = 0, frameReady = false, bounds = {}, boxes = {}, tiles = {};
   var selected = 'clock', device = '';
 
@@ -185,9 +186,12 @@ window.createWidgetPage = function (app) {
       screens.appendChild(b);
     });
 
+    var here = all.find(function (m) { return m.device === device; });
+    place.textContent = here ? here.label + ' · ' + here.width + '×' + here.height : '';
+    place.hidden = !here;
     var picture = app.picture(device);
     stage.style.aspectRatio = WIDTH + ' / ' + height();
-    stage.style.setProperty('--shape', WIDTH / height());
+    stage.parentNode.style.setProperty('--shape', WIDTH / height());
     stage.style.backgroundImage = picture ? 'url("' + picture.replace(/"/g, '%22') + '")' : '';
     if (!frame) return;
     frame.style.height = height() + 'px';

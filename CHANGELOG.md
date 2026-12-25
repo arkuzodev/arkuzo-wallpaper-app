@@ -2,6 +2,8 @@
 
 ## [1.9.1] - 2026-12-25 (Beta)
 - New app window: it takes its light from your wallpaper, all pages share one frame, and everything works with the keyboard
+- The app window has real depth: raised panels and buttons, sunk fields and sliders, a framed desktop preview, and small icons everywhere
+- More details: what each theme reacts to, how many themes you have, which display you arrange, what is installed, and pictures of your own files
 - The app window is animated: pages slide, the wallpaper picture travels between Library and Widgets, themes, menus and dialogs fade in. Windows' "Animation effects" switch turns it off
 - All ten widget looks reworked: one clear layout, new frames, black Dark Gothic with chrome thorns, and Y2K Chrome in silver and white only
 - Weather shows the next ten hours and the day's high and low

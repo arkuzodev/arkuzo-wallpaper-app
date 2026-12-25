@@ -33,7 +33,6 @@
   var btnMonRefresh = document.getElementById('btn-mon-refresh');
   var monitorList = document.getElementById('monitor-list');
   var cardGrid = document.getElementById('card-grid');
-  var wpCount = document.getElementById('wp-count');
   var customList = document.getElementById('custom-list');
   var workshopGrid = document.getElementById('workshop-grid');
   var wsStatus = document.getElementById('ws-status');
@@ -46,6 +45,7 @@
 
   var inspHead = document.getElementById('insp-head');
   var inspTitle = document.getElementById('insp-title');
+  var inspFacts = document.getElementById('insp-facts');
   var inspDesc = document.getElementById('insp-desc');
   var inspOptions = document.getElementById('insp-options');
   var widgetSettings = document.createElement('div');     // sits below the chosen widget in the list
@@ -522,7 +522,9 @@
     document.getElementById('lib-hint').textContent = state.runAsAdmin
       ? 'Windows blocks drag and drop while Arkuzo runs as administrator. Use the Add buttons instead.'
       : 'Drop a video, picture, theme folder or .zip file anywhere in this window to add it.';
-    wpCount.textContent = !list.length ? '' : list.length + (list.length === 1 ? ' theme' : ' themes');
+    var all = state.wallpapers || [];
+    var sums = { all: all.length, favorites: all.filter(function (w) { return isFav(w.id); }).length, own: all.filter(function (w) { return !w.isBuiltIn && !w.isWorkshop; }).length };
+    filterTabs.querySelectorAll('.seg-btn').forEach(function (b) { b.dataset.count = sums[b.dataset.filter]; });
     manager.update(list);
     var focused = cardGrid.contains(document.activeElement) && document.activeElement.closest('.wp-card');
     var focusedPart = focused && document.activeElement.className;
@@ -577,6 +579,7 @@
       if (badgeText) {
         var badge = document.createElement('span');
         badge.className = 'active-badge';
+        badge.dataset.icon = 'check';
         badge.textContent = badgeText;
         wrap.appendChild(badge);
       }
@@ -601,9 +604,10 @@
       nm.textContent = w.name;
       var au = document.createElement('div');
       au.className = 'wp-author';
-      au.textContent = w.author || 'Arkuzo';
+      if (w.author !== 'Arkuzo') au.textContent = w.author || '';     // our own name on every card says nothing
       meta.appendChild(nm);
       meta.appendChild(au);
+      meta.appendChild(factList(facts(w), 'span', true));
       card.appendChild(wrap);
       card.appendChild(meta);
       if (!manager.card(card, wrap, w)) {
@@ -647,14 +651,43 @@
       var s = document.createElement('span'); s.textContent = w.folderPath;
       info.appendChild(b); info.appendChild(s);
       var rm = document.createElement('button');
-      rm.type = 'button'; rm.className = 'rm-btn'; rm.textContent = 'Remove';
+      rm.type = 'button'; rm.className = 'rm-btn icon-only'; rm.dataset.icon = 'trash'; rm.title = 'Remove'; rm.setAttribute('aria-label', 'Remove');
       rm.addEventListener('click', function () { manager.remove([w]); });
-      row.appendChild(info); row.appendChild(rm);
+      var pic = document.createElement('img');
+      pic.alt = '';
+      pic.loading = 'lazy';
+      if (w.imageUrl) pic.src = w.imageUrl;
+      row.appendChild(pic); row.appendChild(info); row.appendChild(rm);
       customList.appendChild(row);
     });
   }
 
   var lastInspId = '';
+  /* What a theme reacts to, read from its options: [icon, text] */
+  function facts(w) {
+    var o = w.options || [], out = [];
+    function has(test, auto) {
+      return o.some(function (x) { return test.test(x.id) && (!auto || (x.choices || []).some(function (c) { return /auto/i.test(c); })); });
+    }
+    if (has(/^location$/) || has(/weather/i, true)) out.push(['weather', 'Follows your weather']);
+    if (has(/^(time|light)/i, true)) out.push(['clock', 'Follows the time of day']);
+    if (has(/^(pulse|sensitivity)$/)) out.push(['music', 'Reacts to music']);
+    if (has(/^camera$/)) out.push(['camera', '3D camera']);
+    return out;
+  }
+  function factList(list, tag, short) {
+    var box = document.createElement(tag);
+    box.className = 'facts';
+    list.forEach(function (f) {
+      var x = document.createElement(tag === 'ul' ? 'li' : 'span');
+      x.dataset.icon = f[0];
+      if (short) { x.title = f[1]; x.setAttribute('role', 'img'); x.setAttribute('aria-label', f[1]); }
+      else x.textContent = f[1];
+      box.appendChild(x);
+    });
+    return box;
+  }
+
   function showStage(url) {
     if (stage.dataset.url === url) return;
     stage.dataset.url = url;
@@ -683,7 +716,7 @@
     if (!item) {
       lastInspId = '';
       inspDesc.textContent = inspOptions.innerHTML = '';
-      inspTitle.textContent = '';
+      inspTitle.textContent = inspFacts.textContent = '';
       return;
     }
 
@@ -694,6 +727,10 @@
     lastInspId = item.id;
     inspTitle.textContent = item.name;
     inspDesc.textContent = item.description || '';
+    var from = item.isBuiltIn ? ['logo', 'Built in'] : item.isWorkshop ? ['workshop', 'From the Workshop'] : ['person', 'Added by you'];
+    inspFacts.replaceChildren.apply(inspFacts, Array.from(factList([from].concat(facts(item)), 'ul').childNodes));
+    var many = (item.options || []).length;
+    document.getElementById('insp-count').textContent = !many ? '' : many === 1 ? '1 setting' : many + ' settings';
     inspOptions.innerHTML = '';
 
     var vals = displays.options();
@@ -971,6 +1008,8 @@
         txtBlk.appendChild(txtInp);
         inspOptions.appendChild(txtBlk);
       }
+      var named = inspOptions.lastElementChild && inspOptions.lastElementChild.querySelector('.opt-label');
+      if (named) named.dataset.icon = optionIcon(opt.id, opt.type);
     });
 
     if (item.internet !== undefined) {
@@ -992,6 +1031,10 @@
   }
 
   var activeLocationPickers = {};
+
+  function widgetIcon(key) {
+    return /Monitor$/.test(key) ? 'display' : /Scale$/.test(key) ? 'size' : /Processes/.test(key) ? 'list' : /Video/.test(key) ? 'film' : /Units/.test(key) ? 'weather' : optionIcon(key);
+  }
 
   function renderWidgetsInspector() {
     widgetSettings.innerHTML = widgetLooks.innerHTML = '';
@@ -1024,6 +1067,7 @@
       var lbl = document.createElement('span');
       lbl.className = 'opt-label';
       lbl.textContent = label;
+      lbl.dataset.icon = widgetIcon(key);
       var on = !!ov[key];
       var tog = document.createElement('button');
       tog.type = 'button';
@@ -1050,6 +1094,7 @@
       var lbl = document.createElement('span');
       lbl.className = 'opt-label';
       lbl.textContent = label;
+      lbl.dataset.icon = widgetIcon(key);
       blk.appendChild(lbl);
 
       var wrap = document.createElement('div');
@@ -1108,6 +1153,7 @@
       var rLbl = document.createElement('span');
       rLbl.className = 'opt-label';
       rLbl.textContent = label;
+      rLbl.dataset.icon = widgetIcon(key);
       rBlk.appendChild(rLbl);
 
       var row = document.createElement('div');
@@ -1177,6 +1223,7 @@
       var locLbl = document.createElement('span');
       locLbl.className = 'opt-label';
       locLbl.textContent = 'City';
+      locLbl.dataset.icon = 'location';
       locBlk.appendChild(locLbl);
 
       var parsedLoc = null;
@@ -1246,7 +1293,7 @@
     // The look of all widgets
     var head = document.createElement('div');
     head.className = 'looks-head';
-    head.innerHTML = '<h2><b>Look of all widgets</b><span translate="no"></span></h2>';
+    head.innerHTML = '<h2 data-icon="palette"><b>Look of all widgets</b><span translate="no"></span></h2>';
     var lookName = head.querySelector('span');
     widgetLooks.appendChild(head);
     addSlider(head, 'Opacity', 'glassOpacity', 20, 100, 2);
@@ -1321,7 +1368,9 @@
   function renderWorkshop() {
     var first = !workshopGrid.firstChild;
     workshopGrid.innerHTML = '';
+    var got = workshopItems.filter(function (x) { return x.installed; }).length;
     document.getElementById('ws-count').textContent = !workshopItems.length ? '' : workshopItems.length === 1 ? '1 theme' : workshopItems.length + ' themes';
+    if (got) document.getElementById('ws-count').textContent += ' · ' + got + ' installed';
     if (workshopError) {
       wsStatus.hidden = false;
       wsStatus.textContent = workshopError;
@@ -1386,6 +1435,7 @@
         instBtn.type = 'button';
         instBtn.className = 'ws-btn-install';
         instBtn.disabled = isBusy;
+        instBtn.dataset.icon = 'download';
         instBtn.textContent = isBusy ? 'Installing...' : 'Install';
         instBtn.addEventListener('click', function () {
           installingIds[item.id] = true;
@@ -1399,6 +1449,7 @@
           updBtn.type = 'button';
           updBtn.className = 'ws-btn-install';
           updBtn.disabled = isBusy;
+          updBtn.dataset.icon = 'download';
           updBtn.textContent = isBusy ? 'Updating...' : 'Update';
           updBtn.addEventListener('click', function () {
             installingIds[item.id] = true;
@@ -1411,6 +1462,7 @@
         var applyBtn = document.createElement('button');
         applyBtn.type = 'button';
         applyBtn.className = 'ws-btn-apply';
+        applyBtn.dataset.icon = isActive ? 'check' : 'display';
         applyBtn.textContent = isActive ? 'Active in Library' : displays.applyLabel();
         applyBtn.addEventListener('click', function () {
           displays.apply(item.id);
@@ -1419,6 +1471,7 @@
         var rmBtn = document.createElement('button');
         rmBtn.type = 'button';
         rmBtn.className = 'rm-btn';
+        rmBtn.dataset.icon = 'trash';
         rmBtn.textContent = 'Uninstall';
         rmBtn.addEventListener('click', function () {
           send({ type: 'uninstallWorkshopTheme', id: item.id });
@@ -1430,6 +1483,8 @@
 
       body.appendChild(head);
       body.appendChild(desc);
+      var here = isInstalled && (state.wallpapers || []).find(function (w) { return w.id === item.id; });
+      if (here) body.appendChild(factList(facts(here), 'ul'));
       body.appendChild(actions);
       card.appendChild(thumbWrap);
       card.appendChild(body);
