@@ -48,7 +48,7 @@ with sync_playwright() as pw:
     show = lambda **more: page.evaluate("d => emit({type:'state',data:d})", dict(state, **more))
     sent = lambda kind: page.evaluate("k => messages.filter(m => m.type === k)", kind)
     shot = lambda name: page.screenshot(path=Path(sys.argv[1]) / (name + '.png'), animations='disabled') if len(sys.argv) > 1 else None
-    cards, ask, manage = page.locator('.wp-card'), page.locator('dialog.ask'), page.locator('#btn-manage')
+    cards, ask, manage = page.locator('.wp-card'), page.locator('dialog.ask[open]'), page.locator('#btn-manage')
 
     # One theme: ask first, name it, and do nothing on Cancel or Esc.
     show()

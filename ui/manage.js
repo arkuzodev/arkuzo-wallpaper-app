@@ -18,7 +18,7 @@ window.askFirst = function (title, name, lines, action, yes) {
   go.textContent = action;
   go.addEventListener('click', function () { box.close(); yes(); });
   box.querySelector('.ghost-btn').addEventListener('click', function () { box.close(); });
-  box.addEventListener('close', function () { box.remove(); });
+  box.addEventListener('close', function () { setTimeout(function () { box.remove(); }, 200); });     // after it has faded
   document.body.appendChild(box);
   box.showModal();
 };

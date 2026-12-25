@@ -33,7 +33,7 @@
 
 * { box-sizing: border-box; }
 html, body {
-  margin: 0; width: 100%; height: 100%; overflow: hidden;
+  margin: 0; width: 100%; height: 100%; overflow: hidden; transition: background-color .4s;
   background: var(--bg); color: var(--text); font: 13px/1.45 var(--font);
   user-select: none; -webkit-user-select: none;
 }
@@ -67,7 +67,7 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
 .tb-logo { width: 22px; height: 22px; object-fit: contain; }
 .tb-right { height: 100%; display: flex; align-items: center; padding-left: 16px; }
 .nav-tabs { height: 100%; display: flex; }
-.nav-tabs .seg-btn { position: relative; height: 100%; padding: 0 12px; border: 0; background: none; color: var(--text-2); font-size: 14px; white-space: nowrap; }
+.nav-tabs .seg-btn { position: relative; height: 100%; padding: 0 12px; border: 0; background: none; color: var(--text-2); font-size: 14px; white-space: nowrap; transition: color .15s; }
 .nav-tabs .seg-btn:hover { color: var(--text); }
 .nav-tabs .seg-btn.active { color: var(--text); font-weight: 600; }
 .nav-tabs .seg-btn.active::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 8px; height: 2px; border-radius: 1px; background: var(--accent); }
@@ -89,7 +89,7 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
 /* ---------- controls ---------- */
 .ws-refresh-btn, .ghost-btn, .ws-btn-apply, .primary-btn, .ws-btn-install, .danger-btn {
   min-height: 32px; padding: 5px 14px; border: 0; border-radius: 6px; background: var(--field); color: var(--text);
-  font-weight: 500; white-space: nowrap; transition: background-color .12s;
+  font-weight: 500; white-space: nowrap; transition: background-color .12s, transform .12s;
 }
 :is(.ws-refresh-btn, .ghost-btn, .ws-btn-apply):hover:not(:disabled) { background: var(--field-hover); }
 .primary-btn, .ws-btn-install { background: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -103,7 +103,7 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
 .rm-btn:hover { background: var(--field); color: var(--danger); }
 
 .filters { display: flex; flex: none; gap: 2px; }
-.filters .seg-btn { min-height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text-2); white-space: nowrap; }
+.filters .seg-btn { min-height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text-2); white-space: nowrap; transition: color .15s, background-color .15s; }
 .filters .seg-btn:hover { color: var(--text); }
 .filters .seg-btn.active { background: var(--field); color: var(--text); font-weight: 600; }
 
@@ -129,6 +129,7 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
   position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   min-width: anchor-size(width); max-width: 340px; max-height: 264px; overflow: hidden auto; padding: 4px;
   border-radius: 8px; background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / .5);
+  animation: menu .14s var(--ease);
 }
 .select-item, .loc-item { width: 100%; min-height: 32px; display: flex; align-items: center; gap: 10px; padding: 5px 10px; border: 0; border-radius: 5px; background: none; color: var(--text-2); text-align: left; }
 .select-item:hover, .loc-item:hover, .select-item:focus-visible { background: var(--field-hover); color: var(--text); }
@@ -177,14 +178,14 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
 #view-library > .stage { position: relative; flex: 1 0 clamp(240px, 47vh, 640px); overflow: hidden; background: var(--raised); }
 #view-library > .stage.none { flex: 0 0 var(--bar); background: none; }
 .stage.none > *, .stage.none::after { display: none; }
-.stage-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; opacity: 0; }
-.stage-pic.in { opacity: 1; transition: opacity .35s; }
+.stage-pic { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; opacity: 0; transform: scale(1.04); }
+.stage-pic.in { opacity: 1; transform: none; transition: opacity .45s, transform .9s var(--ease); }
 .stage::after { content: ""; position: absolute; inset: 30% 0 0; background: linear-gradient(transparent, oklch(from var(--bg) l c h / .74) 50%, var(--bg)); }
 .stage-text { position: absolute; z-index: 1; left: var(--gap); right: var(--gap); bottom: 12px; }
 .stage-text h1 { font: 600 clamp(32px, 3.4vw, 52px)/1.1 var(--font-display); letter-spacing: -.015em; overflow-wrap: anywhere; }
 .stage-text p { max-width: 76ch; margin-top: 6px; color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 
-.lib-bar { position: sticky; z-index: 4; top: var(--bar); display: flex; align-items: center; gap: 8px; padding: 8px var(--gap) 8px 12px; background: var(--bg); }
+.lib-bar { position: sticky; z-index: 4; top: var(--bar); display: flex; align-items: center; gap: 8px; padding: 8px var(--gap) 8px 12px; background: var(--bg); transition: background-color .4s; }
 .wp-count { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lib-manage { display: flex; align-items: center; gap: 12px; margin: 0 var(--gap) 12px; }
 .lib-manage output { color: var(--muted); }
@@ -193,7 +194,8 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
 
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(148px, 15vw, 236px), 1fr)); gap: 16px 12px; padding: 4px var(--gap) 0; }
 .wp-card { position: relative; min-width: 0; cursor: pointer; border-radius: 8px; }
-.wp-thumb-wrap { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--field); }
+.wp-thumb-wrap { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; background: var(--field); transition: transform .15s var(--ease); }
+.wp-thumb-wrap:has(> .wp-use:active) { transform: scale(.98); }
 .wp-thumb { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }
 .wp-thumb-wrap::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px oklch(1 0 0 / .08); pointer-events: none; transition: box-shadow .12s; }
 .wp-card:hover .wp-thumb-wrap::after { box-shadow: inset 0 0 0 2px oklch(1 0 0 / .55); }
@@ -246,7 +248,8 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
   position: relative; flex: none; align-self: center; width: min(100%, calc((100vh - 290px) * var(--shape, 1.78))); min-width: min(100%, 420px); aspect-ratio: 16 / 9;
   overflow: hidden; border-radius: 8px; background: var(--well) center / cover;
 }
-.wg-stage iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; }
+.wg-stage iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.wg-stage iframe.ready { opacity: 1; }
 .wg-box { position: absolute; padding: 0; border: 0; border-radius: 6px; background: none; cursor: move; touch-action: none; }
 .wg-box:hover { box-shadow: 0 0 0 1px rgb(255 255 255 / .6); }
 .wg-box.selected { box-shadow: 0 0 0 2px var(--accent), 0 0 0 3.5px #101010, inset 0 0 0 1.5px #101010; }
@@ -260,7 +263,8 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
 .looks-head .val-pill { font-size: 12px; }
 .looks-head .slider::-webkit-slider-thumb { border-color: var(--bg); }
 .skin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(46px, 1fr)); gap: 6px; }
-.skin-grid button { min-width: 0; padding: 6px; border: 0; border-radius: 8px; background: var(--raised); }
+.skin-grid button { min-width: 0; padding: 6px; border: 0; border-radius: 8px; background: var(--raised); transition: background-color .12s, transform .12s; }
+.skin-grid button:active { transform: scale(.96); }
 .skin-grid img { width: 100%; height: 52px; display: block; object-fit: contain; }
 .skin-grid button:hover { background: var(--field-hover); }
 .skin-grid button[aria-pressed=true] { box-shadow: 0 0 0 2px var(--accent); }
@@ -352,8 +356,12 @@ code { font: 12px "Cascadia Mono", Consolas, monospace; }
 dialog.modal-backdrop { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; color: inherit; }
 dialog.modal-backdrop::backdrop { background: none; }
 .modal-card, .ask { width: min(440px, 100%); border: 0; border-radius: 12px; background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--line), 0 24px 64px rgb(0 0 0 / .6); }
-.modal-card { max-height: 100%; display: flex; flex-direction: column; padding: 24px; animation: rise .2s var(--ease); }
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+.modal-card { max-height: 100%; display: flex; flex-direction: column; padding: 24px; animation: rise .24s var(--ease); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+@keyframes menu { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes fade { from { opacity: 0; } }
+.modal-backdrop, .drop-overlay { animation: fade .16s; }
+.update-banner, .lib-manage, #lib-status { animation: menu .2s var(--ease); }
 .modal-head { display: flex; align-items: center; gap: 14px; }
 .modal-head > div { flex: 1; min-width: 0; }
 .modal-logo { width: 32px; height: 32px; object-fit: contain; }
@@ -369,14 +377,45 @@ dialog.modal-backdrop::backdrop { background: none; }
 .upd-notes li::marker { color: var(--accent); }
 .upd-prog-wrap { margin-top: 20px; }
 .upd-prog-track { height: 4px; overflow: hidden; border-radius: 2px; background: var(--field-hover); }
-.upd-prog-track > i { display: block; width: 0; height: 100%; border-radius: 2px; background: var(--accent); }
+.upd-prog-track > i { display: block; width: 0; height: 100%; border-radius: 2px; background: var(--accent); transition: width .25s; }
 .upd-prog-txt { display: block; margin-top: 8px; color: var(--text-2); font-size: 12px; }
 .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .ask { padding: 24px; }
 .ask::backdrop { background: rgb(0 0 0 / .62); }
+.ask, .ask::backdrop { opacity: 0; transition: opacity .16s, transform .2s var(--ease), display .2s allow-discrete, overlay .2s allow-discrete; }
+.ask { transform: translateY(12px) scale(.98); }
+.ask[open], .ask[open]::backdrop { opacity: 1; transform: none; }
+@starting-style {
+  .ask[open], .ask[open]::backdrop { opacity: 0; }
+  .ask[open] { transform: translateY(12px) scale(.98); }
+}
 .ask b { display: block; overflow-wrap: anywhere; color: var(--accent-hi); }
 .ask-text { margin: 12px 0 20px; }
 .ask-text p { margin-bottom: 8px; color: var(--text-2); }
+
+/* ---------- turning pages ---------- */
+/* Named only while a page turns (switchTab): the pages slide the way you go, the line under the tabs follows,
+   and the wallpaper travels between the library and the desktop preview. */
+:root { view-transition-name: none; }
+:root[data-turn=next] { --way: 1; }
+:root[data-turn=back] { --way: -1; }
+[data-turn] #titlebar { view-transition-name: bar; }
+[data-turn] .nav-tabs .seg-btn.active::after { view-transition-name: tab-line; }
+[data-turn] .main-pane { view-transition-name: page; }
+[data-turn] .inspector-scroll { view-transition-name: side; }
+[data-turn] :is(.stage-pic.in:not(:has(~ .stage-pic)), .wg-stage) { view-transition-name: picture; }
+[data-turn] .stage::after { view-transition-name: shade; }
+[data-turn] .stage-text { view-transition-name: headline; }
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: .32s; animation-timing-function: var(--ease); }
+::view-transition-old(bar) { display: none; }
+::view-transition-new(bar) { animation: none; }
+::view-transition-old(page), ::view-transition-old(side), ::view-transition-old(headline), ::view-transition-old(picture):only-child { animation: page-out .1s both; }
+::view-transition-new(page), ::view-transition-new(side), ::view-transition-new(headline) { animation: page-in .28s .05s var(--ease) both; }
+::view-transition-group(picture) { overflow: clip; border-radius: 8px; }
+::view-transition-old(picture), ::view-transition-new(picture) { width: 100%; height: 100%; object-fit: cover; }
+@keyframes page-out { to { opacity: 0; transform: translateX(calc(var(--way) * -16px)); } }
+@keyframes page-in { from { opacity: 0; transform: translateX(calc(var(--way) * 28px)); } }
 
 @media (max-width: 1120px) {
   .settings-card { grid-template-columns: minmax(0, 1fr); gap: 16px; }

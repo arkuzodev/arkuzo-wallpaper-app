@@ -51,6 +51,7 @@
   var widgetSettings = document.createElement('div');     // sits below the chosen widget in the list
   widgetSettings.id = 'wg-settings';
   widgetSettings.className = 'insp-options';
+  var openWidget = '';
   var widgetLooks = document.getElementById('wg-looks');
   var togAutoPause = document.getElementById('tog-autopause');
   var togStartup = document.getElementById('tog-startup');
@@ -270,9 +271,27 @@
     btn.setAttribute('aria-checked', on ? 'true' : 'false');
   }
 
+  // ---------- Motion ----------
+  // Everything here runs once and ends. Windows' "Animation effects" switch turns it off.
+  var calm = matchMedia('(prefers-reduced-motion: reduce)'), turn = null;
+  function enter(el, from, i) {
+    if (calm.matches || document.hidden) return;
+    el.animate([Object.assign({ opacity: 0 }, from), {}], { duration: 260, delay: Math.min(i || 0, 10) * 22, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' });
+  }
+
   // ---------- Pages ----------
+  var PAGES = ['library', 'widgets', 'workshop', 'settings'];
   function switchTab(tab) {
+    var way = PAGES.indexOf(tab) - PAGES.indexOf(activeTab);
     activeTab = tab;
+    if (!way || calm.matches || document.hidden || !document.startViewTransition) return showTab(tab);
+    document.documentElement.dataset.turn = way > 0 ? 'next' : 'back';     // names the moving parts, see style.css
+    var mine = turn = document.startViewTransition(function () { showTab(activeTab); });
+    mine.ready.catch(function () {});      // a quicker click replaced it
+    mine.finished.finally(function () { if (turn !== mine) return; turn = null; delete document.documentElement.dataset.turn; });
+  }
+
+  function showTab(tab) {
     shell.dataset.page = tab;
     navTabs.querySelectorAll('.seg-btn').forEach(function (x) {
       x.classList.toggle('active', x.dataset.tab === tab);
@@ -281,7 +300,7 @@
     });
     viewLibrary.hidden = tab !== 'library';
     viewWorkshop.hidden = tab !== 'workshop';
-    widgetPage.setVisible(tab === 'widgets');
+    widgetPage.setVisible(tab === 'widgets', turn ? 340 : 0);
     viewSettings.hidden = tab !== 'settings';
     document.querySelectorAll('.inspector-pane [data-for]').forEach(function (x) { x.hidden = x.dataset.for !== tab; });
     mainPane.scrollTop = document.getElementById('inspector-scroll').scrollTop = 0;
@@ -492,7 +511,7 @@
     return (state.favorites || []).indexOf(id) >= 0;
   }
 
-  var thumbs = {};
+  var thumbs = {}, shownIds = '', wasFav = {};
   function renderGallery() {
     var list = (state.wallpapers || []).filter(function (w) {
       if (activeFilter === 'favorites') return isFav(w.id);
@@ -508,6 +527,17 @@
     var focused = cardGrid.contains(document.activeElement) && document.activeElement.closest('.wp-card');
     var focusedPart = focused && document.activeElement.className;
     focused = focused && focused.dataset.theme;
+    // When themes come, go or are filtered, the others glide to their new place.
+    var ids = list.map(function (w) { return w.id; }).join('|'), places = null;
+    function spot(card) {     // inside the grid, which itself moves when the big picture above changes its height
+      var c = card.getBoundingClientRect(), g = cardGrid.getBoundingClientRect();
+      return { x: c.x - g.x, y: c.y - g.y };
+    }
+    if (ids !== shownIds) {
+      shownIds = ids;
+      places = {};
+      cardGrid.querySelectorAll('.wp-card').forEach(function (c) { places[c.dataset.theme] = spot(c); });
+    }
     cardGrid.innerHTML = '';
     manager.empty(cardGrid);
     if (!list.length && (state.wallpapers || []).length) {
@@ -592,7 +622,15 @@
       if (!card.classList.contains('picking')) wrap.appendChild(favBtn);
 
       cardGrid.appendChild(card);
+      if (fav && wasFav[w.id] === false) enter(favBtn.firstChild, { transform: 'scale(.4)' });
+      wasFav[w.id] = fav;
     });
+    if (places) Array.prototype.map.call(cardGrid.querySelectorAll('.wp-card'), function (c) { return [c, spot(c), places[c.dataset.theme]]; })
+      .forEach(function (x, i) {
+        var now = x[1], old = x[2];
+        if (!old) enter(x[0], { transform: 'translateY(10px)' }, i);
+        else if (old.x !== now.x || old.y !== now.y) enter(x[0], { opacity: 1, transform: 'translate(' + (old.x - now.x) + 'px,' + (old.y - now.y) + 'px)' });
+      });
     if (focused) {
       var again = cardGrid.querySelector('[data-theme="' + CSS.escape(focused) + '"]');
       again = again && (again.getElementsByClassName(focusedPart)[0] || again);
@@ -630,7 +668,7 @@
     pic.onload = function () {
       if (stage.dataset.url !== url) return pic.remove();
       pic.classList.add('in');
-      setTimeout(drop, 400);
+      setTimeout(drop, 500);
     };
     pic.onerror = function () { pic.remove(); if (stage.dataset.url === url) drop(); };
     pic.src = url;
@@ -649,6 +687,10 @@
       return;
     }
 
+    if (lastInspId !== item.id) {
+      enter(inspHead, { transform: 'translateY(12px)' });
+      enter(document.getElementById('insp-theme'), { transform: 'translateY(8px)' }, 2);
+    }
     lastInspId = item.id;
     inspTitle.textContent = item.name;
     inspDesc.textContent = item.description || '';
@@ -1242,6 +1284,10 @@
     });
     lookName.textContent = ov.widgetStyle || styles[0];
     widgetLooks.appendChild(grid);
+    if (openWidget && openWidget !== key && !calm.matches) {
+      grp.animate([{ height: 0, paddingTop: 0, paddingBottom: 0, opacity: 0, overflow: 'hidden' }, { height: grp.offsetHeight + 'px', overflow: 'hidden' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+    }
+    openWidget = key;
   }
 
   var manager = createThemeManager({
@@ -1273,6 +1319,7 @@
   });
 
   function renderWorkshop() {
+    var first = !workshopGrid.firstChild;
     workshopGrid.innerHTML = '';
     document.getElementById('ws-count').textContent = !workshopItems.length ? '' : workshopItems.length === 1 ? '1 theme' : workshopItems.length + ' themes';
     if (workshopError) {
@@ -1387,6 +1434,7 @@
       card.appendChild(thumbWrap);
       card.appendChild(body);
       workshopGrid.appendChild(card);
+      if (first) enter(card, { transform: 'translateY(10px)' }, workshopGrid.childElementCount);
     });
   }
 

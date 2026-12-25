@@ -161,6 +161,16 @@ with sync_playwright() as pw:
         show()
     show()
     assert page.locator('[data-tab=library]').inner_text() == 'Library'
+    # Quick clicks through the pages: the last one wins, and no motion is left running. Without animations the page is there at once.
+    for motion in 'no-preference', 'reduce':
+        page.emulate_media(reduced_motion=motion)
+        turned = page.evaluate("()=>{for(const t of ['widgets','settings','library','workshop'])document.querySelector(`[data-tab=${t}]`).click();return document.querySelector('.app-shell').dataset.page}")
+        assert (turned == 'workshop') == (motion == 'reduce'), turned
+        page.wait_for_timeout(700)
+        assert page.locator('[data-tab=workshop].active').count() == 1 and page.locator('#view-workshop').is_visible() and page.locator('#view-widgets').is_hidden()
+        assert page.evaluate('document.getAnimations().length || document.documentElement.dataset.turn') in (0, None)
+        page.locator('[data-tab=library]').click()
+        page.wait_for_timeout(700)
     assert not errors, errors
     browser.close()
 print('ALL PASSED')
