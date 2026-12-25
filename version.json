@@ -1,8 +1,12 @@
 {
-    "version":  "1.11.0",
+    "version":  "1.12.0",
     "date":  "2026-12-25",
     "notes":  [
-                  "Same as 1.10.1 on Main; new features to try out arrive here first"
+                  "New widget: switch between your widget profiles with a click on the desktop",
+                  "Widgets snap into place in the preview of the Widgets page",
+                  "New setup window: choose the folder, and an installed Arkuzo is found",
+                  "Setup and update windows look like the app",
+                  "The panel on the right of the Widgets page scrolls again"
               ],
     "downloadUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
     "releaseUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

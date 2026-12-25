@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.12.0] - 2026-12-25 (Beta)
+- New widget: the profile switcher shows your saved widget profiles as buttons on the desktop, and a click changes to one
+- Widgets snap to the rim, the middle of the screen and each other in the preview of the Widgets page
+- Arkuzo.exe sets itself up: it asks for a folder, notices an Arkuzo that is already installed, and adds it to the Start menu
+- Setup, update and repair windows look like the app
+- The update dialog shows the wallpaper, and the download progress stays visible below long notes
+- Everything from 1.10.2 on Main
+
 ## [1.10.2] - 2026-12-25
 - The panel on the right scrolls again on the Widgets page, and in small windows on the Library page: its lower part could not be reached
 
