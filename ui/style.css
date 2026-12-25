@@ -70,7 +70,7 @@ button[data-icon] { justify-content: center; }
 
 /* ---------- frame ---------- */
 .app-shell { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; }
-.workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--pane); }
+.workspace { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) var(--pane); }
 .main-pane { min-width: 0; overflow: hidden auto; }
 .inspector-pane { min-width: 0; margin: 8px 8px 8px 0; padding: 4px; border-radius: 12px; background: var(--panel); box-shadow: var(--slab); transition: background-color .4s; }
 /* Opaque and inside the rounded corners: otherwise the browser keeps another layer of the window's size (30 MB). */

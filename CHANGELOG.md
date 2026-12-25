@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.10.2] - 2026-12-25
+- The panel on the right scrolls again on the Widgets page, and in small windows on the Library page: its lower part could not be reached
+
 ## [1.11.0] - 2026-12-25 (Beta)
 - Same as 1.10.1 on Main; new features to try out arrive here first
 

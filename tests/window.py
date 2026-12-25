@@ -79,6 +79,12 @@ with sync_playwright() as pw:
     assert page.locator('#wg-count').inner_text() == '1 of 6 on'
     clock = page.locator('.wg-box[aria-label=Clock]')
     clock.wait_for()
+    # The clock's settings are longer than the window: the panel must scroll to its last entry.
+    page.locator('#inspector-scroll').hover()
+    page.mouse.wheel(0, 5000)
+    page.wait_for_function("document.querySelector('.wg-card:last-of-type').getBoundingClientRect().bottom <= innerHeight && document.getElementById('inspector-scroll').scrollTop > 0")
+    page.mouse.wheel(0, -5000)
+    page.wait_for_function("document.getElementById('inspector-scroll').scrollTop === 0")
 
     # Switch a widget on: it is sent, counted, selected and appears in the preview.
     cards.nth(2).locator('.toggle').click()
