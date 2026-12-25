@@ -1,13 +1,9 @@
 {
-    "version":  "1.9.1",
+    "version":  "1.10.0",
     "date":  "2026-12-25",
     "notes":  [
-                  "New app window: lit by your wallpaper, with real depth, icons and smooth page animations",
-                  "All ten widget looks reworked, weather with the next ten hours, and a matching music player",
-                  "Alpine Lake and Live Weather redrawn: new mountains, forest, clouds and lightning",
-                  "Share widget profiles as a file, and save a problem report without personal details",
-                  "Many fixes: displays plugged in during start, imported themes, saving settings, and updates"
+                  "Same as 1.9.1 on Main; new features to try out arrive here first"
               ],
-    "downloadUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
+    "downloadUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
     "releaseUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
 }

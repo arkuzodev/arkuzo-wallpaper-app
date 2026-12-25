@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.10.0] - 2026-12-25 (Beta)
+- Same as 1.9.1 on Main; new features to try out arrive here first
+
 ## [1.9.1] - 2026-12-25
 - New app window: it takes its light from your wallpaper, all pages share one frame, and everything works with the keyboard
 - The app window has real depth: raised panels and buttons, sunk fields and sliders, a framed desktop preview, and small icons everywhere
