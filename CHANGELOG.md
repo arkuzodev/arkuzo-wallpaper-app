@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.11.0] - 2026-12-25 (Beta)
+- Same as 1.10.1 on Main; new features to try out arrive here first
+
 ## [1.10.1] - 2026-12-25
 - Twenty clock styles for the Clock widget: thin, bold, wide, serif and dotted digits, a flip board, a dial, a ring, the day as a line and the time in words
 - The clock in any color, with 12 or 24 hours, and with or without the date

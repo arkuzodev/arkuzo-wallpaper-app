@@ -1,12 +1,9 @@
 {
-    "version":  "1.10.1",
+    "version":  "1.11.0",
     "date":  "2026-12-25",
     "notes":  [
-                  "Twenty clock styles: thin, bold, serif and dotted digits, a flip board, a dial, a ring and the time in words",
-                  "The clock in any color, with 12 or 24 hours, and with or without the date",
-                  "Glasshouse: the fountain can be switched off",
-                  "The widget preview matches your real desktop"
+                  "Same as 1.10.1 on Main; new features to try out arrive here first"
               ],
-    "downloadUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
+    "downloadUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
     "releaseUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
 }
