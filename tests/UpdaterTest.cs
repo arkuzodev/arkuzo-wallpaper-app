@@ -332,6 +332,10 @@ namespace Arkuzo
         private static void TestOffers()
         {
             PublishVersion("99.0.0", "confirm");
+            string files = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "VERSION");
+            File.WriteAllText(files, "99.0.0");
+            Check("an old Arkuzo.exe beside new files is still updated", "99.0.0", AutoUpdater.CheckForUpdatesAsync(false, "main", "main").Result.LatestVersion);
+            File.Delete(files);
             string state = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "update-state.tmp");
             File.WriteAllText(state, "{\"state\":\"failed\",\"version\":\"99.0.0\"}");
             Check("a failed version is not offered by itself", null, AutoUpdater.CheckForUpdatesAsync(false, "main", "main").Result);
@@ -363,6 +367,15 @@ namespace Arkuzo
             Check("theme installs from the archive when the limit is reached", true, WorkshopService.InstallThemeAsync("Rhythm", themes).Result && File.ReadAllText(page) == "rhythm");
             _apiBlocked = false;
             Check("unknown theme is refused", false, WorkshopService.InstallThemeAsync("Nothing", themes).Result);
+
+            File.WriteAllText(page, "old");
+            using (File.Open(Path.Combine(themes, "Rhythm\\octos.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Check("a theme in use is not replaced", false, WorkshopService.InstallThemeAsync("Rhythm", themes).Result);
+            }
+            Check("and stays complete", true, File.ReadAllText(page) == "old" && File.Exists(Path.Combine(themes, "Rhythm\\octos.json")));
+            Check("nothing is left beside it", 1, Directory.GetFileSystemEntries(themes).Length);
+            Check("later it is", true, WorkshopService.InstallThemeAsync("Rhythm", themes).Result && File.ReadAllText(page) == "rhythm" && Directory.GetFileSystemEntries(themes).Length == 1);
 
             string local = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "workshop\\Rhythm");
             Directory.CreateDirectory(local);

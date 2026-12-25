@@ -358,6 +358,49 @@ namespace Arkuzo
             await Shows("the wallpaper comes back after the browser crashed", One, "Beta");
             Check("with a new browser", true, !ReferenceEquals(env, _host.SharedEnvironment));
 
+            // Nothing moves behind a fullscreen window: neither CSS animations nor frames asked for by a timer.
+            store.Overlay["showWeather"] = false;
+            store.Overlay["weatherLocation"] = "secret";
+            await Wall(One).ExecuteScriptAsync("(()=>{window.box=document.createElement('p');document.body.append(box);box.animate([{opacity:0},{opacity:1}],{duration:500,iterations:Infinity});" +
+                "for(let n=0;n<3;n++)requestAnimationFrame(()=>0);window.ran=0;chrome.webview.addEventListener('message',e=>{if(e.data.type==='overlay')window.place=e.data.data.weatherLocation})})()");
+            _host.SendOverlayConfig(store.Overlay);
+            await Task.Delay(2200);
+            string state = "box.getAnimations()[0].playState";
+            Check("an animation runs", "\"running\"", await Wall(One).ExecuteScriptAsync(state));
+            Check("without the weather widget the page does not learn the place", "\"\"", await Wall(One).ExecuteScriptAsync("window.place"));
+            await Cover(true, false);
+            Check("covered: it stops", "\"paused\"", await Wall(One).ExecuteScriptAsync(state));
+            await Wall(One).ExecuteScriptAsync("for(let n=0;n<5000;n++)requestAnimationFrame(()=>ran++)");
+            await Cover(false, false);
+            Check("visible: it goes on", "\"running\"", await Wall(One).ExecuteScriptAsync(state));
+            Check("without a pile of missed frames", "200", await Wall(One).ExecuteScriptAsync("ran"));
+
+            // Displays change again while the page for the last change is still being made.
+            MonitorArea third = new MonitorArea { Device = "\\\\.\\SIM3", Bounds = new Rectangle(-7500, 0, 320, 240) };
+            MonitorLayout.Simulated = new List<MonitorArea> { first, second };
+            Task sync = _host.SyncMonitorsAsync();
+            MonitorLayout.Simulated = new List<MonitorArea> { first, second, third };
+            await _host.SyncMonitorsAsync();
+            await sync;
+            Check("a display plugged in meanwhile gets its wallpaper", true, Wall(Two) != null && Wall(third.Device) != null);
+
+            // A page that cannot be made leaves no black window behind, and the other displays still get theirs.
+            MonitorLayout.Simulated = new List<MonitorArea> { first };
+            await _host.SyncMonitorsAsync();
+            int windows = Application.OpenForms.Count;
+            MonitorLayout.Simulated = new List<MonitorArea> { first, second, third };
+            sync = _host.SyncMonitorsAsync();
+            Form half = Application.OpenForms[Application.OpenForms.Count - 1];
+            half.Dispose();
+            bool failed = false;
+            try { await sync; } catch (InvalidOperationException) { failed = true; }
+            Check("a display that fails is reported", true, failed);
+            Check("it leaves nothing behind and the next one works", (windows + 1) + " False True", Application.OpenForms.Count + " " + (Wall(Two) != null) + " " + (Wall(third.Device) != null));
+            await _host.SyncMonitorsAsync();
+            Check("the next change tries it again", true, Wall(Two) != null);
+            MonitorLayout.Simulated = new List<MonitorArea> { first };
+            await _host.SyncMonitorsAsync();
+
             // An imported theme cannot send anything away unless the user allows it.
             string foreign = Path.Combine(root, "Foreign");
             Directory.CreateDirectory(foreign);
@@ -371,11 +414,24 @@ namespace Arkuzo
             await Shows("an imported theme is shown", One, "Foreign");
             Check("its own files load", "1", await Wall(One).ExecuteScriptAsync("window.local"));
             Check("no socket is offered", "\"undefined\"", await Wall(One).ExecuteScriptAsync("typeof WebSocket+(typeof RTCPeerConnection).slice(9)"));
+            string frames = "(async()=>{const seen=[];addEventListener('message',e=>seen.push(e.data));const code='<script>parent.postMessage(typeof WebSocket,\"*\")<'+'/script>';" +
+                "const add=f=>{const i=document.createElement('iframe');f(i);document.body.append(i);return i};seen.push(typeof add(i=>{}).contentWindow.WebSocket);" +
+                "add(i=>i.srcdoc=code);add(i=>{i.sandbox='allow-scripts';i.srcdoc=code});add(i=>i.src='data:text/html,'+code);add(i=>{i.referrerPolicy='no-referrer';i.src=URL.createObjectURL(new Blob([code],{type:'text/html'}))});" +
+                "for(let n=0;n<50&&seen.length<5;n++)await new Promise(r=>setTimeout(r,100));window.sockets=seen.join()})()";
+            await Wall(One).ExecuteScriptAsync(frames);
+            await Until(async delegate { return (await Wall(One).ExecuteScriptAsync("window.sockets||''")) != "\"\""; });
+            Check("nor in a frame inside it", "\"undefined,undefined,undefined,undefined,undefined\"", await Wall(One).ExecuteScriptAsync("window.sockets"));
             Check("its request is stopped", true, File.Exists(Path.Combine(root, "arkuzo.log")) && File.ReadAllText(Path.Combine(root, "arkuzo.log")).Contains("Blocked a request to example.com"));
             string page = await Shown(One);
             Wall(One).Navigate("https://example.com/?secret");
             await Task.Delay(700);
             Check("it cannot leave for another site", page, await Shown(One));
+            store.SelectedId = "Beta";
+            _host.ShowThemes(null, false);
+            await Shows("a theme of our own again", One, "Beta");
+            await Wall(One).ExecuteScriptAsync(frames);
+            await Until(async delegate { return (await Wall(One).ExecuteScriptAsync("window.sockets||''")) != "\"\""; });
+            Check("keeps its sockets, in frames too", "\"function,function,function,function,function\"", await Wall(One).ExecuteScriptAsync("window.sockets"));
             tray.Dispose();
         }
 

@@ -428,7 +428,7 @@ namespace Arkuzo
             foreach (string id in _pendingAutoBind)
             {
                 PinnedWindowConfig cfg = FindConfig(id);
-                if (cfg == null) { bound.Add(id); continue; }
+                if (cfg == null || _active.ContainsKey(id)) { bound.Add(id); continue; }     // bound meanwhile: a second window must not take its place
                 IntPtr hwnd = FindMatchingWindow(cfg);
                 if (hwnd != IntPtr.Zero)
                 {

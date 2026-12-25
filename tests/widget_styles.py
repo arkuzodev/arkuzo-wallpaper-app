@@ -88,6 +88,25 @@ with sync_playwright() as pw:
     count=page.evaluate('reports')
     page.wait_for_timeout(200)
     assert count==page.evaluate('reports')
+    # Without a network at the start the weather is asked for again after a minute, not after half an hour.
+    late = browser.new_page()
+    late.clock.install()
+    late.route('https://test.local/**', lambda r: r.fulfill(body='<body>',content_type='text/html'))
+    late.goto('https://test.local/')
+    late.evaluate("""() => {
+      window.arkuzo={onPause:()=>{},onOverlay:f=>window.config=f,onTelemetry:()=>{}};
+      window.asked=0;
+      window.fetch=()=>{asked++;return Promise.reject(Error('offline'))};
+    }""")
+    late.add_script_tag(path=str(root/'ui/overlay.js'))
+    late.evaluate("config({showWeather:true})")
+    late.clock.run_for(1000)
+    first = late.evaluate('asked')
+    late.clock.run_for(58000)
+    assert first and late.evaluate('asked')==first
+    late.clock.run_for(2000)
+    assert late.evaluate('asked')==2*first,(first,late.evaluate('asked'))
+    late.close()
     # Forecast: every second hour of the preview's sample day, rain only from 10 %.
     page.goto('https://test.local/')
     page.evaluate("()=>new Promise(r=>{const f=document.createElement('iframe');f.onload=r;f.src='https://arkuzo-ui.local/widget-preview.html';document.body.append(f)})")

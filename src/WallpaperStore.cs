@@ -220,16 +220,13 @@ namespace Arkuzo
         /// <summary>key: clock, pc, weather, gpu, agents or music.</summary>
         public bool IsWidgetOn(string key)
         {
-            object value;
-            try { return Overlay.TryGetValue("show" + char.ToUpperInvariant(key[0]) + key.Substring(1), out value) && Convert.ToBoolean(value); }
-            catch (FormatException) { return false; }
+            return IsOn(Overlay, key);
         }
 
         public double OverlayNumber(string key, double fallback)
         {
             object value;
-            try { return Overlay.TryGetValue(key, out value) && value != null ? Convert.ToDouble(value) : fallback; }
-            catch (FormatException) { return fallback; }
+            return Overlay.TryGetValue(key, out value) ? ToDouble(value, fallback) : fallback;
         }
 
         public void Load()
@@ -238,14 +235,28 @@ namespace Arkuzo
             RefreshWallpapers();
         }
 
+        // A folder Windows will not list must not keep Arkuzo from starting.
+        private static string[] Folders(string root)
+        {
+            try
+            {
+                string[] dirs = Directory.GetDirectories(root);
+                Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
+                return dirs;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Reading the themes", ex);
+                return new string[0];
+            }
+        }
+
         public void RefreshWallpapers()
         {
             Wallpapers.Clear();
             if (Directory.Exists(_builtInRoot))
             {
-                string[] dirs = Directory.GetDirectories(_builtInRoot);
-                Array.Sort(dirs, StringComparer.OrdinalIgnoreCase);
-                foreach (string d in dirs)
+                foreach (string d in Folders(_builtInRoot))
                 {
                     if (HiddenThemes.Exists(delegate(string h) { return Same(h, Path.GetFileName(d)); })) continue;
                     WallpaperItem item = TryReadWallpaper(d, true);
@@ -255,10 +266,9 @@ namespace Arkuzo
 
             if (Directory.Exists(_workshopRoot))
             {
-                string[] wdirs = Directory.GetDirectories(_workshopRoot);
-                Array.Sort(wdirs, StringComparer.OrdinalIgnoreCase);
-                foreach (string wd in wdirs)
+                foreach (string wd in Folders(_workshopRoot))
                 {
+                    if (Path.GetFileName(wd)[0] == '.') continue;     // an install that is still running
                     WallpaperItem item = TryReadWallpaper(wd, false);
                     if (item == null) continue;
                     item.IsWorkshop = true;
@@ -402,7 +412,7 @@ namespace Arkuzo
             try { return ReadWallpaper(folder, builtIn); }
             catch (Exception ex)
             {
-                Log.Write("Theme " + folder, ex);
+                Log.Write("Theme " + (builtIn ? Path.GetFileName(folder) : folder), ex);
                 return null;
             }
         }
@@ -442,7 +452,7 @@ namespace Arkuzo
                         if (root.ContainsKey("image") && root["image"] != null)
                         {
                             string im = Convert.ToString(root["image"]);
-                            if (!string.IsNullOrEmpty(im)) img = Path.Combine(folder, im);
+                            if (!string.IsNullOrEmpty(im)) img = IsInside(folder, im) ? Path.Combine(folder, im) : "";
                         }
 
                         Dictionary<string, object> optMap = null;
@@ -482,7 +492,7 @@ namespace Arkuzo
                 return null;
             }
 
-            if (!File.Exists(Path.Combine(folder, entry))) return null;
+            if (!IsInside(folder, entry) || !File.Exists(Path.Combine(folder, entry))) return null;
 
             WallpaperItem item = new WallpaperItem();
             item.WantsAudio = wantsAudio;
@@ -497,6 +507,14 @@ namespace Arkuzo
             item.IsBuiltIn = builtIn;
             item.Options = opts;
             return item;
+        }
+
+        // Even asking whether a file exists signs in to the server when its path is \\server\share, so a theme may only name its own files.
+        internal static bool IsInside(string folder, string file)
+        {
+            if (Path.IsPathRooted(file)) return false;
+            string root = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
+            return Path.GetFullPath(root + file).StartsWith(root, StringComparison.OrdinalIgnoreCase);
         }
 
         private static double ToDouble(object o, double fallback)
@@ -702,6 +720,8 @@ namespace Arkuzo
             return list;
         }
 
+        private bool _unsaved;       // also after a failed attempt, so that the next one or the end of the app tries again
+
         /// <summary>For values that change many times a second, such as a slider: writes half a second after the last one.</summary>
         public void SaveSoon()
         {
@@ -710,6 +730,7 @@ namespace Arkuzo
                 _saveTimer = new System.Windows.Forms.Timer { Interval = 500 };
                 _saveTimer.Tick += delegate { SaveConfig(); };
             }
+            _unsaved = true;
             _saveTimer.Stop();
             _saveTimer.Start();
         }
@@ -717,12 +738,13 @@ namespace Arkuzo
         /// <summary>Before the app ends.</summary>
         public void SavePending()
         {
-            if (_saveTimer != null && _saveTimer.Enabled) SaveConfig();
+            if (_unsaved) SaveConfig();
         }
 
         public void SaveConfig()
         {
             if (_saveTimer != null) _saveTimer.Stop();
+            _unsaved = true;
             try
             {
                 Directory.CreateDirectory(_dataDir);
@@ -757,6 +779,7 @@ namespace Arkuzo
                 }
                 if (File.Exists(_configPath)) File.Replace(temp, _configPath, _configPath + ".bak");
                 else File.Move(temp, _configPath);
+                _unsaved = false;
             }
             catch (Exception ex) { Log.Write("Saving settings", ex); }
         }

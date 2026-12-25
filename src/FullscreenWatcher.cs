@@ -323,7 +323,7 @@ namespace Arkuzo
 
                 uint pid;
                 GetWindowThreadProcessId(hwnd, out pid);
-                if ((int)pid == _ownPid) return true;
+                if ((int)pid == _ownPid && !IsZoomed(hwnd)) return true;      // only Arkuzo's own window can be maximized
                 if (IgnoreWindowPredicate != null && IgnoreWindowPredicate(hwnd)) return true;
 
                 int cloaked = 0;

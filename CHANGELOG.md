@@ -14,6 +14,13 @@
 - Live Weather clouds are sharp and full of detail, without jagged edges
 - Smaller download: built-in themes are no longer stored twice
 - Windows shows the name, publisher and version of Arkuzo.exe
+- An older Arkuzo.exe that is started on its own gets the update to the newest version again
+- Displays that are plugged in or changed while Arkuzo is still starting get their wallpaper too, and one display with a problem no longer stops the others
+- Imported themes stay without internet access inside embedded pages as well, and cannot point to pictures outside their folder
+- Your place for the weather only goes to the Weather widget, and widgets fetch the weather again soon after the internet is back
+- Themes with CSS animations rest behind fullscreen apps as well
+- Settings that could not be saved because another program held the file are saved later, and Workshop updates never leave a theme half replaced
+- Closing Arkuzo or opening it from the tray during Adjust Mode keeps your changes
 
 ## [1.9.0] - 2026-12-24 (Beta)
 - Same as 1.8.0 on Main; new features to try out arrive here first

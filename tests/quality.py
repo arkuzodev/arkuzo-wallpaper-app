@@ -52,7 +52,7 @@ base = f'http://127.0.0.1:{server.server_port}/'
 
 
 def manager(browser):
-    page = browser.new_page(viewport={'width': 1060, 'height': 655})
+    page = browser.new_page(viewport={'width': 1060, 'height': 655}, reduced_motion='reduce')     # the pages slide otherwise
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.add_init_script(mock)

@@ -134,6 +134,17 @@ with sync_playwright() as pw:
     assert last()['value'] == {'shuffle': True}
     show([display(1, 'b', True), display(2, 'c', True)])
     assert 'nothing changes' in card.locator('#rot-note').inner_text()
+    # A place that is found late still goes to the theme it was asked for.
+    for t in themes:
+        t['options'] = [dict(id='city', label='City', type='location', value='')]
+    page.locator('[data-tab=library]').click()
+    show([display(1)])
+    page.locator('#insp-options .loc-btn').click()
+    asked = last()
+    show([display(1, 'b')], selectedId='b')
+    page.evaluate("m => emit(m)", dict(type='locationDetected', optionId=asked['optionId'], ok=True, name='Bonn', lat=50.7, lon=7.1, source='ip'))
+    assert asked['type'] == 'detectLocation' and (last()['type'], last()['theme'], last()['id']) == ('setOption', 'a', 'city'), (asked, last())
+    assert page.locator('#insp-options .loc-input').input_value() == '', 'the other theme keeps its own place'
     assert not errors, errors
     browser.close()
 print('displays: ok')

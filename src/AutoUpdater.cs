@@ -50,43 +50,6 @@ namespace Arkuzo
         private static string _cachedChangelogMd;
         private static DateTime _lastChangelogMissUtc = DateTime.MinValue;
 
-        public static string GetEffectiveLocalVersion()
-        {
-            string best = CurrentVersion;
-            try
-            {
-                string appDir = AppDomain.CurrentDomain.BaseDirectory;
-                string verFile = Path.Combine(appDir, "VERSION");
-                if (File.Exists(verFile))
-                {
-                    string v = (File.ReadAllText(verFile, Encoding.UTF8) ?? "").Trim();
-                    if (v.StartsWith("v") || v.StartsWith("V")) v = v.Substring(1);
-                    if (!string.IsNullOrEmpty(v) && IsNewer(v, best))
-                    {
-                        best = v;
-                    }
-                }
-
-                string jsonFile = Path.Combine(appDir, "version.json");
-                if (File.Exists(jsonFile))
-                {
-                    string raw = File.ReadAllText(jsonFile, Encoding.UTF8);
-                    Dictionary<string, object> root = Json.Deserialize<Dictionary<string, object>>(raw);
-                    if (root != null && root.ContainsKey("version") && root["version"] != null)
-                    {
-                        string jv = Convert.ToString(root["version"]).Trim();
-                        if (jv.StartsWith("v") || jv.StartsWith("V")) jv = jv.Substring(1);
-                        if (!string.IsNullOrEmpty(jv) && IsNewer(jv, best))
-                        {
-                            best = jv;
-                        }
-                    }
-                }
-            }
-            catch { }
-            return best;
-        }
-
         public static string NormalizeChannel(string channel)
         {
             return string.Equals(channel, BetaChannel, StringComparison.OrdinalIgnoreCase) ? BetaChannel : MainChannel;
@@ -142,7 +105,8 @@ namespace Arkuzo
                     info = versionInfo ?? releaseInfo;
                 }
 
-                string localVer = GetEffectiveLocalVersion();
+                // The program's own number, not the one in VERSION: an old Arkuzo.exe started alone fetches the files of the newest version.
+                string localVer = CurrentVersion;
                 // A version that had to be rolled back is only offered again when the user asks.
                 if (info != null && !forceRefresh && info.LatestVersion == UpdateInstaller.FailedVersion(AppDomain.CurrentDomain.BaseDirectory)) return null;
                 if (info != null && ShouldOffer(info.LatestVersion, localVer, channel, installedChannel))
@@ -577,7 +541,11 @@ namespace Arkuzo
                     UpdateInstaller.RequireWritable(appDir);
 
                     string tempRoot = Path.Combine(Path.GetTempPath(), "ArkuzoUpdate");
-                    DeleteFolder(tempRoot);
+                    if (Directory.Exists(tempRoot))
+                    {
+                        // Old helpers can go, but a backup is only left when it could not be put back.
+                        foreach (string old in Directory.GetDirectories(tempRoot)) if (!Directory.Exists(Path.Combine(old, "backup"))) DeleteFolder(old);
+                    }
                     jobDir = Path.Combine(tempRoot, Guid.NewGuid().ToString("N"));
                     string newDir = Path.Combine(jobDir, "new");
                     Directory.CreateDirectory(newDir);

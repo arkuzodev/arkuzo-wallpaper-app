@@ -87,6 +87,14 @@ namespace Arkuzo
 
                 using (File.Open(config, FileMode.Open, FileAccess.Read, FileShare.Read)) s.SaveConfig();
                 Check(Loaded(root).Favorites.Count == 1, "a locked file keeps its settings");
+                s.Overlay["showPc"] = new System.Collections.ArrayList();
+                s.Overlay["pcX"] = new System.Collections.ArrayList();
+                Check(!s.IsWidgetOn("pc") && s.OverlayNumber("pcX", 0.5) == 0.5, "values of the wrong kind count as missing");
+                s.Overlay["showPc"] = false;
+                s.Overlay["pcX"] = 0.25;
+                using (File.Open(config, FileMode.Open, FileAccess.Read, FileShare.Read)) s.SaveConfig();
+                s.SavePending();
+                Check(Loaded(root).OverlayNumber("pcX", 0) == 0.25, "what could not be saved is saved when the app ends");
 
                 // The theme that is being replaced is in use.
                 string import = Path.Combine(root, "imported"), pack = Path.Combine(root, "pack"), zip = Path.Combine(root, "One.zip");
@@ -192,6 +200,8 @@ namespace Arkuzo
                 // Problem reports.
                 string report = ProblemReport.Clean("at C:\\Users\\Jo Doe\\AppData\\x.cs, file:///C:/Users/Jo%20Doe/y, \"D:\\\\Users\\\\jo\\\\z\", Jo on BOX-1, jo@mail.com, Joker, https://api.test/v1/forecast?latitude=48.1&q=Berlin failed, {\"lat\":48.13,\"lon\":11.5}", "Jo", "BOX-1");
                 Check(!report.Contains("Doe") && !report.Contains("BOX-1") && !report.Contains("mail.com") && !report.Contains("48.1") && !report.Contains("11.5") && !report.Contains("Berlin") && !report.Contains("\\jo"), "a report names no user, PC or place: " + report);
+                report += ProblemReport.Clean("1.9.0 [octos.json in D:\\Private\\Trip] x\r\n1.9.0 [Theme D:\\Private\\Trip] y\r\n1.9.0 [Theme Glasshouse] z", "Jo", "BOX-1");
+                Check(!report.Contains("Trip") && report.Contains("[Theme Glasshouse]"), "a report names no theme folder");
                 Check(report.Contains("AppData\\x.cs") && report.Contains("Joker") && report.Contains("api.test/v1/forecast") && ProblemReport.Clean("Arkuzo 1.9.0", "arkuzo", "") == "Arkuzo 1.9.0", "a report keeps what helps");
             }
             finally

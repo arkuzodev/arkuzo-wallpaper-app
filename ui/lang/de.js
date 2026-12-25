@@ -174,6 +174,7 @@ window.arkuzoGerman =
 "Checking online themes from GitHub...": "Online-Themes werden von GitHub geladen...",
 "Adding...": "Wird hinzugefügt...",
 "Paused on battery": "Pausiert (Akku)",
+"Paused while covered": "Pausiert (verdeckt)",
 "Paused": "Pausiert",
 "No displays reported.": "Keine Bildschirme gefunden.",
 "disabled": "aus",

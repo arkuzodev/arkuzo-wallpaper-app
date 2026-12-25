@@ -21,6 +21,8 @@ namespace Arkuzo
         {
             text = Regex.Replace(text, @"([a-z]:(?:\\\\|[\\/])+Users(?:\\\\|[\\/])+)[^\\/\r\n""'<>|]+", "$1(user)", RegexOptions.IgnoreCase);
             text = Regex.Replace(text, @"[\w.+-]+@[\w-]+\.[\w.]+", "(email)");
+            // Paths of the user's own themes at the start of a log line.
+            text = Regex.Replace(text, @"\[(Theme |octos\.json in )[^\]\r\n]*\\[^\]\r\n]*\]", "[$1(own theme)]");
             foreach (string name in new string[] { user, machine })
             {
                 if (string.IsNullOrEmpty(name) || string.Equals(name, "Arkuzo", StringComparison.OrdinalIgnoreCase)) continue;
@@ -119,10 +121,12 @@ namespace Arkuzo
             try
             {
                 string setup = DescribeSetup();
+                string[] folders = _store.CustomFolders.ToArray();
                 await Task.Run(delegate
                 {
                     string text = "Arkuzo problem report\r\nUser name, PC name, places and file names of your own themes are left out.\r\n\r\n== Arkuzo\r\n" + setup
                         + "\r\n== PC\r\n" + ProblemReport.DescribePc() + "\r\n== Log\r\n" + ProblemReport.ReadLog();
+                    foreach (string own in folders) text = Regex.Replace(text, Regex.Escape(own), "(own theme)", RegexOptions.IgnoreCase);
                     File.WriteAllText(file, ProblemReport.Clean(text, Environment.UserName, Environment.MachineName), Encoding.UTF8);
                 });
                 Process.Start("explorer.exe", "/select,\"" + file + "\"");

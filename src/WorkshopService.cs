@@ -271,12 +271,7 @@ namespace Arkuzo
                         stageDir = Path.Combine(localRoot, themeId);
                     }
 
-                    Directory.CreateDirectory(workshopRoot);
-                    if (Directory.Exists(targetDir))
-                    {
-                        Directory.Delete(targetDir, true);
-                    }
-                    CopyDirectory(stageDir, targetDir);
+                    Replace(stageDir, targetDir);
                     return true;
                 }
                 catch
@@ -286,9 +281,7 @@ namespace Arkuzo
                         string localDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, WorkshopFolder, themeId);
                         if (Directory.Exists(localDir))
                         {
-                            Directory.CreateDirectory(workshopRoot);
-                            if (Directory.Exists(targetDir)) Directory.Delete(targetDir, true);
-                            CopyDirectory(localDir, targetDir);
+                            Replace(localDir, targetDir);
                             return true;
                         }
                     }
@@ -304,6 +297,33 @@ namespace Arkuzo
                     catch { }
                 }
             });
+        }
+
+        // The old copy goes away only once the new one is complete, so a full disk or a file in use never leaves half a theme.
+        private static void Replace(string source, string target)
+        {
+            string root = Path.GetDirectoryName(target);
+            string fresh = Path.Combine(root, "." + Guid.NewGuid().ToString("N")), old = fresh + ".old";
+            Directory.CreateDirectory(root);
+            try
+            {
+                CopyDirectory(source, fresh);
+                if (Directory.Exists(target)) Directory.Move(target, old);
+                try { Directory.Move(fresh, target); }
+                catch
+                {
+                    if (Directory.Exists(old)) Directory.Move(old, target);
+                    throw;
+                }
+            }
+            finally
+            {
+                foreach (string left in new string[] { fresh, old })
+                {
+                    try { if (Directory.Exists(left)) Directory.Delete(left, true); }
+                    catch (Exception ex) { Log.Write("Removing the replaced theme", ex); }
+                }
+            }
         }
 
         public static bool UninstallTheme(string themeId, string workshopRoot)

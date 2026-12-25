@@ -85,8 +85,8 @@
   var isInstallingUpdate = false;
 
   function send(msg) {
-  if (msg.type === 'setOption' || msg.type === 'previewOption') msg.theme = lastInspId;
-  if (window.chrome && window.chrome.webview) {
+    if ((msg.type === 'setOption' || msg.type === 'previewOption') && !msg.theme) msg.theme = lastInspId;
+    if (window.chrome && window.chrome.webview) {
       window.chrome.webview.postMessage(msg);
     }
   }
@@ -422,7 +422,7 @@
   // ---------- Renderers ----------
   function renderStatus() {
     statusPill.classList.toggle('paused', !!state.paused);
-    statusText.textContent = state.paused ? (state.pausedOnBattery ? 'Paused on battery' : 'Paused') : 'Active';
+    statusText.textContent = state.paused ? (state.pausedOnBattery ? 'Paused on battery' : state.pausedByHand === false ? 'Paused while covered' : 'Paused') : 'Active';
     if (state.appVersion) appVersionEl.textContent = 'v' + state.appVersion + (state.installedChannel === 'beta' ? ' · Beta' : '') + (state.devMode ? ' · Dev' : '');
     syncToggle(togAutoPause, state.autoPause);
     syncToggle(togStartup, state.startup);
@@ -953,7 +953,9 @@
           locHint.textContent = 'Leave empty for automatic local weather';
         }
 
-        activeLocationPickers[opt.id] = { input: locInp, menu: locMenu, hint: locHint, btn: locBtn, vals: vals };
+        // The answer may come after another theme was chosen, so it carries the theme it is for.
+        var locKey = item.id + '|' + opt.id;
+        activeLocationPickers[locKey] = { input: locInp, menu: locMenu, hint: locHint, btn: locBtn, vals: vals, theme: item.id, option: opt.id };
 
         var searchTimer = null;
         locInp.addEventListener('input', function () {
@@ -971,7 +973,7 @@
             return;
           }
           searchTimer = setTimeout(function () {
-            send({ type: 'searchLocation', optionId: opt.id, query: q });
+            send({ type: 'searchLocation', optionId: locKey, query: q });
           }, 260);
         });
 
@@ -979,7 +981,7 @@
           locBtn.disabled = true;
           locBtn.classList.add('spinning');
           locHint.textContent = 'Detecting device location...';
-          send({ type: 'detectLocation', optionId: opt.id });
+          send({ type: 'detectLocation', optionId: locKey });
         });
 
         locRow.appendChild(locInp);
@@ -1472,6 +1474,7 @@
         rmBtn.type = 'button';
         rmBtn.className = 'rm-btn';
         rmBtn.dataset.icon = 'trash';
+        rmBtn.disabled = isBusy;
         rmBtn.textContent = 'Uninstall';
         rmBtn.addEventListener('click', function () {
           send({ type: 'uninstallWorkshopTheme', id: item.id });
@@ -1518,6 +1521,7 @@
       } else if (m.type === 'status') {
         state.paused = !!m.paused;
         state.pausedOnBattery = !!m.pausedOnBattery;
+        state.pausedByHand = m.pausedByHand;
         renderStatus();
       } else if (m.type === 'updateAvailable' && m.data) {
         pendingUpdate = m.data;
@@ -1569,7 +1573,7 @@
         if (m.id) delete installingIds[m.id];
         renderWorkshop();
       } else if (m.type === 'locationResults') {
-        var pk = activeLocationPickers[m.optionId || 'location'];
+        var pk = activeLocationPickers[m.optionId];
         if (!pk) return;
         pk.menu.innerHTML = '';
         var list = m.results || [];
@@ -1592,15 +1596,15 @@
               pk.vals[pk.overlayKey] = payload;
               send({ type: 'setOverlay', id: pk.overlayKey, value: payload });
             } else {
-              pk.vals[m.optionId || 'location'] = payload;
-              send({ type: 'setOption', id: m.optionId || 'location', value: payload });
+              pk.vals[pk.option] = payload;
+              send({ type: 'setOption', theme: pk.theme, id: pk.option, value: payload });
             }
           });
           pk.menu.appendChild(btn);
         });
         pk.menu.hidden = false;
       } else if (m.type === 'locationDetected') {
-        var pk2 = activeLocationPickers[m.optionId || 'location'];
+        var pk2 = activeLocationPickers[m.optionId];
         if (!pk2) return;
         pk2.btn.disabled = false;
         pk2.btn.classList.remove('spinning');
@@ -1613,8 +1617,8 @@
             pk2.vals[pk2.overlayKey] = payload2;
             send({ type: 'setOverlay', id: pk2.overlayKey, value: payload2 });
           } else {
-            pk2.vals[m.optionId || 'location'] = payload2;
-            send({ type: 'setOption', id: m.optionId || 'location', value: payload2 });
+            pk2.vals[pk2.option] = payload2;
+            send({ type: 'setOption', theme: pk2.theme, id: pk2.option, value: payload2 });
           }
         } else {
           pk2.hint.textContent = m.error || 'Could not detect location';

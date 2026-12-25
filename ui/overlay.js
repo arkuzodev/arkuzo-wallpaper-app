@@ -274,7 +274,7 @@
   var lastPcData = null;
   var weatherData = null;
   var lastWeatherFetchKey = '';
-  var weatherTimer = null, clockTimer = null, overlayPaused = false;
+  var weatherTimer = null, weatherRetry = 0, clockTimer = null, overlayPaused = false;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -660,10 +660,11 @@
           };
         }
       }
-      var nextJson = JSON.stringify(res);
+      var dpr = (window.arkuzo && window.arkuzo.pixelRatio ? window.arkuzo.pixelRatio() : window.devicePixelRatio) || 1;
+      var nextJson = dpr + JSON.stringify(res);
       if (!force && nextJson === lastBoundsJson) return;
       lastBoundsJson = nextJson;
-      window.chrome.webview.postMessage({ type: 'widgetBounds', bounds: res, dpr: (window.arkuzo && window.arkuzo.pixelRatio ? window.arkuzo.pixelRatio() : window.devicePixelRatio) || 1 });
+      window.chrome.webview.postMessage({ type: 'widgetBounds', bounds: res, dpr: dpr });
     } catch (e) {}
   }
 
@@ -918,7 +919,7 @@
       '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day' +
       '&hourly=temperature_2m,precipitation_probability,weather_code,is_day&forecast_hours=12&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto';
     fetch(url).then(function (r) { return r.json(); }).then(function (d) {
-      if (!d || !d.current) return;
+      if (!d || !d.current) throw new Error('no weather');
       var cur = d.current, h = d.hourly || {}, day = d.daily || {};
       weatherData = {
         tempC: cur.temperature_2m,
@@ -938,7 +939,15 @@
         localStorage.setItem(W_CACHE_KEY, JSON.stringify({ ts: Date.now(), lat: loc.lat, lon: loc.lon, data: weatherData }));
       } catch (e) {}
       renderWeather();
-    }).catch(function () {});
+    }).catch(retryWeather);
+  }
+
+  // Often there is no network yet when Windows starts. Without this the widget would stay empty for half an hour.
+  function retryWeather() {
+    if (!weatherRetry) weatherRetry = setTimeout(function () {
+      weatherRetry = 0;
+      if (weatherTimer !== null) syncWeather(true);
+    }, 60000);
   }
 
   function syncWeather(forceRefresh) {
@@ -964,23 +973,21 @@
     } catch (e) {}
 
     fetch('https://ipwho.is/').then(function (r) { return r.json(); }).then(function (ip) {
-      if (ip && ip.latitude && ip.longitude) {
-        fetchWeatherFor({
-          lat: Number(ip.latitude),
-          lon: Number(ip.longitude),
-          name: ip.city ? (ip.city + (ip.country ? ', ' + ip.country : '')) : 'Local Weather'
-        }, true);
-      }
+      if (!ip || !ip.latitude || !ip.longitude) throw new Error('no place');
+      fetchWeatherFor({
+        lat: Number(ip.latitude),
+        lon: Number(ip.longitude),
+        name: ip.city ? (ip.city + (ip.country ? ', ' + ip.country : '')) : 'Local Weather'
+      }, true);
     }).catch(function () {
       fetch('https://get.geojs.io/v1/ip/geo.json').then(function (r) { return r.json(); }).then(function (g) {
-        if (g && g.latitude && g.longitude) {
-          fetchWeatherFor({
-            lat: Number(g.latitude),
-            lon: Number(g.longitude),
-            name: g.city ? (g.city + (g.country ? ', ' + g.country : '')) : 'Local Weather'
-          }, true);
-        }
-      }).catch(function () {});
+        if (!g || !g.latitude || !g.longitude) throw new Error('no place');
+        fetchWeatherFor({
+          lat: Number(g.latitude),
+          lon: Number(g.longitude),
+          name: g.city ? (g.city + (g.country ? ', ' + g.country : '')) : 'Local Weather'
+        }, true);
+      }).catch(retryWeather);
     });
   }
 

@@ -343,10 +343,9 @@ namespace Arkuzo
         public void Dispose()
         {
             _paused = true;
-            using (ManualResetEvent done = new ManualResetEvent(false))
-            {
-                if (_timer.Dispose(done)) done.WaitOne(1500);   // a reading may still use the card
-            }
+            ManualResetEvent done = new ManualResetEvent(false);
+            if (_timer.Dispose(done) && !done.WaitOne(1500)) return;    // a reading still uses the card, and Arkuzo is ending anyway
+            done.Dispose();
             _gpu.Dispose();
         }
     }
