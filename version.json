@@ -1,12 +1,11 @@
 {
-    "version":  "1.9.1",
+    "version":  "1.10.1",
     "date":  "2026-12-25",
     "notes":  [
-                  "New app window: lit by your wallpaper, with real depth, icons and smooth page animations",
-                  "All ten widget looks reworked, weather with the next ten hours, and a matching music player",
-                  "Alpine Lake and Live Weather redrawn: new mountains, forest, clouds and lightning",
-                  "Share widget profiles as a file, and save a problem report without personal details",
-                  "Many fixes: displays plugged in during start, imported themes, saving settings, and updates"
+                  "Twenty clock styles: thin, bold, serif and dotted digits, a flip board, a dial, a ring and the time in words",
+                  "The clock in any color, with 12 or 24 hours, and with or without the date",
+                  "Glasshouse: the fountain can be switched off",
+                  "The widget preview matches your real desktop"
               ],
     "downloadUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
     "releaseUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

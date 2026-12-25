@@ -1,7 +1,7 @@
 {
   "name": "Glasshouse",
   "author": "Arkuzo",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "An overgrown Victorian greenhouse with a flooded tile floor. The light follows your clock and the sky follows your local weather, or pick both yourself.",
   "entry": "index.html",
   "image": "image.webp",
@@ -38,6 +38,11 @@
       "min": 0,
       "max": 100,
       "step": 5
+    },
+    "fountain": {
+      "type": "checkbox",
+      "label": "Fountain",
+      "value": true
     },
     "fireflies": {
       "type": "checkbox",

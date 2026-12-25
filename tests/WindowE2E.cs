@@ -49,6 +49,22 @@ namespace Arkuzo
             Check(what, ok);
         }
 
+        // Every widget has the same place, size and text in the preview as on the desktop.
+        private static async Task Alike(string what, string preview, string desktop)
+        {
+            const string read = "JSON.stringify([...{0}.querySelectorAll('.ov-slot')].map(s=>{const r=s.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)+' '+s.innerText}).concat({0}.host.style.getPropertyValue('--tint')))";
+            Stopwatch w = Stopwatch.StartNew();
+            string here = "", there = "";
+            do
+            {
+                await Task.Delay(100);
+                there = await Wall().ExecuteScriptAsync(read.Replace("{0}", desktop));
+                here = await Page.ExecuteScriptAsync(read.Replace("{0}", preview));
+            } while ((here != there || here.Length < 100) && w.ElapsedMilliseconds < 12000);
+            Check(what, here == there && here.Length > 100);
+            if (here != there) Console.WriteLine("      preview " + here + "\n      desktop " + there);
+        }
+
         private static async Task Shot(string file)
         {
             await Task.Delay(700);
@@ -113,13 +129,35 @@ namespace Arkuzo
             await Page.ExecuteScriptAsync("document.querySelector('[data-tab=widgets]').click()");
             await Shows("the preview shows the clock", page, "document.querySelector('.wg-box[aria-label=Clock]').offsetWidth>20");
             await Shows("the preview has its styles", page, frame + ".querySelector('link').sheet!==null");
-            await Shows("the preview has the theme's picture", page, "getComputedStyle(document.getElementById('wg-stage')).backgroundImage.includes('ArkuzoSpace')");
+            await Shows("the preview has the wallpaper as it looks now", page, "getComputedStyle(document.getElementById('wg-stage')).backgroundImage.includes('data:image/jpeg')");
             await Shows("  and it loads", page, "(window.pic=window.pic||Object.assign(new Image,{src:getComputedStyle(document.getElementById('wg-stage')).backgroundImage.slice(5,-2)})).naturalWidth>100");
             await Page.ExecuteScriptAsync("document.querySelectorAll('.wg-card .toggle')[2].click()");
             await Shows("a widget switched on appears in the preview", page, "document.querySelector('.wg-box[aria-label=\"Graphics card\"]').offsetWidth>20");
             await Shows("  and on the desktop", wall, overlay + ".querySelector('.gpu-title').getBoundingClientRect().width>5");
             await Shows("the widgets on the desktop take their tint from the theme picture", wall, "document.getElementById('arkuzo-global-overlay-host').style.getPropertyValue('--tint')!==''");
+            await Wall().ExecuteScriptAsync("localStorage.setItem('arkuzo_overlay_weather_v2',JSON.stringify({ts:Date.now(),lat:1,lon:1,data:{tempC:-7,feelsC:-9,humidity:81,code:71,windKmh:33,isDay:false,maxC:-2,minC:-11,hours:[],locName:'Testdorf'}}))");
+            foreach (string key in new[] { "showPc", "showWeather", "showAgents", "showProcesses" }) store.Overlay[key] = true;
+            store.Overlay["pcX"] = 1; store.Overlay["pcY"] = 1; store.Overlay["agentsY"] = 1;        // where the height of a widget moves it
+            host.SendOverlayConfig(store.Overlay);
+            typeof(ManagerForm).GetMethod("SyncTelemetryState", Private).Invoke(_manager, null);
+            typeof(ManagerForm).GetMethod("PushFullState", Private).Invoke(_manager, null);
+            await Shows("the preview has the weather of the desktop", page, frame + ".querySelector('.w-temp').textContent==='-7\u00b0C'");
+            await Alike("every widget looks the same in the preview and on the desktop", frame, overlay);
             await Shot(Path.Combine(root, "widgets-en.png"));
+            using (FileStream f = File.Create(Path.Combine(root, "desktop-en.png"))) await Wall().CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, f);
+
+            await Page.ExecuteScriptAsync("document.querySelector('.wg-card .wg-pick').click();document.querySelector('.clock-grid [data-face=\"Tall\"]').click()");
+            await Shows("a clock style picked in the window appears on the desktop", wall, overlay + ".querySelector('.cf-tall').offsetWidth>50");
+            await Shows("  in its own font", wall, "[...document.fonts].some(f=>f.family.includes('Arkuzo Barlow')&&f.status==='loaded')");
+            await Alike("  and looks the same in the preview", frame, overlay);
+            await Shot(Path.Combine(root, "clock-en.png"));
+            await Page.ExecuteScriptAsync("document.querySelector('#wg-settings [aria-label=\"Show the date\"]').click()");
+            await Shows("  the date can be switched off", wall, "!" + overlay + ".querySelector('.cf-d')");
+            using (FileStream f = File.Create(Path.Combine(root, "clock-desktop.png"))) await Wall().CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, f);
+
+            string workshop = (string)typeof(ManagerForm).GetMethod("LocalImageUrl", Private).Invoke(_manager, new object[] { Path.Combine(app, "workshop", "LiveWeather", "image.webp") });
+            await Page.ExecuteScriptAsync("window.probe=document.createElement('i');createAmbient(probe)('" + workshop + "')");
+            await Shows("the colors of a theme picture from the Workshop can be read", page, "Number(probe.style.getPropertyValue('--tint'))>0");
 
             await Page.ExecuteScriptAsync("document.querySelector('[data-language=de]').click()");
             await Shows("the window turns German", page, "document.querySelector('[data-tab=library]').textContent.trim()==='Bibliothek'");

@@ -115,7 +115,10 @@ namespace Arkuzo
         // Window titles change by themselves and places may be off by a pixel, so neither counts as a change.
         private string Signature(Dictionary<string, object> profile)
         {
-            SortedDictionary<string, object> overlay = new SortedDictionary<string, object>((Dictionary<string, object>)profile["overlay"], StringComparer.OrdinalIgnoreCase);
+            // A profile from before a setting existed means its default.
+            SortedDictionary<string, object> overlay = new SortedDictionary<string, object>(CreateDefaultOverlay(), StringComparer.OrdinalIgnoreCase);
+            foreach (string key in NotInProfiles) overlay.Remove(key);
+            foreach (KeyValuePair<string, object> kv in (Dictionary<string, object>)profile["overlay"]) overlay[kv.Key] = kv.Value;
             List<string> windows = new List<string>();
             foreach (PinnedWindowConfig w in ReadPinned((ArrayList)profile["windows"]))
             {

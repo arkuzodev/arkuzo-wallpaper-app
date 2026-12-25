@@ -2,12 +2,14 @@
 (() => {
   const canvas = document.querySelector('canvas');
   const gl = canvas.getContext('webgl2', {alpha:false, antialias:false, depth:false, powerPreference:'default'});
-  const cfg = {weather:'Auto (Live)', time:'Auto (Clock)', intensity:100, mist:35, fireflies:true, lightning:true, camera:45, fps:48};
+  const cfg = {weather:'Auto (Live)', time:'Auto (Clock)', intensity:100, mist:35, fountain:true, fireflies:true, lightning:true, camera:45, fps:48};
   const LOOKS = ['morning', 'midday', 'evening', 'night', 'grey', 'snowy', 'storm'], FULL = 2560, SLOTS = 4, STORM = 6;
   const PICK = {weather:{Clear:'Clear', Cloudy:'Cloudy', Rain:'Rain', Thunderstorm:'Thunderstorm', Snow:'Snow', Fog:'Fog'}, time:{Morning:'morning', Midday:'midday', Evening:'evening', Night:'night'}};
+  const MAPS = ['maps', 'beams', 'extra'], PATCH = [360, 728];   // where the bare- pictures belong in the full layers
   const RINGS = 8, FALLING = 3000;
   let ready = false, paused = false, idle = false, time = 40, frame = 0, timer = 0, previous = 0, deadline = 0, clock = 0;
   let scene, bits, openings, plain, wide = 0, epoch = 0;
+  let bare = false, swapping = null;                     // bare: the pictures on screen show no fountain
   let flash = 0, nextFlash = 3, strikes = 0, nextDrip = 0, drip = 0, showers = 0;
   const looks = LOOKS.map(name => ({name, tex:null, width:0, loading:false, now:0, goal:0}));
   const sky = {grey:0, rain:0, snow:0, fog:0, storm:0, wind:.5}, goal = {...sky};
@@ -46,6 +48,7 @@
     in vec2 uv; out vec4 o;
     uniform sampler2D l0,l1,l2,l3,bolt;
     uniform vec4 share;
+    uniform float spout;                                 // 0 without the fountain
     uniform vec4 rings[${RINGS}];
     vec3 look(vec2 s){
       vec3 c=texture(l0,s).rgb*share.x;
@@ -65,7 +68,7 @@
       vec2 a=texture(noise,p*.11+vec2(t*.011,t*.007)).rg-.5,b=texture(noise,p*.29-vec2(t*.017,-t*.013)).ba-.5;
       vec2 n=a*.30+b*.26*(.6+.6*mood.y);
       vec2 f=p-vec2(.55,13.);float r=length(f);            // the fountain keeps the pool moving
-      n+=f/r*sin(r*13.-t*5.)*.10*exp(-(r-1.3)*.85)*step(1.3,r);
+      n+=f/r*sin(r*13.-t*5.)*.10*exp(-(r-1.3)*.85)*step(1.3,r)*spout;
       for(int i=0;i<${RINGS};i++){float age=t-rings[i].z;vec2 e=p-rings[i].xy;if(age<2.4&&dot(e,e)<3.6)n+=ring(e,age,.62)*rings[i].w;}
       if(air.x>.01&&d<26.){
         float fade=smoothstep(26.,12.,d),lets=open(p)*.85;
@@ -342,26 +345,67 @@
     if (!r.ok) throw Error(name + ' ' + r.status);
     return r;
   }
-  async function picture(name, width) {
-    const blob = await (await bytes(name + '.webp')).blob(), how = {imageOrientation:'flipY', colorSpaceConversion:'none', premultiplyAlpha:'none'};
-    return createImageBitmap(blob, width && width < FULL ? {...how, resizeWidth:width, resizeHeight:Math.round(width * 9 / 16), resizeQuality:'high'} : how);
+  async function picture(name, width, dry = bare) {
+    const read = async file => (await bytes(file + '.webp')).blob(), raw = {colorSpaceConversion:'none', premultiplyAlpha:'none'}, how = {...raw, imageOrientation:'flipY'};
+    let source = await read(name);
+    if (dry) {                                           // the bare- file covers the part of the picture that the fountain changes
+      const part = await createImageBitmap(await read('bare-' + name), raw), all = await createImageBitmap(source, raw), k = all.width / FULL;
+      source = new OffscreenCanvas(all.width, all.height);
+      const pen = source.getContext('2d', {alpha:false, willReadFrequently:true});   // kept out of graphics memory
+      pen.drawImage(all, 0, 0); pen.drawImage(part, PATCH[0] * k, PATCH[1] * k);
+      all.close(); part.close();
+    }
+    const image = await createImageBitmap(source, width && width < FULL ? {...how, resizeWidth:width, resizeHeight:Math.round(width * 9 / 16), resizeQuality:'high'} : how);
+    if (dry) source.width = source.height = 0;
+    return image;
   }
 
   // Only the light layers in use stay in graphics memory, at the size the screen needs.
   function fetchLook(look) {
     if (look.loading || look.width === wide) return look.loading || null;
-    const width = wide, born = epoch;
+    const width = wide, born = epoch, dry = bare;
     return look.loading = picture(look.name, width).then(image => {
       look.loading = null;
       if (born !== epoch || gl.isContextLost()) { image.close(); return; }
       if (!look.goal && !look.now) { image.close(); return; }
-      gl.activeTexture(gl.TEXTURE15);
-      if (look.tex) gl.deleteTexture(look.tex);
-      look.tex = texture(15, gl.LINEAR);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, image);
-      image.close(); look.width = width;
+      if (dry !== bare) { image.close(); return fetchLook(look); }
+      keep(look, image);
       return wide === width ? null : fetchLook(look);
     }).catch(error => { look.loading = null; if (born === epoch) { look.failed = performance.now(); console.error(error); } });
+  }
+  function keep(look, image) {
+    if (look.tex) gl.deleteTexture(look.tex);
+    look.tex = texture(15, gl.LINEAR); look.width = image.width;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, image);
+    image.close();
+  }
+  function keepMaps(images) {
+    images.forEach((image, i) => {
+      gl.activeTexture(gl.TEXTURE5 + i);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, image);
+      if (!i) gl.generateMipmap(gl.TEXTURE_2D);
+      image.close();
+    });
+  }
+  // Fountain switched on or off: everything loads first, then the whole picture changes in one frame.
+  async function swap() {
+    while (bare === cfg.fountain) {
+      const born = epoch, dry = !cfg.fountain, got = new Map(), used = () => looks.filter(l => (l.tex || l.goal > .004) && !got.has(l));
+      let maps = [];
+      try {
+        maps = await Promise.all(MAPS.map(name => picture(name, 0, dry)));
+        for (let need; (need = used()).length;) await Promise.all(need.map(async l => got.set(l, await picture(l.name, wide, dry))));
+      } catch (error) { console.error(error); }          // plan() asks again within half a minute
+      const whole = maps.length && !used().length, current = born === epoch && !gl.isContextLost();
+      if (!whole || !current || dry === cfg.fountain) {
+        for (const image of [...maps, ...got.values()]) image.close();
+        if (whole && current) continue;
+        return;
+      }
+      bare = dry; keepMaps(maps);
+      for (const [look, image] of got) keep(look, image);
+      if (ready) draw();
+    }
   }
   function drop(look) { if (look.tex) gl.deleteTexture(look.tex); look.tex = null; look.width = 0; }
 
@@ -379,7 +423,8 @@
   let dayGoal = [1, 0, 0, 0];
   const dayNow = new Float32Array([1, 0, 0, 0]);
   function wanted() {
-    return Promise.all(looks.filter(l => l.goal > .004 && !(l.failed && performance.now() - l.failed < 30000)).map(fetchLook));
+    if (bare === cfg.fountain && !swapping) swapping = swap().finally(() => swapping = null);
+    return Promise.all([swapping, ...looks.filter(l => l.goal > .004 && !(l.failed && performance.now() - l.failed < 30000)).map(fetchLook)]);
   }
   // Moves everything towards its goal. A layer waits until its picture is there, so nothing goes black.
   function blend(k) {
@@ -430,12 +475,11 @@
     shared(scene);
     gl.uniform4fv(scene.u.share, share);
     gl.uniform4fv(scene.u['rings[0]'], rings);
+    gl.uniform1f(scene.u.spout, bare ? 0 : 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     shared(bits);
-    pass(FALLS, STRIPS * 2, STEPS * 2 + 2);
-    pass(SPRAY, 540);
-    pass(MIST, 28);
+    if (!bare) { pass(FALLS, STRIPS * 2, STEPS * 2 + 2); pass(SPRAY, 540); pass(MIST, 28); }
     pass(SPLASH, Math.min(FALLING, sky.rain * 2000));
     pass(RAIN, Math.min(FALLING, sky.rain * 2000));
     pass(RUNOFF, Math.min(1, sky.rain) * 300);
@@ -518,18 +562,14 @@
   async function init() {
     const born = ++epoch;
     try {
-      sizeCanvas();
+      sizeCanvas(); bare = !cfg.fountain;
       for (const look of looks) Object.assign(look, {tex:null, width:0, loading:null, failed:0});
-      const [maps, beams, extra, holes] = await Promise.all([picture('maps'), picture('beams'), picture('extra'), bytes('openings.bin').then(r => r.arrayBuffer())]);
+      const [holes, ...maps] = await Promise.all([bytes('openings.bin').then(r => r.arrayBuffer()), ...MAPS.map(name => picture(name))]);
       if (born !== epoch || gl.isContextLost()) return;
       gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      [maps, beams, extra].forEach((image, i) => {
-        texture(5 + i, i ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, gl.RGB, gl.UNSIGNED_BYTE, image);
-        if (!i) gl.generateMipmap(gl.TEXTURE_2D);
-        image.close();
-      });
+      maps.forEach((_, i) => texture(5 + i, i ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR));
+      keepMaps(maps);
       let seed = 7;
       const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, N = 256;
       const sum = new Float32Array(N * N * 4), ease = v => v * v * (3 - 2 * v);

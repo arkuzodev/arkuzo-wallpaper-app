@@ -110,7 +110,7 @@ with sync_playwright() as pw:
     # Forecast: every second hour of the preview's sample day, rain only from 10 %.
     page.goto('https://test.local/')
     page.evaluate("()=>new Promise(r=>{const f=document.createElement('iframe');f.onload=r;f.src='https://arkuzo-ui.local/widget-preview.html';document.body.append(f)})")
-    page.evaluate("frames[0].postMessage({widgetStyle:'Retro 95',language:'en',showWeather:true,weatherUnits:'Celsius (°C)'},'*')")
+    page.evaluate("frames[0].postMessage({type:'config',data:{widgetStyle:'Retro 95',language:'en',showWeather:true,weatherUnits:'Celsius (°C)'}},'*')")
     hours=page.frames[1].wait_for_function("""()=>{const h=[...document.getElementById('arkuzo-global-overlay-host').shadowRoot.querySelectorAll('.w-hour')].map(x=>[...x.children].map(c=>c.textContent).join('|').replace('||','|'));return h.length&&h}""").json_value()
     assert hours==['15|22°|','17|24°|10%','19|20°|45%','21|17°|30%','23|15°|'],hours
     assert not errors,errors

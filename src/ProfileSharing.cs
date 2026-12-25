@@ -74,6 +74,10 @@ namespace Arkuzo
                 TakeNumber(overlay, good, w + "Scale", .55, 1.8);
             }
             TakeSwitch(overlay, good, "showProcesses");
+            TakeSwitch(overlay, good, "clockDate");
+            TakeText(overlay, good, "clockFace", "^[A-Za-z ]{0,20}$");      // a name the app does not know shows the usual clock
+            TakeText(overlay, good, "clockColor", "^(#[0-9a-fA-F]{6})?$");
+            TakeText(overlay, good, "clockHours", "^(12|24)$");
             TakeSwitch(overlay, good, "musicVideo");
             TakeNumber(overlay, good, "glassOpacity", 20, 100);
             TakeNumber(overlay, good, "widgetScale", 75, 125);
@@ -86,6 +90,12 @@ namespace Arkuzo
         {
             object value;
             if (from.TryGetValue(key, out value) && value is bool) to[key] = value;
+        }
+
+        private static void TakeText(Dictionary<string, object> from, Dictionary<string, object> to, string key, string pattern)
+        {
+            object value;
+            if (from.TryGetValue(key, out value) && value is string && System.Text.RegularExpressions.Regex.IsMatch((string)value, pattern)) to[key] = value;
         }
 
         private static void TakeNumber(Dictionary<string, object> from, Dictionary<string, object> to, string key, double min, double max)

@@ -4,9 +4,10 @@
 <meta charset="UTF-8">
 <style>:root { color-scheme: dark; } html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }</style>
 <script>
-// The real desktop widgets with sample values, shown on the Widgets page. Nothing here reaches the network or the app.
+// The real desktop widgets, shown on the Widgets page with the readings of the desktop, or with examples until there are any.
+// Nothing here reaches the network or the app.
 (function () {
-  var show, readings, bridge = new EventTarget();
+  var show, readings, cfg, live = {}, example = false, bridge = new EventTarget();
   bridge.postMessage = function (m) { parent.postMessage(m, '*'); };
   Object.defineProperty(window, 'chrome', { value: { webview: bridge } });
   window.arkuzo = { onPause: function () {}, onOverlay: function (f) { show = f; }, onTelemetry: function (f) { readings = f; } };
@@ -18,7 +19,8 @@
         precipitation_probability: [0, 0, 5, 10, 20, 45, 60, 30, 10, 0], weather_code: [2, 0, 1, 2, 3, 61, 80, 3, 2, 0], is_day: [1, 1, 1, 1, 1, 1, 0, 0, 0, 0] } }
   };
   window.fetch = function (url) {
-    for (var k in sample) if (String(url).indexOf(k) > 0) return Promise.resolve(new Response(JSON.stringify(sample[k])));
+    // No Response: reading one takes a moment, and the example would then replace the real weather.
+    if (!live.weather) for (var k in sample) if (String(url).indexOf(k) > 0) return Promise.resolve({ json: function () { return Promise.resolve(sample[k]); } });
     return new Promise(function () {});
   };
   Object.defineProperty(window, 'localStorage', { value: { getItem: function () { return null; }, setItem: function () {}, removeItem: function () {} } });
@@ -35,19 +37,23 @@
   }
   addEventListener('message', function (e) {
     if (e.source !== parent || !e.data || !show) return;
-    var first = !window.ready;
-    window.ready = true;
-    show(e.data);
-    if (first) for (var i = 0; i < 50; i++) readings(pc(i));
-    if (e.data.showMusic) bridge.dispatchEvent(new MessageEvent('message', { data: { type: 'musicState', media: {
+    if (e.data.type === 'widgetContent') live = e.data;
+    else show(cfg = e.data.data);
+    if (!cfg) return;
+    if (!live.pc && !example) for (var i = 0; i < 50; i++) readings(pc(i));
+    example = true;
+    tell(live);
+    if (cfg.showMusic) tell({ type: 'musicState', media: live.music && live.music.title && live.music.status !== 'stopped' ? live.music : {
       app: 'Spotify', title: 'Song', artist: 'Artist', album: 'Album', status: 'paused', cover: 'logo.png', coverVersion: 1,
-      position: 84, duration: 258, at: new Date().toISOString(), rate: 1, canPrev: true, canNext: true, canToggle: true, canSeek: true } } }));
+      position: 84, duration: 258, at: new Date().toISOString(), rate: 1, canPrev: true, canNext: true, canToggle: true, canSeek: true } });
   });
+  function tell(data) { bridge.dispatchEvent(new MessageEvent('message', { data: data })); }
   addEventListener('load', function () { parent.postMessage({ type: 'widgetPreviewReady' }, '*'); });
 })();
 </script>
 <script src="ambient.js" defer></script>
 <script src="music.js" defer></script>
+<script src="clock-faces.js" defer></script>
 <script src="overlay.js" defer></script>
 </head>
 <body></body>

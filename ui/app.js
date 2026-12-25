@@ -1038,6 +1038,68 @@
     return /Monitor$/.test(key) ? 'display' : /Scale$/.test(key) ? 'size' : /Processes/.test(key) ? 'list' : /Video/.test(key) ? 'film' : /Units/.test(key) ? 'weather' : optionIcon(key);
   }
 
+  // Each tile is the real clock, at ten past ten.
+  function addClockStyles(parent, ov, setOv, addSelect, addToggle) {
+    var clock = window.arkuzoClock, auto = 'Match the look', now = new Date(2026, 0, 1, 10, 9);
+    if (!document.getElementById('clock-css')) {
+      var css = document.createElement('style');
+      css.id = 'clock-css';
+      css.textContent = clock.css;
+      document.head.appendChild(css);
+      clock.fonts(function (file) { return 'widgets/' + file; });
+    }
+    var head = document.createElement('div');
+    head.className = 'clock-head';
+    head.innerHTML = '<span class="opt-label" data-icon="palette">Clock style</span><span></span>';
+    var grid = document.createElement('div');
+    grid.className = 'skin-grid clock-grid';
+    [[auto, '']].concat(clock.faces).forEach(function (f) {
+      var tile = document.createElement('button'), face = document.createElement(f[1] ? 'div' : 'img');
+      tile.type = 'button';
+      tile.title = f[0];
+      tile.setAttribute('aria-label', f[0]);
+      tile.dataset.face = f[0];     // the title gets translated
+      face.translate = false;
+      if (f[1]) clock.draw(face, f[1], now, '10', '', { german: state.language === 'de' });
+      else {
+        face.src = 'widgets/' + (ov.widgetStyle || 'Obsidian Glass').toLowerCase().replace(/ /g, '-') + '.png';
+        face.alt = '';
+      }
+      tile.appendChild(face);
+      tile.onclick = function () { setOv('clockFace', f[0]); show(); };
+      grid.appendChild(tile);
+    });
+    function show() {
+      var name = clock.slug(ov.clockFace) ? ov.clockFace : auto;
+      head.lastChild.textContent = name;
+      grid.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.face === name)); });
+    }
+    // As large as the tile allows, once the page is on screen and again when the fonts are there.
+    function fit() {
+      if (!grid.clientWidth) return;
+      grid.querySelectorAll('.cf').forEach(function (el) {
+        el.style.setProperty('--s', 1);
+        el.style.setProperty('--s', Math.min((el.parentNode.clientWidth - 16) / el.offsetWidth, 38 / el.offsetHeight));
+      });
+    }
+    show();
+    parent.appendChild(head);
+    parent.appendChild(grid);
+    new ResizeObserver(function () {
+      fit();
+      document.fonts.ready.then(fit);
+    }).observe(grid);
+    var frame = 0;
+    parent.appendChild(window.createColorPicker({ label: 'Color', value: '#ffffff' }, ov.clockColor, function (next, preview) {
+      cancelAnimationFrame(frame);
+      if (!preview) return setOv('clockColor', next === '#ffffff' ? '' : next);     // white is what each style starts with
+      frame = requestAnimationFrame(function () { setOv('clockColor', next); });
+    }));
+    addSelect(parent, 'Hours', 'clockHours', [['24', '24-hour'], ['12', '12-hour']]);
+    if (ov.clockDate === undefined) ov.clockDate = true;
+    addToggle(parent, 'Show the date', 'clockDate');
+  }
+
   function renderWidgetsInspector() {
     widgetSettings.innerHTML = widgetLooks.innerHTML = '';
     var ov = state.overlay || {
@@ -1207,6 +1269,7 @@
     }
     addSlider(grp, 'Size of this widget', key + 'Scale', 55, 180, 5, 100);
 
+    if (key === 'clock') addClockStyles(grp, ov, setOv, addSelect, addToggle);
     if (key === 'pc') addToggle(grp, 'Show the busiest programs', 'showProcesses');
     if (key === 'gpu') note('Works with AMD, Intel and NVIDIA. Values your card does not report are left out.');
     if (key === 'agents') note('Claude Code, Codex and other coding assistants appear while they run on this PC.');
@@ -1364,6 +1427,11 @@
       state.overlay[key] = value;
       if (!preview) send({ type: 'setOverlay', id: key, value: value });
     },
+    theme: function (device) {
+      var m = (state.monitors || []).find(function (x) { return x.device === device; });
+      return m ? m.theme : state.selectedId;
+    },
+    ask: function (device, picture, wake, cover) { send({ type: 'widgetContent', device: device, picture: picture, wake: wake, cover: cover }); },
     onSelect: function () { renderWidgetsInspector(); }
   });
 
@@ -1518,6 +1586,8 @@
           renderWidgetsInspector();
           if (workshopLoaded) renderWorkshop();
         });
+      } else if (m.type === 'widgetContent' || m.type === 'widgetPicture') {
+        widgetPage.receive(m);
       } else if (m.type === 'status') {
         state.paused = !!m.paused;
         state.pausedOnBattery = !!m.pausedOnBattery;

@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.10.1] - 2026-12-25
+- Twenty clock styles for the Clock widget: thin, bold, wide, serif and dotted digits, a flip board, a dial, a ring, the day as a line and the time in words
+- The clock in any color, with 12 or 24 hours, and with or without the date
+- Glasshouse has a switch for the fountain: off shows the pool without it, at every time of day and in every weather
+- The Widgets page shows your real desktop: its size, its wallpaper as it looks now and the real readings, so widgets sit where they sit on the screen
+- Shared widget profiles include the clock style
+
+## [1.10.0] - 2026-12-25 (Beta)
+- Same as 1.9.1 on Main; new features to try out arrive here first
+
 ## [1.9.1] - 2026-12-25
 - New app window: it takes its light from your wallpaper, all pages share one frame, and everything works with the keyboard
 - The app window has real depth: raised panels and buttons, sunk fields and sliders, a framed desktop preview, and small icons everywhere
