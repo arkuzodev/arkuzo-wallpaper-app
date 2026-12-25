@@ -367,7 +367,7 @@ namespace Arkuzo
             await Task.Delay(2200);
             string state = "box.getAnimations()[0].playState";
             Check("an animation runs", "\"running\"", await Wall(One).ExecuteScriptAsync(state));
-            Check("without the weather widget the page does not learn the place", "\"\"", await Wall(One).ExecuteScriptAsync("window.place"));
+            Check("our own themes know the place without the weather widget", "\"secret\"", await Wall(One).ExecuteScriptAsync("window.place"));
             await Cover(true, false);
             Check("covered: it stops", "\"paused\"", await Wall(One).ExecuteScriptAsync(state));
             await Wall(One).ExecuteScriptAsync("for(let n=0;n<5000;n++)requestAnimationFrame(()=>ran++)");
@@ -412,6 +412,10 @@ namespace Arkuzo
             store.SelectedId = foreign;
             _host.ShowThemes(null, false);
             await Shows("an imported theme is shown", One, "Foreign");
+            await Wall(One).ExecuteScriptAsync("chrome.webview.addEventListener('message',e=>{if(e.data.type==='overlay')window.place=e.data.data.weatherLocation})");
+            _host.SendOverlayConfig(store.Overlay);
+            await Task.Delay(300);
+            Check("it does not learn the place without the weather widget", "\"\"", await Wall(One).ExecuteScriptAsync("window.place"));
             Check("its own files load", "1", await Wall(One).ExecuteScriptAsync("window.local"));
             Check("no socket is offered", "\"undefined\"", await Wall(One).ExecuteScriptAsync("typeof WebSocket+(typeof RTCPeerConnection).slice(9)"));
             string frames = "(async()=>{const seen=[];addEventListener('message',e=>seen.push(e.data));const code='<script>parent.postMessage(typeof WebSocket,\"*\")<'+'/script>';" +

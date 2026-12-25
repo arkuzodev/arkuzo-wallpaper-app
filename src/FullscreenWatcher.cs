@@ -385,10 +385,14 @@ namespace Arkuzo
             return states;
         }
 
+        // Tests must not touch the windows of whoever runs them.
+        internal static bool LeaveOtherWindows;
+
         public static List<IntPtr> MinimizeOtherWindows(int ownPid, Func<IntPtr, bool> skipPredicate = null)
         {
             Rectangle desktopBounds = SystemInformation.VirtualScreen;
             List<IntPtr> list = new List<IntPtr>();
+            if (LeaveOtherWindows) return list;
             EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
             {
                 if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;

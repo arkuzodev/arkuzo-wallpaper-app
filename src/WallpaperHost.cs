@@ -139,7 +139,18 @@ namespace Arkuzo
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
             StartPowerEvents();
 
-            await SyncMonitorsAsync();
+            await SyncAndAnnounceAsync();
+        }
+
+        // One display that fails must not keep the app window and everything else waiting for the ones that work.
+        private async Task SyncAndAnnounceAsync()
+        {
+            try { await SyncMonitorsAsync(); }
+            catch (Exception ex)
+            {
+                if (_surfaces.Count == 0) throw;
+                Log.Write("Starting the displays", ex);
+            }
             if (Initialized != null) Initialized();
         }
 
@@ -819,7 +830,8 @@ namespace Arkuzo
             {
                 if (GetWidgetSurface(key) != s) copy["show" + char.ToUpperInvariant(key[0]) + key.Substring(1)] = false;
             }
-            if (GetWidgetSurface("weather") != s || !_store.IsWidgetOn("weather")) copy["weatherLocation"] = "";     // no theme needs to know the place
+            // Our own themes show the weather of this place too. Imported ones only get it with the widget, which lives in their page.
+            if (ThemeAccess.IsImported(s.Item) && (GetWidgetSurface("weather") != s || !_store.IsWidgetOn("weather"))) copy["weatherLocation"] = "";
             copy["language"] = Lang.Current;
             // The widgets take their accent from the theme's picture, which lies next to its page.
             WallpaperItem item = s.Item;

@@ -27,7 +27,7 @@ namespace Arkuzo
         {
             // Everything else either recovers by itself or ends the whole browser, see WatchBrowser.
             if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessExited) return;
-            Log.Write("Theme " + (s.Item != null ? s.Item.Id : ""), "The page ended unexpectedly (" + e.Reason + "). Loading it again.");
+            Log.Write(ThemeAccess.IsImported(s.Item) ? "Own theme" : "Theme " + (s.Item != null ? s.Item.Id : ""), "The page ended unexpectedly (" + e.Reason + "). Loading it again.");
             ReloadPage(s);
         }
 
@@ -79,8 +79,8 @@ namespace Arkuzo
                         _env = await CreateEnvironment();
                         WatchBrowser(_env);
                     }
-                    await SyncMonitorsAsync();
-                    if (browser && Initialized != null) Initialized();
+                    if (browser) await SyncAndAnnounceAsync();
+                    else await SyncMonitorsAsync();
                 }
                 catch (Exception ex)
                 {
