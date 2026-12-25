@@ -63,7 +63,8 @@ namespace Arkuzo
         private CoreWebView2Controller _uiController;
         private CoreWebView2 _uiWeb;
         private bool _uiAttaching;
-        private bool _allowClose;
+        private bool _allowClose, _servicesDue;
+        private LayoutOverlayForm _adjusting;       // Adjust Mode, while it is open
         private UpdateInfo _pendingUpdate;
         private string _dismissedPopupVersion;
         private bool _checkingUpdate;
@@ -82,7 +83,8 @@ namespace Arkuzo
 
             Text = "Arkuzo";
             FormBorderStyle = FormBorderStyle.None;
-            Size = new Size(1040, 640);
+            Rectangle screen = Screen.PrimaryScreen.WorkingArea;
+            Size = new Size(Math.Max(880, Math.Min(1240, screen.Width - 80)), Math.Max(560, Math.Min(780, screen.Height - 60)));
             MinimumSize = new Size(880, 560);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(14, 17, 24);
@@ -132,6 +134,11 @@ namespace Arkuzo
                 if (Visible && _uiController == null && IsHandleCreated)
                 {
                     BeginInvoke(new Action(delegate { AttachUiAsync(); }));
+                }
+                if (_servicesDue)
+                {
+                    _servicesDue = false;
+                    StartServices();
                 }
             };
 
@@ -214,20 +221,23 @@ namespace Arkuzo
             {
                 _rotation.Start();
                 RefreshAutostart();
+                _servicesDue = true;
                 await _host.InitializeAsync();
-                UpdateInstaller.ConfirmStart(_store.AppDir);
-                _winWidgets.Start();
-                _watcher.Start();
-                ReportFailedUpdate();
-                if (!_noUpdate)
-                {
-                    StartStartupUpdateCheck();
-                }
             }
             catch (Exception ex)
             {
                 MessageBox.Show(Lang.T("WebView2 initialization failed:\n" + ex.Message), "Arkuzo", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+        // Once, when the first wallpaper is up. That can also be after the browser failed and came back.
+        private void StartServices()
+        {
+            UpdateInstaller.ConfirmStart(_store.AppDir);
+            _winWidgets.Start();
+            _watcher.Start();
+            ReportFailedUpdate();
+            if (!_noUpdate) StartStartupUpdateCheck();
         }
 
         private async void AttachUiAsync()
@@ -503,6 +513,19 @@ namespace Arkuzo
                     _store.DeleteProfile(Convert.ToString(msg["name"]));
                     PushProfiles();
                 }
+                else if (type == "exportWidgetProfile")
+                {
+                    string shared = Convert.ToString(msg["name"]);
+                    BeginInvoke(new Action(delegate { ExportWidgetProfile(shared); }));
+                }
+                else if (type == "importWidgetProfile")
+                {
+                    BeginInvoke(new Action(ImportWidgetProfile));
+                }
+                else if (type == "saveReport")
+                {
+                    BeginInvoke(new Action(SaveProblemReport));
+                }
                 else if (type == "dropThemes")
                 {
                     List<string> paths = new List<string>();
@@ -648,7 +671,11 @@ namespace Arkuzo
                     {
                         WallpaperItem known = _store.Wallpapers.Find(delegate(WallpaperItem w) { return string.Equals(w.FolderPath, theme, StringComparison.OrdinalIgnoreCase); });
                         if (known == null) _store.AddCustomFolder(theme);
-                        else if (_host.IsShowing(known.Id)) ShowSelected(known.Id);      // a newer copy of the active theme
+                        else if (_host.IsShowing(known.Id))
+                        {
+                            _store.RefreshWallpapers();     // a newer copy of the active theme may start from another page
+                            ShowSelected(known.Id);
+                        }
                         added.Add(_store.TryReadTheme(theme).Name);
                     }
                 }
@@ -721,11 +748,12 @@ namespace Arkuzo
                 data["favorites"] = _store.Favorites;
                 data["paused"] = _host.IsPaused;
                 data["pausedOnBattery"] = _host.PausedOnBattery;
+                data["pausedByHand"] = _host.ManuallyPaused;
                 data["autoPause"] = _store.AutoPause;
                 data["startup"] = _autostart;
                 data["hidePinnedFromTaskbar"] = _store.HidePinnedFromTaskbar;
                 data["runAsAdmin"] = _store.RunAsAdmin;
-                data["appVersion"] = AutoUpdater.GetEffectiveLocalVersion();
+                data["appVersion"] = AutoUpdater.CurrentVersion;
                 data["updateChannel"] = _store.UpdateChannel;
                 data["installedChannel"] = _store.InstalledChannel;
                 data["devMode"] = _noUpdate;
@@ -792,6 +820,7 @@ namespace Arkuzo
                 msg["type"] = "status";
                 msg["paused"] = _host.IsPaused;
                 msg["pausedOnBattery"] = _host.PausedOnBattery;
+                msg["pausedByHand"] = _host.ManuallyPaused;
                 _uiWeb.PostWebMessageAsJson(_json.Serialize(msg));
             }
             catch { }
@@ -806,6 +835,11 @@ namespace Arkuzo
 
         private void RestoreFromTray()
         {
+            if (_adjusting != null)
+            {
+                _adjusting.Close();     // brings this window back itself
+                return;
+            }
             if (_uiController != null && !ShowInTaskbar)
             {
                 DisposeUi();
@@ -825,6 +859,8 @@ namespace Arkuzo
                 HideToTray();
                 return;
             }
+            _allowClose = true;
+            if (_adjusting != null) _adjusting.Close();     // saves the places and brings the other windows back
             _store.SavePending();
             DisposeUi();
             _media.Stop();
@@ -889,6 +925,7 @@ namespace Arkuzo
 
         private void StartWidgetLayoutMode()
         {
+            if (_adjusting != null) return;
             _watcher.SuppressPause = true;
             _watcher.CheckNow();
             _host.RequestWidgetBounds();
@@ -916,6 +953,7 @@ namespace Arkuzo
             }
 
             LayoutOverlayForm layoutForm = new LayoutOverlayForm(_host.GetMonitorAreas(), initial, scales);
+            _adjusting = layoutForm;
             Dictionary<string, Rectangle> winRects = _winWidgets.GetPinnedRects();
             Dictionary<string, string> winLabels = _winWidgets.GetPinnedLabels();
             foreach (KeyValuePair<string, Rectangle> kv in winRects)
@@ -1033,6 +1071,7 @@ namespace Arkuzo
             };
             layoutForm.FormClosed += delegate
             {
+                _adjusting = null;
                 _host.WidgetBoundsUpdated -= boundsHandler;
                 _winWidgets.ExternalWindowDropped -= extDropHandler;
                 _winWidgets.PinnedWindowClosed -= extClosedHandler;
@@ -1043,8 +1082,11 @@ namespace Arkuzo
                 _store.SaveConfig();
                 layoutForm.Dispose();
                 FullscreenWatcher.RestoreWindows(minimizedWindows);
-                RestoreFromTray();
-                PushFullState();
+                if (!_allowClose && !Disposing)
+                {
+                    RestoreFromTray();
+                    PushFullState();
+                }
             };
             layoutForm.Show();
         }

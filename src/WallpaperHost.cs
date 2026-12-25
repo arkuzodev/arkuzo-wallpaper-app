@@ -84,7 +84,7 @@ namespace Arkuzo
 
         private CoreWebView2Environment _env;
         private IntPtr _workerW;
-        private bool _syncingMonitors;
+        private bool _syncingMonitors, _syncAgain;
         private bool _disposed;
         private string _lastTelemetryJson;
         private string _overlayJsCache;
@@ -125,6 +125,8 @@ namespace Arkuzo
                     _overlayJsCache = File.ReadAllText(overlayPath, Encoding.UTF8);
                     string musicPath = Path.Combine(_store.AppDir, "ui", "music.js");
                     if (File.Exists(musicPath)) _overlayJsCache = File.ReadAllText(musicPath, Encoding.UTF8) + "\n" + _overlayJsCache;
+                    string ambientPath = Path.Combine(_store.AppDir, "ui", "ambient.js");
+                    if (File.Exists(ambientPath)) _overlayJsCache = File.ReadAllText(ambientPath, Encoding.UTF8) + "\n" + _overlayJsCache;
                     string scalePath = Path.Combine(_store.AppDir, "ui", "render-scale.js");
                     if (File.Exists(scalePath)) _overlayJsCache = File.ReadAllText(scalePath, Encoding.UTF8) + "\n" + _overlayJsCache;
                 }
@@ -137,7 +139,18 @@ namespace Arkuzo
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
             StartPowerEvents();
 
-            await SyncMonitorsAsync();
+            await SyncAndAnnounceAsync();
+        }
+
+        // One display that fails must not keep the app window and everything else waiting for the ones that work.
+        private async Task SyncAndAnnounceAsync()
+        {
+            try { await SyncMonitorsAsync(); }
+            catch (Exception ex)
+            {
+                if (_surfaces.Count == 0) throw;
+                Log.Write("Starting the displays", ex);
+            }
             if (Initialized != null) Initialized();
         }
 
@@ -218,72 +231,88 @@ namespace Arkuzo
 
         public async Task SyncMonitorsAsync()
         {
-            if (_disposed || _env == null || _syncingMonitors) return;
+            if (_disposed || _env == null) return;
+            _syncAgain = true;      // displays often change again while the pages for the last change are still being made
+            if (_syncingMonitors) return;
             _syncingMonitors = true;
             try
             {
-                if (_workerW == IntPtr.Zero || !IsWindow(_workerW))
+                while (_syncAgain && !_disposed)
                 {
-                    _workerW = FindDesktop();
+                    _syncAgain = false;
+                    await SyncOnceAsync();
                 }
-
-                List<MonitorArea> screens = MonitorLayout.Current();
-                HashSet<string> desired = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                List<MonitorArea> toCreate = new List<MonitorArea>();
-
-                for (int i = 0; i < screens.Count; i++)
-                {
-                    MonitorArea scr = screens[i];
-                    if (!_store.IsMonitorEnabled(scr.Device)) continue;
-                    desired.Add(scr.Device);
-
-                    MonitorSurface existing;
-                    if (_surfaces.TryGetValue(scr.Device, out existing))
-                    {
-                        existing.IsPrimary = scr.Primary;
-                        existing.Bounds = scr.Bounds;
-                        PositionSurface(existing);
-                    }
-                    else
-                    {
-                        toCreate.Add(scr);
-                    }
-                }
-
-                List<string> toRemove = new List<string>();
-                foreach (string key in _surfaces.Keys)
-                {
-                    if (!desired.Contains(key)) toRemove.Add(key);
-                }
-
-                if (toRemove.Count > 0)
-                {
-                    for (int i = 0; i < toRemove.Count; i++)
-                    {
-                        MonitorSurface oldSurf = _surfaces[toRemove[i]];
-                        _surfaces.Remove(toRemove[i]);
-                        DisposeSurface(oldSurf);
-                    }
-                    if (_workerW != IntPtr.Zero && IsWindow(_workerW))
-                    {
-                        RedrawWindow(_workerW, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
-                    }
-                }
-
-                for (int i = 0; i < toCreate.Count; i++)
-                {
-                    await CreateSurfaceAsync(toCreate[i]);
-                }
-
-                ApplyPauseStates(true);
-                PostOverlay(_store.Overlay);
-                ForceDesktopRepaint();
-                if (DisplayChanged != null) DisplayChanged();
             }
             finally
             {
                 _syncingMonitors = false;
             }
+        }
+
+        private async Task SyncOnceAsync()
+        {
+            if (_workerW == IntPtr.Zero || !IsWindow(_workerW))
+            {
+                _workerW = FindDesktop();
+            }
+
+            List<MonitorArea> screens = MonitorLayout.Current();
+            HashSet<string> desired = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<MonitorArea> toCreate = new List<MonitorArea>();
+
+            for (int i = 0; i < screens.Count; i++)
+            {
+                MonitorArea scr = screens[i];
+                if (!_store.IsMonitorEnabled(scr.Device)) continue;
+                desired.Add(scr.Device);
+
+                MonitorSurface existing;
+                if (_surfaces.TryGetValue(scr.Device, out existing))
+                {
+                    existing.IsPrimary = scr.Primary;
+                    existing.Bounds = scr.Bounds;
+                    PositionSurface(existing);
+                }
+                else
+                {
+                    toCreate.Add(scr);
+                }
+            }
+
+            List<string> toRemove = new List<string>();
+            foreach (string key in _surfaces.Keys)
+            {
+                if (!desired.Contains(key)) toRemove.Add(key);
+            }
+
+            if (toRemove.Count > 0)
+            {
+                for (int i = 0; i < toRemove.Count; i++)
+                {
+                    MonitorSurface oldSurf = _surfaces[toRemove[i]];
+                    _surfaces.Remove(toRemove[i]);
+                    DisposeSurface(oldSurf);
+                }
+                if (_workerW != IntPtr.Zero && IsWindow(_workerW))
+                {
+                    RedrawWindow(_workerW, IntPtr.Zero, IntPtr.Zero, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN);
+                }
+            }
+
+            Exception failure = null;
+            for (int i = 0; i < toCreate.Count; i++)
+            {
+                try { await CreateSurfaceAsync(toCreate[i]); }
+                catch (Exception ex) { failure = ex; }     // the other displays still get their wallpaper
+            }
+            if (_disposed) return;
+
+            ApplyPauseStates(true);
+            PostOverlay(_store.Overlay);
+            ForceDesktopRepaint();
+            RequestWidgetBounds();      // the pages only know their place on their own display
+            if (DisplayChanged != null) DisplayChanged();
+            if (failure != null) throw new InvalidOperationException("A display could not get its wallpaper.", failure);
         }
 
         private async Task CreateSurfaceAsync(MonitorArea scr)
@@ -304,7 +333,18 @@ namespace Arkuzo
             surf.Bounds = scr.Bounds;
             surf.HostForm = f;
             PositionSurface(surf);
+            try { await FillSurfaceAsync(surf, scr); }
+            catch
+            {
+                _surfaces.Remove(scr.Device);
+                DisposeSurface(surf);       // or a black window would stay on the desktop
+                throw;
+            }
+        }
 
+        private async Task FillSurfaceAsync(MonitorSurface surf, MonitorArea scr)
+        {
+            Form f = surf.HostForm;
             CoreWebView2Controller ctrl = await _env.CreateCoreWebView2ControllerAsync(f.Handle);
             if (_disposed || !_store.IsMonitorEnabled(scr.Device))
             {
@@ -312,6 +352,7 @@ namespace Arkuzo
                 try { f.Close(); f.Dispose(); } catch { }
                 return;
             }
+            surf.Controller = ctrl;
 
             ctrl.DefaultBackgroundColor = Color.Black;
             ctrl.Bounds = new Rectangle(0, 0, scr.Bounds.Width, scr.Bounds.Height);
@@ -350,7 +391,6 @@ namespace Arkuzo
 
             web.ProcessFailed += delegate(object s, CoreWebView2ProcessFailedEventArgs e) { OnPageFailed(surf, e); };
 
-            surf.Controller = ctrl;
             surf.WebView = web;
             GuardPage(surf);
             surf.Paused = ShouldPause(scr.Device);
@@ -433,7 +473,8 @@ namespace Arkuzo
             {
                 _marshalForm.BeginInvoke(new Action(async delegate
                 {
-                    await SyncMonitorsAsync();
+                    try { await SyncMonitorsAsync(); }
+                    catch (Exception ex) { Log.Write("Display change", ex); }
                 }));
             }
             catch { }
@@ -479,7 +520,8 @@ namespace Arkuzo
         return fakeId;
       }
       var heldId = nextFakeId--;
-      pausedQueue.push({ id: heldId, cb: cb });
+      // A theme that asks from a timer would pile up a frame per tick for as long as it is covered.
+      if (pausedQueue.length < 200) pausedQueue.push({ id: heldId, cb: cb });
       return heldId;
     };
 
@@ -496,6 +538,22 @@ namespace Arkuzo
         }
       }
     };
+  }
+
+  // CSS animations keep the graphics card busy behind a fullscreen window as well. A page that just loaded gets a moment to appear.
+  var frozen = [], freezeTimer = 0;
+  function freeze() {
+    var widgets = document.getElementById('arkuzo-global-overlay-host');
+    [document, widgets && widgets.shadowRoot].forEach(function(scope) {
+      if (scope && scope.getAnimations) scope.getAnimations().forEach(function(a) {
+        if (a.playState === 'running') { a.pause(); frozen.push(a); }
+      });
+    });
+  }
+  function holdAnimations(hold) {
+    clearTimeout(freezeTimer);
+    if (hold) freezeTimer = setTimeout(freeze, Math.max(0, 2000 - performance.now()));
+    else frozen.splice(0).forEach(function(a) { if (a.playState === 'paused') a.play(); });
   }
 
   function fire(arr, arg) {
@@ -604,6 +662,7 @@ namespace Arkuzo
       } else if (m.type === 'pause') {
         var wasPaused = lastPaused;
         lastPaused = !!m.paused;
+        holdAnimations(lastPaused);
         scheduleColors();
         fire(pauseListeners, lastPaused);
         if (wasPaused && !lastPaused && pausedQueue.length > 0 && origRAF) {
@@ -771,7 +830,13 @@ namespace Arkuzo
             {
                 if (GetWidgetSurface(key) != s) copy["show" + char.ToUpperInvariant(key[0]) + key.Substring(1)] = false;
             }
+            // Our own themes show the weather of this place too. Imported ones only get it with the widget, which lives in their page.
+            if (ThemeAccess.IsImported(s.Item) && (GetWidgetSurface("weather") != s || !_store.IsWidgetOn("weather"))) copy["weatherLocation"] = "";
             copy["language"] = Lang.Current;
+            // The widgets take their accent from the theme's picture, which lies next to its page.
+            WallpaperItem item = s.Item;
+            if (item != null && !string.IsNullOrEmpty(item.ImageFile) && Path.GetDirectoryName(item.ImageFile) == item.FolderPath)
+                copy["picture"] = Uri.EscapeDataString(Path.GetFileName(item.ImageFile));
             return copy;
         }
 

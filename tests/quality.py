@@ -52,7 +52,7 @@ base = f'http://127.0.0.1:{server.server_port}/'
 
 
 def manager(browser):
-    page = browser.new_page(viewport={'width': 1060, 'height': 655})
+    page = browser.new_page(viewport={'width': 1060, 'height': 655}, reduced_motion='reduce')     # the pages slide otherwise
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.add_init_script(mock)
@@ -66,15 +66,18 @@ def manager(browser):
     page.locator('#btn-settings').click()
     check('no battery, no battery setting', not page.locator('#battery-row').is_visible() and page.locator('#btn-quality').is_visible())
     page.locator('#btn-quality').focus()
-    page.keyboard.press('Enter'); page.keyboard.press('Tab'); page.keyboard.press('Tab'); page.keyboard.press('Enter')
+    page.keyboard.press('Enter'); page.wait_for_timeout(50); page.keyboard.press('ArrowDown'); page.keyboard.press('Enter')
     check('preset can be chosen with the keyboard', page.evaluate('messages.at(-1)') == dict(type='setPerformance', quality='balanced', batteryMode='run'))
     page.evaluate("d => emit({type:'performance',data:d})", perf(quality='balanced', fps=30, fpsBy='Balanced', hasBattery=True))
+    page.locator('[data-tab=library]').click()
     check('limit is explained', hint.inner_text() == 'Limited to 30 by Balanced', hint.inner_text())
     slider = page.locator('input[aria-describedby=fps-hint]')
     check('the slider keeps the own value', slider.input_value() == '60')
     slider.fill('30')
     check('no hint at or below the limit', not hint.is_visible() and page.evaluate('messages.at(-1)') == dict(type='setOption', id='fps', value=30, theme='E'))
     slider.fill('48')
+    page.locator('#btn-settings').click()
+    check('settings show the version at the side', page.locator('#btn-check-update').is_visible())
     page.locator('#btn-battery').click()
     box = page.locator('#battery-wrap .select-menu').bounding_box()
     check('the battery menu fits the window', page.locator('#battery-row').is_visible() and box['y'] + box['height'] < 655, box)

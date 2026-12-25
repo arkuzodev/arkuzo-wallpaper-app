@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.9.1] - 2026-12-25
+- New app window: it takes its light from your wallpaper, all pages share one frame, and everything works with the keyboard
+- The app window has real depth: raised panels and buttons, sunk fields and sliders, a framed desktop preview, and small icons everywhere
+- More details: what each theme reacts to, how many themes you have, which display you arrange, what is installed, and pictures of your own files
+- The app window is animated: pages slide, the wallpaper picture travels between Library and Widgets, themes, menus and dialogs fade in. Windows' "Animation effects" switch turns it off
+- All ten widget looks reworked: one clear layout, new frames, black Dark Gothic with chrome thorns, and Y2K Chrome in silver and white only
+- Weather shows the next ten hours and the day's high and low
+- The opened music player matches the look of the widgets
+- Share widget profiles as a small file and import those of others
+- Save a problem report from Settings, without your name, email address or location
+- Alpine Lake has new mountains and forest, real lightning, sharper clouds and calmer grass
+- Live Weather clouds are sharp and full of detail, without jagged edges
+- Smaller download: built-in themes are no longer stored twice
+- Windows shows the name, publisher and version of Arkuzo.exe
+- From this version on, an older Arkuzo.exe that is started on its own still gets offered the newest version
+- Displays that are plugged in or changed while Arkuzo is still starting get their wallpaper too, and one display with a problem no longer stops the others
+- Imported themes stay without internet access inside embedded pages as well, and cannot point to pictures outside their folder
+- Imported themes only learn your place for the weather while the Weather widget is on their display
+- The Weather widget tries again soon after the internet is back
+- Themes with CSS animations rest behind fullscreen apps as well
+- Settings that could not be saved because another program held the file are saved later, and Workshop updates never leave a theme half replaced
+- Closing Arkuzo or opening it from the tray during Adjust Mode keeps your changes
+
+## [1.9.0] - 2026-12-24 (Beta)
+- Same as 1.8.0 on Main; new features to try out arrive here first
+
 ## [1.8.0] - 2026-12-24
 - Redesigned widget styles with real materials, a graphics card widget, and a new Widgets page with a live preview
 - Widget profiles save your whole layout, including pinned windows

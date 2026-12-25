@@ -21,7 +21,8 @@ window.createWidgetPage = function (app) {
   var view = document.getElementById('view-widgets');
   var stage = document.getElementById('wg-stage'), cards = document.getElementById('wg-cards');
   var count = document.getElementById('wg-count'), screens = document.getElementById('wg-screens');
-  var frame = null, frameReady = false, bounds = {}, boxes = {}, tiles = {};
+  var place = document.getElementById('wg-display');
+  var frame = null, loading = 0, frameReady = false, bounds = {}, boxes = {}, tiles = {};
   var selected = 'clock', device = '';
 
   function showKey(key) { return 'show' + key[0].toUpperCase() + key.slice(1); }
@@ -119,7 +120,7 @@ window.createWidgetPage = function (app) {
 
   function post() {
     if (!frameReady) return;
-    var cfg = Object.assign({}, app.overlay(), { language: app.language() });
+    var cfg = Object.assign({}, app.overlay(), { language: app.language(), picture: app.picture(device) });
     WIDGETS.forEach(function (w) {
       var m = monitorOf(w[0]);
       if (m && m.device !== device) cfg[showKey(w[0])] = false;
@@ -152,6 +153,7 @@ window.createWidgetPage = function (app) {
       post();
     } else if (e.data.type === 'widgetBounds') {
       bounds = e.data.bounds;
+      frame.classList.add('ready');
       placeBoxes();
     }
   });
@@ -184,11 +186,14 @@ window.createWidgetPage = function (app) {
       screens.appendChild(b);
     });
 
-    if (!frame) return;
+    var here = all.find(function (m) { return m.device === device; });
+    place.textContent = here ? here.label + ' · ' + here.width + '×' + here.height : '';
+    place.hidden = !here;
     var picture = app.picture(device);
     stage.style.aspectRatio = WIDTH + ' / ' + height();
-    stage.style.setProperty('--shape', WIDTH / height());
+    stage.parentNode.style.setProperty('--shape', WIDTH / height());
     stage.style.backgroundImage = picture ? 'url("' + picture.replace(/"/g, '%22') + '")' : '';
+    if (!frame) return;
     frame.style.height = height() + 'px';
     fit();
     post();
@@ -197,13 +202,15 @@ window.createWidgetPage = function (app) {
 
   return {
     update: render,
+    card: function (key) { return tiles[key]; },
     selected: function () { return WIDGETS.find(function (w) { return w[0] === selected; }); },
     monitorOf: monitorOf,
     monitors: monitors,
-    // The preview only exists while it can be seen.
-    setVisible: function (visible) {
+    // The preview only exists while it can be seen. It loads after the page has slid in, so the slide stays smooth.
+    setVisible: function (visible, wait) {
       view.hidden = !visible;
-      if (visible && !frame) {
+      clearTimeout(loading);
+      if (visible && !frame) loading = setTimeout(function () {
         frame = document.createElement('iframe');
         frame.src = 'widget-preview.html';
         frame.tabIndex = -1;
@@ -211,7 +218,8 @@ window.createWidgetPage = function (app) {
         frame.style.width = WIDTH + 'px';
         stage.insertBefore(frame, stage.firstChild);
         render();
-      } else if (!visible && frame) {
+      }, wait);
+      else if (!visible && frame) {
         frame.remove();
         frame = null;
         frameReady = false;

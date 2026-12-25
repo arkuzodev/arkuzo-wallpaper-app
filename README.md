@@ -1,7 +1,7 @@
 <div align="center">
   <img src="assets/logo.png" width="88" alt="Arkuzo Logo" />
   <h1>Arkuzo</h1>
-  <p><strong>Lightweight native Windows wallpaper engine — one EXE under 400 KB, shared WebView2, live desktop widgets, and ~0.02% GPU in games.</strong></p>
+  <p><strong>Lightweight native Windows wallpaper engine — one EXE of about 400 KB, shared WebView2, live desktop widgets, and ~0.02% GPU in games.</strong></p>
 
   <p>
     <img src="https://img.shields.io/github/v/release/arkuzodev/arkuzo-wallpaper-app?style=for-the-badge&label=version&color=38bdf8" alt="Latest version" />
@@ -31,14 +31,16 @@
 
 | Feature | How Arkuzo Does It |
 |---|---|
-| **Single-EXE Bootstrap** | `Arkuzo.exe` (under 400 KB) automatically downloads `WebView2Loader.dll`, `Microsoft.Web.WebView2.Core.dll`, and repo assets on first launch — zero installer required. |
+| **Single-EXE Bootstrap** | `Arkuzo.exe` (about 400 KB) automatically downloads `WebView2Loader.dll`, `Microsoft.Web.WebView2.Core.dll`, and repo assets on first launch — zero installer required. |
 | **Zero-Lag Gaming** | Universal `requestAnimationFrame` freeze gate pauses animations when fullscreen games, borderless fullscreen apps, or maximized windows cover the screen (~0.02% 3D GPU) while keeping the static wallpaper visible. |
 | **Single Shared WebView2** | One shared `CoreWebView2Environment`; the Manager UI disposes its WebView2 controller when hidden to the system tray. |
-| **Desktop Widgets** | **Clock**, **PC statistics**, **Graphics card** (AMD, Intel, NVIDIA), **Weather**, **AI agents** and **Music player** on *any* wallpaper, in ten styles, each freely resizable. The Widgets page shows them all with switches and a live preview. |
+| **Desktop Widgets** | **Clock**, **PC statistics**, **Graphics card** (AMD, Intel, NVIDIA), **Weather** with the next hours, **AI agents** and **Music player** on *any* wallpaper, in ten styles, each freely resizable. The Widgets page shows them all with switches and a live preview. |
 | **A Theme per Display** | Give every monitor its own theme, or change themes by time, day and night, or shuffle. |
 | **Your Own Videos & Pictures** | Drop an mp4, webm, mov, mkv, jpg, png, webp, gif, avif or bmp file into the window and it becomes a wallpaper. |
 | **Quality & Battery** | High, Balanced or Low quality; on battery keep running, save power or pause. |
 | **English & German** | The window, the widgets and the tray menu follow the Windows language or your choice in Settings. |
+| **Widget Profiles** | Save whole layouts, switch between them, and share them as a small file. |
+| **Problem Reports** | Settings → Save report writes the log and PC details to a file, without your name, email address or location. Nothing is sent by itself. |
 | **Interactive Adjust Mode** | Drag widgets directly on your live desktop with snap guides and resize per widget via corner handle or scroll wheel (`LayoutOverlayForm`). |
 | **Online Workshop** | One-click install/uninstall for optional themes (`Alpine Lake`, `Live Weather`, `Rhythm`) straight from GitHub `workshop/`, plus local HTML/WebGL/Octos folder import. |
 | **Real-Time Auto-Updater** | Low-resource 2-minute ETag polling (`If-None-Match` → `304 Not Modified`), top update banner, `CHANGELOG.md` modal, and tray notifications. |
@@ -55,10 +57,16 @@ Switch themes with one click and change their options while you watch.
 </p>
 
 ### Widgets
-Switch widgets on, pick one of ten styles and drag them into place in the preview.
+Switch widgets on, pick one of ten looks and drag them into place in the preview.
 
 <p align="center">
   <img src="docs/widgets.jpg" alt="The Widgets page with a live preview and the ten styles" width="92%" />
+</p>
+
+Obsidian Glass takes its tint from your wallpaper. The other nine looks bring their own material, from black gothic chrome to a Windows 95 window:
+
+<p align="center">
+  <img src="docs/looks.jpg" alt="Dark Gothic, Y2K Chrome, Kawaii Pastel, Cyberpunk HUD, CRT Terminal, Soft Cloud, Frutiger Aero, Neo-Brutalist and Retro 95" width="92%" />
 </p>
 
 ### Workshop
@@ -125,7 +133,7 @@ Every wallpaper in Arkuzo—pre-installed, Workshop, or imported—supports opti
 - **Graphics card**: Load, memory, temperature, fan and power for AMD, Intel and NVIDIA. Values a card does not report are left out.
 - **AI agents**: Coding assistants that are running on this PC.
 - **Music player**: Current song with controls and lyrics.
-- **Weather Statistics**: Current temperature, conditions, feels-like, wind, and humidity via Open-Meteo (30-min cache) with a built-in **City Search** and **Device Location** button.
+- **Weather**: Current temperature, conditions, feels-like, wind, humidity, the day's high and low, and the next ten hours as a line with chance of rain, via Open-Meteo (30-min cache) with a built-in **City Search** and **Device Location** button.
 
 Switch widgets on and off on the **Widgets** page and drag them into place in its preview, or click **Arrange on the desktop** to reveal your live desktop wallpaper with interactive drag bounds, snap guides, and per-widget corner/scroll-wheel resizing. Click **Finish** to lock your layout.
 
@@ -162,7 +170,7 @@ To add a new theme to the Workshop, drop a folder containing `index.html`, `octo
 
 ## Creating Custom Themes
 
-Any HTML, CSS, Canvas, or WebGL folder with an `index.html` and optional `octos.json` can be added by dropping the folder or a `.zip` of it onto the Arkuzo window, or via **Browse Workshop → Add folder**. The library follows changes on disk, so no restart is needed. Windows blocks drag and drop while Arkuzo runs as administrator.
+Any HTML, CSS, Canvas, or WebGL folder with an `index.html` and optional `octos.json` can be added by dropping the folder or a `.zip` of it onto the Arkuzo window, or via **Workshop → Add folder**. The library follows changes on disk, so no restart is needed. Windows blocks drag and drop while Arkuzo runs as administrator.
 
 ### `octos.json` Example
 

@@ -51,7 +51,6 @@
     /* Card Wrapper & Clipped Surface */
     '.ov-card { position: relative; overflow: visible; color: #f3f7ff; }',
     '.ov-card-surface { position: relative; overflow: hidden; border-radius: calc(16px * var(--s)); background: rgba(11, 15, 24, var(--glass-a, 0.74)); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 calc(18px * var(--s)) calc(46px * var(--s)) rgba(0, 0, 0, 0.48); }',
-    ':host([data-opaque="1"]) .ov-card-surface { backdrop-filter: none; -webkit-backdrop-filter: none; }',
     '.ov-card-surface::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, transparent 45%); }',
 
     /* Clock */
@@ -66,8 +65,6 @@
     '.pc-title-wrap { min-width: 0; }',
     '.pc-title { font-size: calc(13px * var(--s)); font-weight: 600; color: #f8fbff; letter-spacing: 0.01em; }',
     '.pc-sub { font-size: calc(11px * var(--s)); color: rgba(176, 192, 218, 0.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: calc(1px * var(--s)); }',
-    '.pc-pill { display: inline-flex; align-items: center; gap: calc(6px * var(--s)); padding: calc(3px * var(--s)) calc(9px * var(--s)); border-radius: 999px; background: rgba(56, 189, 248, 0.13); border: 1px solid rgba(56, 189, 248, 0.28); font-size: calc(11px * var(--s)); font-weight: 600; font-variant-numeric: tabular-nums; color: #bae6fd; flex: none; }',
-    '.pc-dot { width: calc(6px * var(--s)); height: calc(6px * var(--s)); border-radius: 50%; background: #38bdf8; box-shadow: 0 0 calc(8px * var(--s)) #38bdf8; }',
 
     '.pc-body { position: relative; z-index: 2; }',
     '.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(8px * var(--s)); }',
@@ -81,14 +78,14 @@
     '.meter { height: max(2px, calc(4px * var(--s))); border-radius: 999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin-top: calc(7px * var(--s)); }',
     '.meter > i { display: block; height: 100%; border-radius: 999px; background: var(--c, #38bdf8); }',
 
-    '.disks { margin-top: calc(10px * var(--s)); padding-top: calc(9px * var(--s)); border-top: 1px solid rgba(255, 255, 255, 0.08); display: grid; gap: calc(6px * var(--s)); }',
-    '.disk-row { display: grid; grid-template-columns: calc(26px * var(--s)) 1fr auto; align-items: center; gap: calc(8px * var(--s)); font-size: calc(10.5px * var(--s)); color: rgba(198, 212, 232, 0.85); font-variant-numeric: tabular-nums; }',
-    '.disk-row .meter { margin-top: 0; }',
+    '.disks { margin-top: calc(10px * var(--s)); padding-top: calc(9px * var(--s)); border-top: 1px solid rgba(255, 255, 255, 0.08); display: grid; grid-template-columns: auto 1fr auto; gap: calc(6px * var(--s)) calc(8px * var(--s)); }',
+    '.disk-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; font-size: calc(10.5px * var(--s)); color: rgba(198, 212, 232, 0.85); font-variant-numeric: tabular-nums; }',
+    '.disk-row .meter { margin-top: 0; } .disk-row > :last-child { text-align: right; }',
 
-    '.procs { margin-top: calc(10px * var(--s)); padding-top: calc(9px * var(--s)); border-top: 1px solid rgba(255, 255, 255, 0.08); display: grid; gap: calc(4px * var(--s)); }',
-    '.procs-hdr { font-size: calc(10px * var(--s)); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(168, 184, 208, 0.65); margin-bottom: calc(1px * var(--s)); }',
-    '.proc-row { display: grid; grid-template-columns: 1fr auto auto; gap: calc(10px * var(--s)); font-size: calc(11px * var(--s)); color: rgba(214, 226, 245, 0.86); font-variant-numeric: tabular-nums; }',
-    '.proc-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+    '.procs { margin-top: calc(10px * var(--s)); padding-top: calc(9px * var(--s)); border-top: 1px solid rgba(255, 255, 255, 0.08); display: grid; grid-template-columns: 1fr auto auto; gap: calc(4px * var(--s)) calc(10px * var(--s)); }',
+    '.procs-hdr { grid-column: 1 / -1; font-size: calc(10px * var(--s)); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(168, 184, 208, 0.65); margin-bottom: calc(1px * var(--s)); }',
+    '.proc-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; text-align: right; font-size: calc(11px * var(--s)); color: rgba(214, 226, 245, 0.86); font-variant-numeric: tabular-nums; }',
+    '.proc-name { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
     '.proc-mem { color: rgba(168, 184, 208, 0.72); }',
 
     /* Weather Statistics Card */
@@ -99,10 +96,16 @@
     '.w-icon svg { width: calc(42px * var(--s)); height: calc(42px * var(--s)); filter: drop-shadow(0 calc(3px * var(--s)) calc(10px * var(--s)) rgba(0, 0, 0, 0.35)); }',
     '.w-temp { font-size: calc(30px * var(--s)); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }',
     '.w-cond { margin-top: calc(3px * var(--s)); font-size: calc(12px * var(--s)); color: rgba(216, 228, 248, 0.85); }',
-    '.w-loc { position: relative; z-index: 2; margin-top: calc(10px * var(--s)); padding-bottom: calc(10px * var(--s)); border-bottom: 1px solid rgba(255, 255, 255, 0.09); font-size: calc(11.5px * var(--s)); font-weight: 500; color: rgba(203, 218, 240, 0.82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+    '.w-loc { font-size: calc(11.5px * var(--s)); font-weight: 500; color: rgba(203, 218, 240, 0.82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
     '.w-stats { position: relative; z-index: 2; margin-top: calc(10px * var(--s)); display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(8px * var(--s)); }',
     '.w-stat span { display: block; font-size: calc(10px * var(--s)); text-transform: uppercase; letter-spacing: 0.06em; color: rgba(168, 184, 208, 0.70); }',
     '.w-stat b { display: block; margin-top: calc(2px * var(--s)); font-size: calc(12px * var(--s)); font-weight: 600; font-variant-numeric: tabular-nums; }',
+
+    '.w-range > * { display: block; } .w-hours { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-variant-numeric: tabular-nums; }',
+    '.w-hour { display: grid; justify-items: center; align-content: start; font-size: calc(11px * var(--s)); line-height: 1.3; }',
+    '.w-hour b { font-size: calc(12.5px * var(--s)); font-weight: 600; } .w-hour small { font-size: 1em; }',
+    '.w-ico { width: calc(24px * var(--s)); height: calc(24px * var(--s)); margin: calc(2px * var(--s)) 0; } .w-ico svg { display: block; width: 100%; height: 100%; }',
+    '.ov-weather .w-stat { font-size: calc(11px * var(--s)); } .ov-weather .w-stat > * { display: inline; margin: 0; font-size: 1em; } .ov-weather .w-stat b { margin-left: .35em; }',
 
     /* AI Agents Card */
     '.ov-agents { width: calc(298px * var(--s)); }',
@@ -143,9 +146,77 @@
     '.gpu-mem .meter { grid-column: 1 / -1; margin-top: calc(5px * var(--s)); }',
     '.gpu-stats { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }',
 
-    '.ov-winbar, .ov-tag { display: none; }',
+    '.ov-winbar, .gpu-body:empty { display: none; }',
+    '.spark .now, .w-curve { display: none; }',
     ':host([data-style="obsidian-glass"]) .ov-clock .ov-card-surface { display: contents; }',
-    ':host([data-style="obsidian-glass"]) .ov-clock .ov-card-surface::before { content:none; }'
+    ':host([data-style="obsidian-glass"]) .ov-clock .ov-card-surface::before { content:none; }',
+
+    /* One layout for every look: name left, detail right, no boxes inside a card, what changes over time is a line. */
+    ':host([data-style]) {',
+    '  .pc-title-wrap, .gpu-head { display: flex; flex-wrap: wrap; flex: 1; align-items: baseline; justify-content: space-between; gap: calc(12px * var(--s)); }',
+    '  .pc-head, .ag-head, .gpu-head { margin-bottom: calc(6px * var(--s)); }',
+    '  .pc-title, .gpu-title, .ag-title { flex: none; }',
+    '  .pc-sub, .gpu-sub, .ag-pill { margin: 0; font-size: calc(12px * var(--s)); font-weight: 500; color: var(--soft); }',
+    '  :is(.val, .gpu-dial, .gpu-mem, .gpu-stats) small { color: var(--soft); opacity: 1; font-size: calc(12px * var(--s)); font-weight: 500; }',
+    '  .spark { overflow: visible; .now { display: inline; stroke: var(--accent); } }',
+    '  :is(.disk-row, .proc-row) { font-size: calc(12px * var(--s)); color: var(--ink); } .proc-mem, .disk-row > :last-child { color: var(--soft); }',
+    '  .procs-hdr { font-size: calc(12px * var(--s)); font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--soft); }',
+    '  .gpu-main { gap: calc(16px * var(--s)); } .gpu-dial b { font-size: calc(44px * var(--s)); letter-spacing: -.045em; } .gpu-dial small { font-size: calc(16px * var(--s)); }',
+    '  .gpu-main .spark { height: calc(42px * var(--s)); }',
+    '  .gpu-mem { font-size: calc(12px * var(--s)); color: var(--soft); b { color: var(--ink); } }',
+    '  .gpu-stats { margin-top: calc(12px * var(--s)); .w-stat + .w-stat { padding-left: calc(12px * var(--s)); border-left: 1px solid var(--line); }',
+    '    span { font-size: calc(11px * var(--s)); letter-spacing: 0; text-transform: none; color: var(--soft); } b { margin-top: 0; font-size: calc(14px * var(--s)); } }',
+    '  .w-top { min-height: calc(62px * var(--s)); gap: calc(10px * var(--s)); > div:nth-child(2) { flex: 1; min-width: 0; } }',
+    '  .w-icon, .w-icon svg { width: calc(48px * var(--s)); height: calc(48px * var(--s)); filter: none; } .w-icon { margin-left: calc(-4px * var(--s)); }',
+    '  .w-temp { font-size: calc(34px * var(--s)); letter-spacing: -.045em; } .w-cond { font-size: calc(12.5px * var(--s)); font-weight: 600; color: var(--ink); } .w-loc { font-size: calc(12px * var(--s)); font-weight: 400; color: var(--soft); }',
+    '  .w-side { flex: none; align-self: flex-start; text-align: right; font-size: calc(11px * var(--s)); line-height: calc(15px * var(--s)); }',
+    '  .w-range { display: flex; justify-content: flex-end; gap: calc(7px * var(--s)); font-size: calc(12px * var(--s)); line-height: calc(17px * var(--s)); b { font-weight: 600; } span { color: var(--soft); } }',
+    '  .ov-weather .w-stats { display: block; margin: 0; .w-stat span { letter-spacing: 0; text-transform: none; color: var(--soft); } b { font-weight: 600; } }',
+    '  .w-hours { --ico: 24px; margin: calc(12px * var(--s)) calc(-6px * var(--s)) 0; } .w-ico { width: calc(var(--ico) * var(--s)); height: calc(var(--ico) * var(--s)); }',
+    '  .w-curve { display: block; position: absolute; left: 0; top: calc((var(--ico) + 7px) * var(--s)); width: 100%; height: calc(16px * var(--s)); overflow: visible; polyline { fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linejoin: round; } path { stroke: var(--accent); } }',
+    '  .w-hour b { order: -1; height: calc(43px * var(--s)); padding-top: calc((8px + (1 - var(--t)) * 16px) * var(--s)); } .w-hour span, .w-hour small { color: var(--soft); } .w-hour .w-ico { order: -1; }',
+    '  .ag-sub { display: none; } .ag-pill { padding: 0; border: 0; background: none; } .ag-body { gap: 0; }',
+    '  .ag-row { padding: calc(9px * var(--s)) 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; } .ag-row:first-child { border-top: 0; } .ag-row:last-child { padding-bottom: 0; }',
+    '  .ag-dot { width: calc(9px * var(--s)); height: calc(9px * var(--s)); background: none; border: calc(1.5px * var(--s)) solid var(--soft); box-shadow: none; } .ag-dot.working { background: var(--accent); border-color: var(--accent); }',
+    '  .ag-left { gap: calc(11px * var(--s)); } .ag-name, .ag-cpu { font-size: calc(13px * var(--s)); } .ag-status, .ag-mem, .ag-subtag { font-size: calc(11px * var(--s)); color: var(--soft); } .ag-subtag { padding: 0; background: none; }',
+    '  .ag-empty { padding: calc(6px * var(--s)) 0 0; border: 0; background: none; text-align: left; font-size: calc(12px * var(--s)); color: var(--soft); }',
+    '}',
+
+    /* Obsidian Glass: black glass lit by the wallpaper. No boxes inside a card; what changes over time is a line. */
+    ':host([data-style="obsidian-glass"]) {',
+    '  --ink: oklch(0.97 calc(0.01 * var(--tint, 0)) var(--hue, 250)); --soft: oklch(0.88 calc(0.022 * var(--tint, 0)) var(--hue, 250));',
+    '  --accent: oklch(0.86 calc(0.12 * var(--tint, 0)) var(--hue, 250)); --line: oklch(0.95 calc(0.03 * var(--tint, 0)) var(--hue, 250) / .13);',
+    '  --glass: oklch(0.17 calc(0.028 * var(--tint, 0)) var(--hue, 250) / var(--glass-a, .74)); --lift: calc((1 - var(--glass-a, .74)) * .9);',
+    '  /* The clearer the glass, the more it darkens what lies behind, so the text stays readable. */ --dim-back: calc(.45 + .55 * var(--glass-a, .74));',
+    '  .ov-card-surface, #np { color: var(--ink); background: var(--glass); border: 0; border-radius: calc(20px * var(--s)); backdrop-filter: blur(20px) saturate(1.5) brightness(var(--dim-back)); -webkit-backdrop-filter: blur(20px) saturate(1.5) brightness(var(--dim-back));',
+    '    text-shadow: 0 1px 2px rgb(0 0 0 / var(--lift)); box-shadow: inset 0 0 0 1px oklch(1 0 0 / .09), inset 0 1px 0 oklch(1 0 0 / .2), 0 calc(10px * var(--s)) calc(30px * var(--s)) rgb(0 0 0 / .32); }',
+    '  .ov-card-surface::before { content: none; }',
+    '  .ov-card-surface { padding: calc(16px * var(--s)) calc(18px * var(--s)); }',
+
+    '  .ov-clock { padding-top: calc(13px * var(--s)); text-shadow: 0 0 calc(4px * var(--s)) rgb(0 0 0 / .55), 0 calc(1px * var(--s)) calc(18px * var(--s)) rgb(0 0 0 / .6); }',
+    '  .ov-clock-time { font-size: calc(76px * var(--s)); font-weight: 500; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: normal; color: #fff; i { font-style: normal; margin: 0 .03em; position: relative; top: -.06em; } }',
+    '  .ov-clock-date { margin-top: 0; font-size: calc(16px * var(--s)); font-weight: 600; letter-spacing: 0; text-transform: none; color: #fff; }',
+
+    '  .pc-title, .gpu-title, .ag-title { flex: none; font-size: calc(14px * var(--s)); letter-spacing: 0; color: var(--ink); }',
+    '  .spark { overflow: visible; margin: 0; polyline { stroke: var(--accent); stroke-width: 1.75; stroke-linejoin: round; } polygon { fill: var(--accent); fill-opacity: .13; } .now { display: inline; stroke: var(--accent); } }',
+    '  .meter { background: var(--line); i { background: var(--accent); } }',
+
+    '  .kpis { grid-template-columns: minmax(0, 1fr); gap: 0; }',
+    '  .kpi { display: grid; grid-template-columns: minmax(0, 1fr) calc(68px * var(--s)) calc(101px * var(--s)); align-items: center; column-gap: calc(8px * var(--s)); padding: calc(9px * var(--s)) 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }',
+    '  .kpi:first-child { border-top: 0; }',
+    '  .lbl { grid-area: 1 / 1; font-size: calc(13px * var(--s)); letter-spacing: 0; text-transform: none; color: var(--ink); .dot { display: none; } }',
+    '  .sub { grid-area: 2 / 1; margin: 0; font-size: calc(11px * var(--s)); color: var(--soft); }',
+    '  .kpi :is(.spark, .meter) { grid-area: 1 / 2 / 3 / 3; margin: 0; } .kpi .spark { height: calc(26px * var(--s)); }',
+    '  .val { grid-area: 1 / 3 / 3 / 4; margin: 0; text-align: right; font-size: calc(19px * var(--s)); letter-spacing: -.02em; color: var(--ink); small { letter-spacing: 0; margin-left: calc(2px * var(--s)); } }',
+    '  :is(.disks, .procs) { margin-top: 0; padding: calc(9px * var(--s)) 0 0; border-color: var(--line); } .disks + .procs { margin-top: calc(9px * var(--s)); }',
+
+
+
+
+    '  :is(#np, #npx, #npf) { --font: "Plus Jakarta Sans", "Segoe UI", sans-serif; --font-display: var(--font); --muted: var(--soft); --dim: var(--soft); }',
+    '  #np { border-radius: 20px; height: 62px; .np-t { font-size: 14px; } .np-a { font-size: 12px; } .np-tm { font-size: 11.5px; opacity: 1; } .cv { border-radius: 12px; }',
+    '    .np-line { left: 20px; right: 20px; background: var(--line); } .np-line > i { background: var(--accent); box-shadow: none; } .eq i { background: var(--accent); } }',
+    '}'
   ].join('\n');
 
   var SVG_ICONS = {
@@ -190,11 +261,11 @@
   };
 
   var hostEl = null;
-  var shadow = null, musicSlot, music;
+  var shadow = null, musicSlot, music, ambient;
   var clockSlot = null, pcSlot = null, weatherSlot = null, agentsSlot = null, gpuSlot = null;
   var clockEl = null, clockTimeEl = null, clockDateEl = null;
-  var pcEl = null, pcSubEl = null, pcBadgeEl = null, pcBodyEl = null;
-  var weatherEl = null, wIconEl = null, wTempEl = null, wCondEl = null, wLocEl = null, wFeelsEl = null, wWindEl = null, wHumEl = null;
+  var pcEl = null, pcSubEl = null, pcBodyEl = null;
+  var weatherEl = null, wIconEl = null, wTempEl = null, wCondEl = null, wLocEl = null, wFeelsEl = null, wWindEl = null, wHumEl = null, wRangeEl = null, wHoursEl = null;
   var gpuEl = null, gpuSubEl = null, gpuBodyEl = null;
   var agentsEl = null, agPillEl = null, agBodyEl = null;
   var mounted = false;
@@ -203,7 +274,7 @@
   var lastPcData = null;
   var weatherData = null;
   var lastWeatherFetchKey = '';
-  var weatherTimer = null, clockTimer = null, overlayPaused = false;
+  var weatherTimer = null, weatherRetry = 0, clockTimer = null, overlayPaused = false;
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -235,6 +306,11 @@
     return '<div class="kpi k-' + key + '" style="--c:' + color + ';--p:' + Math.round(Math.max(0, Math.min(100, pct || 0))) + '">';
   }
 
+  // A round point in a stretched picture: a line without length, with round ends.
+  function dot(at) {
+    return '<path class="now" d="M' + at + 'h.01" fill="none" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+  }
+
   function sparkHtml(key, color, max) {
     var h = pcHist[key];
     var n = h.length;
@@ -248,7 +324,7 @@
     return '<svg class="spark" viewBox="0 0 100 20" preserveAspectRatio="none">' +
       '<polygon fill="' + color + '" fill-opacity="0.16" points="' + x0 + ',20 ' + pts + ' 100,20"/>' +
       '<polyline fill="none" stroke="' + color + '" stroke-width="1.5" vector-effect="non-scaling-stroke" points="' + pts + '"/>' +
-      '</svg>';
+      dot(pts.split(' ').pop()) + '</svg>';
   }
 
   function winBarHtml(title) {
@@ -261,9 +337,8 @@
     '</div>';
   }
 
-  function wrapCard(title, cyberTag, innerHtml) {
-    return '<span class="ov-tag">' + esc(cyberTag) + '</span>' +
-      '<div class="ov-card-surface">' + winBarHtml(title) + innerHtml + '</div>';
+  function wrapCard(title, innerHtml) {
+    return '<div class="ov-card-surface">' + winBarHtml(title) + innerHtml + '</div>';
   }
 
   function hideLegacyWallpaperHuds() {
@@ -332,7 +407,7 @@
     clockSlot.className = 'ov-slot';
     clockEl = document.createElement('div');
     clockEl.className = 'ov-clock ov-card';
-    clockEl.innerHTML = wrapCard('Clock.exe', 'CLK.00', '<div class="ov-clock-time"><span>00</span><i>:</i><span>00</span></div><div class="ov-clock-date"></div>');
+    clockEl.innerHTML = wrapCard('Clock.exe', '<div class="ov-clock-time"><span>00</span><i>:</i><span>00</span></div><div class="ov-clock-date"></div>');
     clockTimeEl = clockEl.querySelector('.ov-clock-time');
     clockDateEl = clockEl.querySelector('.ov-clock-date');
     clockSlot.appendChild(clockEl);
@@ -343,15 +418,13 @@
     pcSlot.className = 'ov-slot';
     pcEl = document.createElement('div');
     pcEl.className = 'ov-card ov-pc';
-    pcEl.innerHTML = wrapCard('System.exe', 'SYS.01',
+    pcEl.innerHTML = wrapCard('System.exe',
       '<div class="pc-head">' +
         '<div class="pc-title-wrap"><div class="pc-title">System</div><div class="pc-sub">Waiting for telemetry...</div></div>' +
-        '<div class="pc-pill"><i class="pc-dot"></i><span>--%</span></div>' +
       '</div>' +
       '<div class="pc-body"></div>'
     );
     pcSubEl = pcEl.querySelector('.pc-sub');
-    pcBadgeEl = pcEl.querySelector('.pc-pill span');
     pcBodyEl = pcEl.querySelector('.pc-body');
     pcSlot.appendChild(pcEl);
     shadow.appendChild(pcSlot);
@@ -361,17 +434,20 @@
     weatherSlot.className = 'ov-slot';
     weatherEl = document.createElement('div');
     weatherEl.className = 'ov-card ov-weather';
-    weatherEl.innerHTML = wrapCard('Weather.exe', 'WTH.02',
+    weatherEl.innerHTML = wrapCard('Weather.exe',
       '<div class="w-top">' +
         '<div class="w-icon"></div>' +
-        '<div><div class="w-temp">--°</div><div class="w-cond">Loading weather...</div></div>' +
+        '<div><div class="w-temp">--°</div><div class="w-cond">Loading weather...</div><div class="w-loc">Detecting location...</div></div>' +
+        '<div class="w-side">' +
+          '<div class="w-range" hidden><b></b><span></span></div>' +
+          '<div class="w-stats">' +
+            '<div class="w-stat"><span>Feels</span><b>--°</b></div>' +
+            '<div class="w-stat"><span>Wind</span><b>-- km/h</b></div>' +
+            '<div class="w-stat"><span>Humidity</span><b>--%</b></div>' +
+          '</div>' +
+        '</div>' +
       '</div>' +
-      '<div class="w-loc">Detecting location...</div>' +
-      '<div class="w-stats">' +
-        '<div class="w-stat"><span>Feels</span><b>--°</b></div>' +
-        '<div class="w-stat"><span>Wind</span><b>-- km/h</b></div>' +
-        '<div class="w-stat"><span>Humidity</span><b>--%</b></div>' +
-      '</div>'
+      '<div class="w-hours" hidden></div>'
     );
     wIconEl = weatherEl.querySelector('.w-icon');
     wTempEl = weatherEl.querySelector('.w-temp');
@@ -381,6 +457,8 @@
     wFeelsEl = wStatVals[0];
     wWindEl = wStatVals[1];
     wHumEl = wStatVals[2];
+    wRangeEl = weatherEl.querySelector('.w-range');
+    wHoursEl = weatherEl.querySelector('.w-hours');
     weatherSlot.appendChild(weatherEl);
     shadow.appendChild(weatherSlot);
 
@@ -389,7 +467,7 @@
     agentsSlot.className = 'ov-slot';
     agentsEl = document.createElement('div');
     agentsEl.className = 'ov-card ov-agents';
-    agentsEl.innerHTML = wrapCard('Agents.exe', 'AGT.03',
+    agentsEl.innerHTML = wrapCard('Agents.exe',
       '<div class="ag-head">' +
         '<div><div class="ag-title">AI Agents</div><div class="ag-sub">Live process monitor</div></div>' +
         '<div class="ag-pill"><span>Scanning...</span></div>' +
@@ -406,7 +484,7 @@
     gpuSlot.className = 'ov-slot';
     gpuEl = document.createElement('div');
     gpuEl.className = 'ov-card ov-gpu';
-    gpuEl.innerHTML = wrapCard('Graphics.exe', 'GPU.04',
+    gpuEl.innerHTML = wrapCard('Graphics.exe',
       '<div class="gpu-head"><div class="gpu-title">Graphics card</div><div class="gpu-sub">Waiting for readings...</div></div>' +
       '<div class="gpu-body"></div>'
     );
@@ -476,7 +554,7 @@
       }
       var scaledW = slot.offsetWidth, scaledH = slot.offsetHeight;
       var ratio = Math.min(1,(vh-2*pad)/Math.max(1,scaledH),(vw-2*pad)/Math.max(1,scaledW));
-      if (ratio >= 1) break;
+      if (ratio > .995) break;     // the margin takes up a rounded pixel
       fitScale *= ratio * .99;
     }
     var px = Math.round(clampNum(normX, 0, 1, 0.03) * vw);
@@ -526,11 +604,7 @@
     if (skin.media !== media) skin.media = media;
     clockEl.classList.toggle('ov-card', !original);
     hostEl.setAttribute('data-style', slug);
-    if (glassNum >= 90 && (slug === 'dark-gothic' || slug === 'kawaii-pastel' || slug === 'y2k-chrome')) {
-      hostEl.setAttribute('data-opaque', '1');
-    } else {
-      hostEl.removeAttribute('data-opaque');
-    }
+    if (original && window.createAmbient) (ambient = ambient || window.createAmbient(hostEl))(ovCfg.picture || '');
 
     clockSlot.hidden = !ovCfg.showClock;
     pcSlot.hidden = !ovCfg.showPc;
@@ -586,10 +660,11 @@
           };
         }
       }
-      var nextJson = JSON.stringify(res);
+      var dpr = (window.arkuzo && window.arkuzo.pixelRatio ? window.arkuzo.pixelRatio() : window.devicePixelRatio) || 1;
+      var nextJson = dpr + JSON.stringify(res);
       if (!force && nextJson === lastBoundsJson) return;
       lastBoundsJson = nextJson;
-      window.chrome.webview.postMessage({ type: 'widgetBounds', bounds: res, dpr: (window.arkuzo && window.arkuzo.pixelRatio ? window.arkuzo.pixelRatio() : window.devicePixelRatio) || 1 });
+      window.chrome.webview.postMessage({ type: 'widgetBounds', bounds: res, dpr: dpr });
     } catch (e) {}
   }
 
@@ -694,12 +769,11 @@
     var memPct = pc.memTotal ? (pc.memUsed / pc.memTotal) * 100 : 0;
 
     pcSubEl.textContent = L('Running for ', 'Läuft seit ') + uptime(pc.uptime || 0);
-    pcBadgeEl.textContent = Math.round(pc.cpu || 0) + '%' + (g && isFinite(g.temp) ? ' · ' + Math.round(g.temp) + '°C' : '');
 
     var h = '<div class="kpis">';
     h += kpiOpen('cpu', pc.cpu, '#38bdf8') + '<div class="lbl"><i class="dot"></i>CPU</div>' +
       '<div class="val">' + Math.round(pc.cpu || 0) + '<small>%</small></div>' +
-      '<div class="sub">' + esc(pc.cpuName || '') + '</div>' +
+      '<div class="sub">' + esc(String(pc.cpuName || '').replace(/\((R|TM)\)|\d+th Gen |(Intel|AMD|Core|Processor|CPU)\b ?|\d+-Core.*|@.*/g, '').trim()) + '</div>' +
       sparkHtml('cpu', '#38bdf8', 100) + '</div>';
 
     h += kpiOpen('ram', memPct, '#a78bfa') + '<div class="lbl"><i class="dot"></i>RAM</div>' +
@@ -711,15 +785,15 @@
       h += kpiOpen('gpu', g.load, '#34d399') + '<div class="lbl"><i class="dot"></i>GPU</div>' +
         '<div class="val">' + (isFinite(g.load) ? Math.round(g.load) : 0) + '<small>%</small></div>' +
         '<div class="sub">' + (g.temp ? Math.round(g.temp) + '°C · ' : '') + ((g.memUsed || 0) / 1024).toFixed(1) + 'G</div>' +
-        meterHtml(g.load || 0, '#34d399') + '</div>';
+        (hostEl.dataset.style === 'obsidian-glass' ? sparkHtml('gpu', '#34d399', 100) : meterHtml(g.load || 0, '#34d399')) + '</div>';
     } else {
       h += kpiOpen('gpu', 0, '#34d399') + '<div class="lbl"><i class="dot"></i>GPU</div>' +
         '<div class="val">--</div><div class="sub">' + L('No readings', 'Keine Werte') + '</div></div>';
     }
 
     var netMax = Math.max(65536, Math.max.apply(null, pcHist.net.length ? pcHist.net : [65536]));
-    h += kpiOpen('net', (pc.down || 0) / netMax * 100, '#fbbf24') + '<div class="lbl"><i class="dot"></i>Net</div>' +
-      '<div class="val">' + esc(bytes(pc.down || 0)) + '</div>' +
+    h += kpiOpen('net', (pc.down || 0) / netMax * 100, '#fbbf24') + '<div class="lbl"><i class="dot"></i>' + L('Net', 'Netz') + '</div>' +
+      '<div class="val">' + bytes(pc.down || 0).replace(' ', '<small> ') + '</small></div>' +
       '<div class="sub">↑ ' + esc(bytes(pc.up || 0)) + '</div>' +
       sparkHtml('net', '#fbbf24', netMax) + '</div>';
     h += '</div>';
@@ -742,7 +816,7 @@
         var pr = pc.top[p];
         h += '<div class="proc-row"><span class="proc-name">' + esc(pr.name) + '</span>' +
           '<span>' + (pr.pct || 0).toFixed(1) + '%</span>' +
-          '<span class="proc-mem">' + Math.round(pr.mem || 0) + 'M</span></div>';
+          '<span class="proc-mem">' + Math.round(pr.mem || 0) + ' MB</span></div>';
       }
       h += '</div>';
     }
@@ -759,7 +833,7 @@
   }
 
   // ---------- Weather Fetching (30-Min Cache) ----------
-  var W_CACHE_KEY = 'arkuzo_overlay_weather_v1';
+  var W_CACHE_KEY = 'arkuzo_overlay_weather_v2';
   var W_TTL_MS = 30 * 60 * 1000;
 
   function parseLoc(raw) {
@@ -788,6 +862,24 @@
     return isF ? Math.round(c * 9 / 5 + 32) + '°F' : Math.round(c) + '°C';
   }
 
+  function deg(c) { return fmtTemp(c).replace(/[CF]$/, ''); }
+
+  // Every second hour of the next ten.
+  function renderHours(hours) {
+    var next = hours.filter(function (h, i) { return i % 2 === 1; }).slice(0, 5);
+    wHoursEl.hidden = !next.length;
+    var temps = next.map(function (h) { return h.tempC; });
+    var low = Math.min.apply(null, temps), span = Math.max(4, Math.max.apply(null, temps) - low);
+    function level(h) { return ((h.tempC - low) / span).toFixed(2); }
+    var line = next.map(function (h, i) { return (10 + i * 20) + ',' + (20 - level(h) * 20).toFixed(1); });
+    wHoursEl.innerHTML = '<svg class="w-curve" viewBox="0 0 100 20" preserveAspectRatio="none"><polyline vector-effect="non-scaling-stroke" points="' + line.join(' ') + '"/>' +
+      line.map(dot).join('') + '</svg>' + next.map(function (h) {
+      var icon = mapWeather(h.code, h.day).icon;
+      return '<div class="w-hour" style="--t:' + level(h) + '"><span>' + esc(h.at) + '</span><i class="w-ico" data-w="' + icon + '">' + SVG_ICONS[icon] + '</i><b>' + deg(h.tempC) + '</b>' +
+        '<small>' + (h.rain >= 10 ? Math.round(h.rain) + '%' : '') + '</small></div>';
+    }).join('');
+  }
+
   function renderWeather() {
     if (!mounted || !weatherData) return;
     var info = mapWeather(weatherData.code, weatherData.isDay);
@@ -796,9 +888,13 @@
     wTempEl.textContent = fmtTemp(weatherData.tempC);
     wCondEl.textContent = info.label;
     wLocEl.textContent = weatherData.locName || L('Local Weather', 'Wetter hier');
-    wFeelsEl.textContent = fmtTemp(weatherData.feelsC);
+    wFeelsEl.textContent = deg(weatherData.feelsC);
     wWindEl.textContent = Math.round(weatherData.windKmh || 0) + ' km/h';
     wHumEl.textContent = Math.round(weatherData.humidity || 0) + '%';
+    wRangeEl.hidden = weatherData.maxC == null || weatherData.minC == null;
+    wRangeEl.firstChild.textContent = deg(weatherData.maxC);
+    wRangeEl.lastChild.textContent = deg(weatherData.minC);
+    renderHours(weatherData.hours || []);
     autoFitWidgets();
   }
 
@@ -820,10 +916,11 @@
     } catch (e) {}
 
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + loc.lat + '&longitude=' + loc.lon +
-      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day&timezone=auto';
+      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day' +
+      '&hourly=temperature_2m,precipitation_probability,weather_code,is_day&forecast_hours=12&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto';
     fetch(url).then(function (r) { return r.json(); }).then(function (d) {
-      if (!d || !d.current) return;
-      var cur = d.current;
+      if (!d || !d.current) throw new Error('no weather');
+      var cur = d.current, h = d.hourly || {}, day = d.daily || {};
       weatherData = {
         tempC: cur.temperature_2m,
         feelsC: cur.apparent_temperature,
@@ -831,13 +928,26 @@
         code: cur.weather_code,
         windKmh: cur.wind_speed_10m,
         isDay: cur.is_day === 1,
+        maxC: (day.temperature_2m_max || [])[0],
+        minC: (day.temperature_2m_min || [])[0],
+        hours: (h.time || []).map(function (t, i) {
+          return { at: t.slice(11, 13), tempC: h.temperature_2m[i], rain: (h.precipitation_probability || [])[i] || 0, code: h.weather_code[i], day: h.is_day[i] === 1 };
+        }),
         locName: loc.name || 'Local Weather'
       };
       try {
         localStorage.setItem(W_CACHE_KEY, JSON.stringify({ ts: Date.now(), lat: loc.lat, lon: loc.lon, data: weatherData }));
       } catch (e) {}
       renderWeather();
-    }).catch(function () {});
+    }).catch(retryWeather);
+  }
+
+  // Often there is no network yet when Windows starts. Without this the widget would stay empty for half an hour.
+  function retryWeather() {
+    if (!weatherRetry) weatherRetry = setTimeout(function () {
+      weatherRetry = 0;
+      if (weatherTimer !== null) syncWeather(true);
+    }, 60000);
   }
 
   function syncWeather(forceRefresh) {
@@ -863,23 +973,21 @@
     } catch (e) {}
 
     fetch('https://ipwho.is/').then(function (r) { return r.json(); }).then(function (ip) {
-      if (ip && ip.latitude && ip.longitude) {
-        fetchWeatherFor({
-          lat: Number(ip.latitude),
-          lon: Number(ip.longitude),
-          name: ip.city ? (ip.city + (ip.country ? ', ' + ip.country : '')) : 'Local Weather'
-        }, true);
-      }
+      if (!ip || !ip.latitude || !ip.longitude) throw new Error('no place');
+      fetchWeatherFor({
+        lat: Number(ip.latitude),
+        lon: Number(ip.longitude),
+        name: ip.city ? (ip.city + (ip.country ? ', ' + ip.country : '')) : 'Local Weather'
+      }, true);
     }).catch(function () {
       fetch('https://get.geojs.io/v1/ip/geo.json').then(function (r) { return r.json(); }).then(function (g) {
-        if (g && g.latitude && g.longitude) {
-          fetchWeatherFor({
-            lat: Number(g.latitude),
-            lon: Number(g.longitude),
-            name: g.city ? (g.city + (g.country ? ', ' + g.country : '')) : 'Local Weather'
-          }, true);
-        }
-      }).catch(function () {});
+        if (!g || !g.latitude || !g.longitude) throw new Error('no place');
+        fetchWeatherFor({
+          lat: Number(g.latitude),
+          lon: Number(g.longitude),
+          name: g.city ? (g.city + (g.country ? ', ' + g.country : '')) : 'Local Weather'
+        }, true);
+      }).catch(retryWeather);
     });
   }
 
@@ -970,6 +1078,9 @@
         code: 2,
         windKmh: 12,
         isDay: true,
+        maxC: 24,
+        minC: 13,
+        hours: [],
         locName: 'Berlin, Germany'
       };
       renderWeather();

@@ -18,8 +18,9 @@ namespace Arkuzo
             "fonts.googleapis.com", "fonts.gstatic.com"
         };
 
-        // Requests cannot be filtered for these, so limited pages (host "wp-") do not get them at all.
-        public const string Script = "if(/^wp-/.test(location.hostname)){['WebSocket','WebTransport','RTCPeerConnection','webkitRTCPeerConnection']" +
+        // Requests cannot be filtered for these, so limited pages (host "wp-") do not get them at all. Nor do the frames inside them:
+        // the outermost page decides, and a frame that cannot tell which one that is counts as limited.
+        public const string Script = "if(!/^https:\\/\\/(web-[0-9a-f]+\\.)?arkuzo\\.local$/.test([].slice.call(location.ancestorOrigins).pop()||self.origin)){['WebSocket','WebTransport','RTCPeerConnection','webkitRTCPeerConnection']" +
             ".forEach(function(n){try{Object.defineProperty(window,n,{value:undefined})}catch(e){}})}";
 
         public static bool IsImported(WallpaperItem item)
@@ -62,7 +63,7 @@ namespace Arkuzo
             {
                 if (!s.Limited || ThemeAccess.MayLoad(e.Request.Method, e.Request.Uri)) return;
                 e.Response = _env.CreateWebResourceResponse(null, 403, "Blocked by Arkuzo", "");
-                Log.Write("Theme " + (s.Item != null ? s.Item.Name : ""), "Blocked a request to " + new Uri(e.Request.Uri).Host);
+                Log.Write("Own theme", "Blocked a request to " + new Uri(e.Request.Uri).Host);
             };
         }
 

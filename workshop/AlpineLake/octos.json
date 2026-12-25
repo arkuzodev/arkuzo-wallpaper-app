@@ -1,7 +1,7 @@
 {
   "name": "Alpine Lake",
   "author": "Arkuzo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A lake valley under your real local sky. Rain wets the path and rings the lake, snow settles on roofs and trees, storms light up clouds and mountains, and the light follows your sunrise and sunset.",
   "entry": "index.html",
   "image": "image.webp",

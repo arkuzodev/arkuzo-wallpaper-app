@@ -6,34 +6,25 @@
   <title>Arkuzo</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="color-picker.css">
-  <link rel="stylesheet" href="displays.css">
-  <link rel="stylesheet" href="quality.css">
-  <link rel="stylesheet" href="widget-page.css">
-  <link rel="stylesheet" href="manage.css">
 </head>
 <body>
-  <div id="app" class="app-shell">
+  <div id="app" class="app-shell" data-page="library">
     <header id="titlebar">
       <div class="tb-left">
         <img class="tb-logo" src="logo.png" alt="Arkuzo">
-        <span class="tb-brand">ARKUZO</span>
-        <button type="button" id="status-pill" class="status-pill" title="Click to pause or resume">
-          <i class="status-dot"></i>
-          <span id="status-text">Active · 1920×1080</span>
-        </button>
+        <nav class="nav-tabs" id="nav-tabs" aria-label="Pages">
+          <button type="button" class="seg-btn active" data-tab="library" data-icon="library" aria-current="page">Library</button>
+          <button type="button" class="seg-btn" data-tab="widgets" data-icon="widgets">Widgets</button>
+          <button type="button" class="seg-btn" data-tab="workshop" data-icon="workshop">Workshop</button>
+          <button type="button" class="seg-btn" id="btn-settings" data-tab="settings" data-icon="gear">Settings</button>
+        </nav>
       </div>
-
-      <div class="tb-center">
-        <div class="seg-tabs" id="nav-tabs" role="tablist">
-          <span class="seg-slider" id="nav-slider"></span>
-          <button type="button" class="seg-btn active" data-tab="library" role="tab">My Library</button>
-          <button type="button" class="seg-btn" data-tab="widgets" role="tab">Widgets</button>
-          <button type="button" class="seg-btn" data-tab="workshop" role="tab">Browse Workshop</button>
-        </div>
-      </div>
-
-      <div class="tb-right">
-        <button type="button" id="btn-top-adjust" class="win-btn top-tool-btn" title="Adjust Widget Positions" aria-label="Adjust Widget Positions">
+      <div class="tb-mid">
+      <button type="button" id="status-pill" class="status-pill" title="Click to pause or resume">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path class="ic-pause" d="M5 3.5h2v9H5zM9 3.5h2v9H9z"/><path class="ic-play" d="M5.2 3.2v9.6L12.6 8z"/></svg>
+        <span id="status-text">Active</span>
+      </button>
+        <button type="button" id="btn-top-adjust" class="win-btn top-tool-btn" title="Arrange widgets on the desktop" aria-label="Arrange widgets on the desktop">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="5 9 2 12 5 15"/>
             <polyline points="9 5 12 2 15 5"/>
@@ -43,13 +34,9 @@
             <line x1="12" y1="2" x2="12" y2="22"/>
           </svg>
         </button>
-        <button type="button" id="btn-settings" class="win-btn settings-btn" title="Settings" aria-label="Settings">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
-            <circle cx="12" cy="12" r="3"/>
-          </svg>
-        </button>
-        <span class="tb-sep"></span>
+      </div>
+      <div class="tb-right">
+        <span class="spacer"></span>
         <button type="button" id="btn-min" class="win-btn" title="Minimize" aria-label="Minimize">
           <svg viewBox="0 0 12 12"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
         </button>
@@ -62,47 +49,36 @@
       </div>
     </header>
 
-    <div id="update-banner" class="update-banner" hidden>
-      <div class="ub-left">
-        <i class="ub-dot"></i>
-        <span class="ub-label">Update Available</span>
-        <span id="ub-ver" class="ub-ver">v1.1.0</span>
-        <span id="ub-summary" class="ub-summary"></span>
-      </div>
-      <div class="ub-actions">
-        <button type="button" id="btn-ub-notes" class="ub-ghost">What's New</button>
-        <button type="button" id="btn-ub-install" class="ub-primary">Update &amp; Restart</button>
-      </div>
-    </div>
-
     <div id="drop-overlay" class="drop-overlay" hidden><b>Drop to add to your library</b><span>Videos, pictures, theme folders or .zip files</span></div>
 
     <div class="workspace">
       <section class="main-pane">
-        <!-- Library Tab -->
-        <div id="view-library" class="tab-view active">
-          <div class="pane-top">
-            <div class="pane-heading">
-              <h1>Library</h1>
-              <span id="wp-count" class="wp-count">(0 wallpapers)</span>
-            </div>
-            <div class="lib-tools">
-              <div class="seg-tabs small" id="filter-tabs">
-                <span class="seg-slider" id="filter-slider"></span>
-                <button type="button" class="seg-btn active" data-filter="all">All</button>
-                <button type="button" class="seg-btn" data-filter="animated">Animated</button>
-                <button type="button" class="seg-btn" data-filter="favorites">Favorites</button>
-              </div>
-              <button type="button" id="btn-manage" class="ws-refresh-btn" aria-pressed="false">Manage</button>
+        <div id="view-library" class="tab-view">
+          <div id="stage" class="stage">
+            <div id="insp-head" class="stage-text">
+              <h1 id="insp-title" translate="no"></h1>
+              <p id="insp-desc"></p>
+              <ul id="insp-facts" class="facts"></ul>
             </div>
           </div>
 
+          <div class="lib-bar">
+            <div class="filters" id="filter-tabs" role="group" aria-label="Show">
+              <button type="button" class="seg-btn active" data-filter="all" data-icon="all" aria-pressed="true">All</button>
+              <button type="button" class="seg-btn" data-filter="favorites" data-icon="star" aria-pressed="false">Favorites</button>
+              <button type="button" class="seg-btn" data-filter="own" data-icon="person" aria-pressed="false">Added by you</button>
+            </div>
+            <span class="spacer"></span>
+            <button type="button" id="btn-lib-add" data-icon="add" class="ws-refresh-btn">Add files</button>
+            <button type="button" id="btn-manage" data-icon="select" class="ws-refresh-btn" aria-pressed="false">Manage</button>
+          </div>
+
           <div id="lib-manage" class="lib-manage" hidden>
-            <button type="button" id="mg-all" class="ws-refresh-btn">Select all</button>
+            <button type="button" id="mg-all" data-icon="check" class="ws-refresh-btn">Select all</button>
             <output id="mg-count"></output>
             <span class="spacer"></span>
-            <button type="button" id="mg-restore" class="ws-refresh-btn">Restore built-in themes</button>
-            <button type="button" id="mg-delete" class="danger-btn">Delete</button>
+            <button type="button" id="mg-restore" data-icon="refresh" class="ws-refresh-btn">Restore built-in themes</button>
+            <button type="button" id="mg-delete" data-icon="trash" class="danger-btn">Delete</button>
           </div>
 
           <div id="lib-status" class="ws-status" role="status" hidden></div>
@@ -110,254 +86,229 @@
           <p id="lib-hint" class="lib-hint">Drop a video, picture, theme folder or .zip file anywhere in this window to add it.</p>
         </div>
 
-        <!-- Widgets Tab -->
-        <div id="view-widgets" class="tab-view" hidden>
-          <div class="pane-top">
-            <div class="pane-heading">
-              <h1>Widgets</h1>
-              <span id="wg-count" class="wp-count"></span>
-            </div>
-            <div class="wg-tools">
-              <div id="wg-screens" class="seg-tabs small" hidden></div>
-              <button type="button" id="btn-wg-adjust" class="ws-refresh-btn">Arrange on the desktop</button>
-            </div>
+        <div id="view-widgets" class="tab-view page" hidden>
+          <div class="wg-top">
+            <div id="wg-profiles" class="wg-profiles" role="group" aria-label="Widget profiles"></div>
+            <div id="wg-screens" class="filters" hidden></div>
+            <button type="button" id="btn-wg-adjust" data-icon="arrange" class="ws-refresh-btn" title="Arrange on the desktop">Arrange</button>
           </div>
-          <div id="wg-profiles" class="wg-profiles" role="group" aria-label="Widget profiles"></div>
-          <div id="wg-stage" class="wg-stage"></div>
-          <p class="wg-hint">Drag a widget to move it. Sample values are shown here.</p>
-          <div id="wg-cards" class="wg-cards"></div>
+          <div class="wg-screen"><div id="wg-stage" class="wg-stage"></div></div>
+          <div class="wg-hint"><span id="wg-display" data-icon="display"></span><span>Drag a widget to move it. Sample values are shown here.</span></div>
+          <div id="wg-looks" class="wg-looks"></div>
         </div>
 
-        <!-- Browse Workshop / Online & Local Import Tab -->
-        <div id="view-workshop" class="tab-view" hidden>
+        <div id="view-workshop" class="tab-view page" hidden>
           <div class="pane-top">
-            <div class="pane-heading">
-              <h1>Online Workshop</h1>
-              <span class="wp-count">arkuzodev/arkuzo-wallpaper-app / workshop</span>
-            </div>
-            <button type="button" id="btn-ws-refresh" class="ws-refresh-btn">Refresh</button>
+            <h1>Themes to install</h1>
+            <span id="ws-count" class="wp-count"></span>
+            <span class="spacer"></span>
+            <button type="button" id="btn-ws-refresh" data-icon="refresh" class="ws-refresh-btn">Refresh</button>
           </div>
           <div id="ws-status" class="ws-status" hidden></div>
           <div id="workshop-grid" class="ws-grid"></div>
-
-          <div class="ws-divider"></div>
-
-          <div class="pane-top ws-local-top">
-            <div class="pane-heading">
-              <h1>Local &amp; Custom</h1>
-              <span class="wp-count">Octos &amp; HTML Wallpapers</span>
-            </div>
-          </div>
-          <div class="workshop-card">
-            <div class="workshop-copy">
-              <h2>Add Local Wallpaper Folder</h2>
-              <p>Import any HTML, WebGL, or Octos-compatible wallpaper folder (containing <code>index.html</code> and optional <code>octos.json</code>).</p>
-            </div>
-            <button type="button" id="btn-add-folder" class="primary-btn">+ Add Folder</button>
-          </div>
-          <div class="workshop-card">
-            <div class="workshop-copy">
-              <h2>Add Your Own Videos &amp; Pictures</h2>
-              <p>Use mp4, mov, webm or mkv videos and jpg, png, webp, gif, avif or bmp pictures as wallpapers. Arkuzo keeps its own copy and leaves your file alone.</p>
-            </div>
-            <button type="button" id="btn-add-media" class="primary-btn">+ Add Files</button>
-          </div>
-          <div id="custom-list" class="custom-list"></div>
         </div>
 
-        <!-- Settings Tab -->
-        <div id="view-settings" class="tab-view" hidden>
-          <div class="pane-top">
-            <div class="pane-heading">
-              <h1>Settings</h1>
-              <span class="wp-count">Displays, Playback &amp; App</span>
+        <div id="view-settings" class="tab-view page settings-stack" hidden>
+          <section class="settings-card">
+            <div class="settings-card-head">
+              <h2 data-icon="display">Displays</h2>
+              <p>A display that is off shows your normal Windows background.</p>
+              <button type="button" id="btn-mon-refresh" data-icon="refresh" class="ver-btn">Refresh displays</button>
             </div>
-            <button type="button" id="btn-mon-refresh" class="ws-refresh-btn">Refresh Displays</button>
+            <div id="monitor-list" class="monitor-list"></div>
+          </section>
+
+          <section id="rotation-card" class="settings-card" hidden></section>
+
+          <section class="settings-card">
+            <div class="settings-card-head">
+              <h2 data-icon="gear">General</h2>
+              <p>Language, playback and Windows startup.</p>
+            </div>
+            <div class="settings-rows">
+          <div class="settings-row" data-icon="language">
+            <div class="settings-copy">
+              <span class="opt-label" id="language-label">Language</span>
+              <span class="settings-sub">Also changes the widgets on the desktop.</span>
+            </div>
+            <div id="language-wrap" class="filters" role="group" aria-labelledby="language-label">
+              <button type="button" class="seg-btn" data-language="auto">Automatic</button>
+              <button type="button" class="seg-btn" data-language="en" translate="no">English</button>
+              <button type="button" class="seg-btn" data-language="de" translate="no">Deutsch</button>
+            </div>
           </div>
 
-          <div class="settings-stack">
-            <div class="settings-card">
-              <div class="settings-card-head">
-                <div>
-                  <h2>Displays &amp; Monitors</h2>
-                  <p>Enable or disable Arkuzo wallpaper rendering on individual monitors. Disabled monitors show your native Windows desktop background.</p>
-                </div>
-              </div>
-              <div id="monitor-list" class="monitor-list"></div>
+          <div class="settings-row" data-icon="pause">
+            <div class="settings-copy">
+              <span id="autopause-label" class="opt-label">Auto-pause on fullscreen</span>
+              <span class="settings-sub">Pauses each monitor independently when covered by a fullscreen game or maximized window.</span>
             </div>
+            <button type="button" id="tog-autopause" aria-labelledby="autopause-label" class="toggle" role="switch" aria-checked="true">
+              <span class="toggle-knob"></span>
+            </button>
+          </div>
 
-            <div id="rotation-card" class="settings-card" hidden></div>
-
-            <div class="settings-card">
-              <div class="settings-card-head">
-                <div>
-                  <h2>General</h2>
-                  <p>Language, playback and Windows startup.</p>
-                </div>
-              </div>
-
-              <div class="settings-row">
-                <div class="settings-copy">
-                  <span class="opt-label" id="language-label">Language</span>
-                  <span class="settings-sub">Also changes the widgets on the desktop.</span>
-                </div>
-                <div id="language-wrap" class="seg-tabs small" role="group" aria-labelledby="language-label">
-                  <button type="button" class="seg-btn" data-language="auto">Automatic</button>
-                  <button type="button" class="seg-btn" data-language="en" translate="no">English</button>
-                  <button type="button" class="seg-btn" data-language="de" translate="no">Deutsch</button>
-                </div>
-              </div>
-
-              <div class="settings-row">
-                <div class="settings-copy">
-                  <span class="opt-label">Auto-pause on fullscreen</span>
-                  <span class="settings-sub">Pauses each monitor independently when covered by a fullscreen game or maximized window.</span>
-                </div>
-                <button type="button" id="tog-autopause" class="toggle" role="switch" aria-checked="true">
-                  <span class="toggle-knob"></span>
-                </button>
-              </div>
-
-              <div class="settings-row">
-                <div class="settings-copy">
-                  <span class="opt-label">Start with Windows</span>
-                  <span class="settings-sub">Launch Arkuzo minimized to the system tray on sign-in.</span>
-                </div>
-                <button type="button" id="tog-startup" class="toggle" role="switch" aria-checked="false">
-                  <span class="toggle-knob"></span>
-                </button>
-              </div>
-
-              <div class="settings-row">
-                <div class="settings-copy">
-                  <span class="opt-label">Hide pinned windows from taskbar</span>
-                  <span class="settings-sub">Keep custom desktop window widgets hidden from the Windows taskbar and Alt+Tab.</span>
-                </div>
-                <button type="button" id="tog-hide-taskbar" class="toggle" role="switch" aria-checked="true">
-                  <span class="toggle-knob"></span>
-                </button>
-              </div>
-
-              <div class="settings-row">
-                <div class="settings-copy">
-                  <span class="opt-label" id="admin-label">Grant administrator rights</span>
-                  <span class="settings-sub">Run Arkuzo as administrator. Arkuzo restarts when you change this.</span>
-                </div>
-                <div class="admin-controls">
-                  <button type="button" class="info-btn" aria-label="Why administrator rights?" aria-describedby="admin-tip">i</button>
-                  <div id="admin-tip" class="info-tip" role="tooltip">Needed to pin apps that run with administrator rights themselves, such as Task Manager. Windows asks for permission when you open Arkuzo. If it starts with Windows, it starts as administrator without asking.</div>
-                  <button type="button" id="tog-admin" class="toggle" role="switch" aria-checked="false" aria-labelledby="admin-label">
-                    <span class="toggle-knob"></span>
-                  </button>
-                </div>
-              </div>
+          <div class="settings-row" data-icon="power">
+            <div class="settings-copy">
+              <span id="startup-label" class="opt-label">Start with Windows</span>
+              <span class="settings-sub">Launch Arkuzo minimized to the system tray on sign-in.</span>
             </div>
+            <button type="button" id="tog-startup" aria-labelledby="startup-label" class="toggle" role="switch" aria-checked="false">
+              <span class="toggle-knob"></span>
+            </button>
+          </div>
 
-            <div class="settings-card">
-              <div class="settings-card-head">
-                <div>
-                  <h2>Performance</h2>
-                  <p>Affects themes that allow it. Desktop widgets always stay sharp.</p>
-                </div>
-              </div>
-
-              <div class="settings-row">
-                <div class="settings-copy">
-                  <span class="opt-label" id="quality-label">Quality</span>
-                  <span class="settings-sub">Balanced and Low use less power with a lower frame rate and a softer picture.</span>
-                </div>
-                <div id="quality-wrap" class="select-wrap quality-select">
-                  <button type="button" id="btn-quality" class="select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="quality-label quality-value">
-                    <i class="select-dot"></i>
-                    <span id="quality-value">High (default)</span>
-                    <svg class="select-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
-                  </button>
-                  <div class="select-menu" hidden>
-                    <button type="button" class="select-item" data-value="high">High (default)</button>
-                    <button type="button" class="select-item" data-value="balanced">Balanced</button>
-                    <button type="button" class="select-item" data-value="low">Low</button>
-                  </div>
-                </div>
-              </div>
-
-              <div id="battery-row" class="settings-row" hidden>
-                <div class="settings-copy">
-                  <span class="opt-label" id="battery-label">On battery</span>
-                  <span class="settings-sub">Save power lowers the frame rate and sharpness. Pause shows a still picture until you plug in.</span>
-                </div>
-                <div id="battery-wrap" class="select-wrap quality-select">
-                  <button type="button" id="btn-battery" class="select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="battery-label battery-value">
-                    <i class="select-dot"></i>
-                    <span id="battery-value">Keep running</span>
-                    <svg class="select-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
-                  </button>
-                  <div class="select-menu" hidden>
-                    <button type="button" class="select-item" data-value="run">Keep running</button>
-                    <button type="button" class="select-item" data-value="save">Save power</button>
-                    <button type="button" class="select-item" data-value="pause">Pause</button>
-                  </div>
-                </div>
-              </div>
+          <div class="settings-row" data-icon="hidden">
+            <div class="settings-copy">
+              <span id="hide-taskbar-label" class="opt-label">Hide pinned windows from taskbar</span>
+              <span class="settings-sub">Keep custom desktop window widgets hidden from the Windows taskbar and Alt+Tab.</span>
             </div>
+            <button type="button" id="tog-hide-taskbar" aria-labelledby="hide-taskbar-label" class="toggle" role="switch" aria-checked="true">
+              <span class="toggle-knob"></span>
+            </button>
+          </div>
 
-            <div class="settings-card">
-              <div class="settings-row">
-                <div class="settings-copy">
-                  <span class="opt-label">Arkuzo Version</span>
-                  <span id="app-version" class="ver-label">v1.4.2</span>
-                </div>
-                <button type="button" id="btn-check-update" class="ver-btn">Check for updates</button>
-              </div>
+          <div class="settings-row" data-icon="shield">
+            <div class="settings-copy">
+              <span class="opt-label" id="admin-label">Grant administrator rights</span>
+              <span class="settings-sub">Run Arkuzo as administrator. Arkuzo restarts when you change this.</span>
+            </div>
+            <div class="admin-controls">
+              <button type="button" class="info-btn" aria-label="Why administrator rights?" aria-describedby="admin-tip">i</button>
+              <div id="admin-tip" class="info-tip" role="tooltip">Needed to pin apps that run with administrator rights themselves, such as Task Manager. Windows asks for permission when you open Arkuzo. If it starts with Windows, it starts as administrator without asking.</div>
+              <button type="button" id="tog-admin" class="toggle" role="switch" aria-checked="false" aria-labelledby="admin-label">
+                <span class="toggle-knob"></span>
+              </button>
+            </div>
+          </div>
+            </div>
+          </section>
 
-              <div class="settings-row">
-                <div class="settings-copy">
-                  <span class="opt-label">Update Branch</span>
-                  <span class="settings-sub">Beta gets new features first and may be unstable. You can switch back to Main at any time.</span>
-                </div>
-                <div id="channel-wrap" class="select-wrap channel-select">
-                  <button type="button" id="btn-channel" class="select-btn" aria-haspopup="true" aria-expanded="false" aria-label="Update branch">
-                    <i class="select-dot"></i>
-                    <span id="channel-label">Main (default)</span>
-                    <svg class="select-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
-                  </button>
-                  <div id="channel-menu" class="select-menu" hidden>
-                    <button type="button" class="select-item" data-channel="main">Main (default)</button>
-                    <button type="button" class="select-item" data-channel="beta">Beta (For Testing and Early Features)</button>
-                  </div>
-                </div>
+          <section class="settings-card">
+            <div class="settings-card-head">
+              <h2 data-icon="speed">Performance</h2>
+              <p>Affects themes that allow it. Desktop widgets always stay sharp.</p>
+            </div>
+            <div class="settings-rows">
+          <div class="settings-row" data-icon="sparks">
+            <div class="settings-copy">
+              <span class="opt-label" id="quality-label">Quality</span>
+              <span class="settings-sub">Balanced and Low use less power with a lower frame rate and a softer picture.</span>
+            </div>
+            <div id="quality-wrap" class="select-wrap quality-select">
+              <button type="button" id="btn-quality" class="select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="quality-label quality-value">
+                <span id="quality-value">High (default)</span>
+                <svg class="select-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+              </button>
+              <div class="select-menu" hidden>
+                <button type="button" class="select-item" data-value="high">High (default)</button>
+                <button type="button" class="select-item" data-value="balanced">Balanced</button>
+                <button type="button" class="select-item" data-value="low">Low</button>
               </div>
             </div>
           </div>
+
+          <div id="battery-row" class="settings-row" data-icon="battery" hidden>
+            <div class="settings-copy">
+              <span class="opt-label" id="battery-label">On battery</span>
+              <span class="settings-sub">Save power lowers the frame rate and sharpness. Pause shows a still picture until you plug in.</span>
+            </div>
+            <div id="battery-wrap" class="select-wrap quality-select">
+              <button type="button" id="btn-battery" class="select-btn" aria-haspopup="true" aria-expanded="false" aria-labelledby="battery-label battery-value">
+                <span id="battery-value">Keep running</span>
+                <svg class="select-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+              </button>
+              <div class="select-menu" hidden>
+                <button type="button" class="select-item" data-value="run">Keep running</button>
+                <button type="button" class="select-item" data-value="save">Save power</button>
+                <button type="button" class="select-item" data-value="pause">Pause</button>
+              </div>
+            </div>
+          </div>
+            </div>
+          </section>
         </div>
       </section>
 
       <aside class="inspector-pane">
         <div id="inspector-scroll" class="inspector-scroll">
-          <div id="insp-theme">
-          <div id="apply-target" hidden></div>
-          <div id="insp-head" class="insp-head">
-            <h2 id="insp-title" translate="no">Arkuzo Space</h2>
-            <p id="insp-desc"></p>
+          <div id="insp-theme" data-for="library">
+            <div id="apply-target" hidden></div>
+            <div class="insp-row"><h2 class="insp-title" data-icon="settings">Adjust</h2><span id="insp-count" class="wp-count"></span></div>
+            <div id="insp-options" class="insp-options"></div>
           </div>
 
-          <div id="insp-options" class="insp-options"></div>
-
-          <div class="insp-divider"></div>
-
-          <button type="button" id="btn-to-widgets" class="wg-link">Desktop widgets <span></span></button>
+          <div id="insp-widgets" data-for="widgets" hidden>
+            <div class="insp-row"><h2 class="insp-title" data-icon="widgets">On your desktop</h2><span id="wg-count" class="wp-count"></span></div>
+            <div id="wg-cards" class="wg-cards"></div>
           </div>
-          <div id="insp-widgets" class="insp-options" hidden></div>
+
+          <div data-for="workshop" hidden>
+            <h2 class="insp-title">Add your own</h2>
+            <div class="slab">
+            <h3 data-icon="film">Video or picture</h3>
+            <p class="insp-text">Arkuzo keeps its own copy and leaves your file alone.</p>
+            <dl class="kinds"><dt>Videos</dt><dd translate="no">mp4, mov, webm, mkv</dd><dt>Pictures</dt><dd translate="no">jpg, png, webp, gif, avif, bmp</dd></dl>
+            <button type="button" id="btn-add-media" data-icon="add" class="primary-btn">Add files</button>
+            </div>
+            <div class="slab">
+            <h3 data-icon="folder">Theme folder</h3>
+            <p class="insp-text">Any HTML, WebGL or Octos wallpaper with an <code>index.html</code> works.</p>
+            <button type="button" id="btn-add-folder" data-icon="add" class="ws-refresh-btn">Add folder</button>
+            </div>
+            <div id="custom-list" class="custom-list"></div>
+          </div>
+
+          <div data-for="settings" hidden>
+            <div class="slab about">
+            <img src="logo.png" alt=""><div><h2 translate="no">Arkuzo</h2><span id="app-version" class="ver-label"></span></div>
+            <button type="button" id="btn-check-update" data-icon="refresh" class="ws-refresh-btn">Check for updates</button>
+            </div>
+
+            <div class="slab">
+            <h3 data-icon="branch">Update channel</h3>
+            <div id="channel-wrap" class="select-wrap channel-select">
+              <button type="button" id="btn-channel" class="select-btn" aria-haspopup="true" aria-expanded="false" aria-label="Update branch">
+                <span id="channel-label">Main (default)</span>
+                <svg class="select-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5"/></svg>
+              </button>
+              <div id="channel-menu" class="select-menu" hidden>
+                <button type="button" class="select-item" data-channel="main">Main (default)</button>
+                <button type="button" class="select-item" data-channel="beta">Beta (For Testing and Early Features)</button>
+              </div>
+            </div>
+            <p class="insp-text">Beta gets new features first and may be unstable. You can switch back to Main at any time.</p>
+            </div>
+
+            <div class="slab">
+            <h3 data-icon="report">Report a problem</h3>
+            <p class="insp-text">Saves the log and details about this PC to a text file that you can attach to a report on GitHub. Nothing is sent, and your name and places are left out.</p>
+            <div class="report-buttons">
+              <button type="button" id="btn-report" data-icon="save" class="ws-refresh-btn">Save report</button>
+              <button type="button" id="btn-report-page" data-icon="outside" class="ver-btn">Open GitHub</button>
+            </div>
+            </div>
+          </div>
         </div>
       </aside>
     </div>
 
+    <div id="update-banner" class="update-banner" hidden>
+      <span class="ub-label">Update available</span>
+      <span id="ub-ver" class="ub-ver">v1.1.0</span>
+      <span id="ub-summary" class="ub-summary"></span>
+      <span class="spacer"></span>
+      <button type="button" id="btn-ub-notes" class="ver-btn">What's new</button>
+      <button type="button" id="btn-ub-install" data-icon="download" class="primary-btn">Update and restart</button>
+    </div>
+
     <!-- Update Available Modal -->
-    <div id="update-modal" class="modal-backdrop" hidden>
-      <div class="modal-card" role="dialog" aria-labelledby="upd-title">
+    <dialog id="update-modal" class="modal-backdrop" aria-labelledby="upd-title" hidden>
+      <div class="modal-card">
         <div class="modal-head">
           <img class="modal-logo" src="logo.png" alt="Arkuzo">
           <div>
-            <h3 id="upd-title">Update Available</h3>
+            <h3 id="upd-title">Update available</h3>
             <span id="upd-versions" class="ver-badge">v1.0.0 → v1.1.0</span>
           </div>
           <button type="button" id="btn-upd-close" class="modal-close" title="Close" aria-label="Close">
@@ -365,29 +316,32 @@
           </button>
         </div>
         <div class="modal-body">
-          <div class="modal-cap">What's New</div>
+          <div class="modal-cap">What's new</div>
           <ul id="upd-notes" class="upd-notes"></ul>
           <div id="upd-prog-wrap" class="upd-prog-wrap" hidden>
-            <div class="upd-prog-track"><i id="upd-prog-bar"></i></div>
+            <div id="upd-prog" class="upd-prog-track" role="progressbar" aria-labelledby="upd-prog-txt"><i id="upd-prog-bar"></i></div>
             <span id="upd-prog-txt" class="upd-prog-txt">Downloading update...</span>
           </div>
         </div>
         <div class="modal-actions">
-          <button type="button" id="btn-upd-later" class="ghost-btn">Later</button>
-          <button type="button" id="btn-upd-github" class="ghost-btn">View on GitHub</button>
-          <button type="button" id="btn-upd-install" class="primary-btn">Update &amp; Restart</button>
+          <button type="button" id="btn-upd-later" class="ghost-btn" autofocus>Later</button>
+          <button type="button" id="btn-upd-github" data-icon="outside" class="ghost-btn">View on GitHub</button>
+          <button type="button" id="btn-upd-install" data-icon="download" class="primary-btn">Update and restart</button>
         </div>
       </div>
-    </div>
+    </dialog>
   </div>
 
+  <script src="icons.js"></script>
   <script src="lang/de.js"></script>
   <script src="language.js"></script>
+  <script src="menus.js"></script>
   <script src="color-picker.js"></script>
   <script src="displays.js"></script>
   <script src="quality.js"></script>
   <script src="widget-page.js"></script>
   <script src="manage.js"></script>
+  <script src="ambient.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

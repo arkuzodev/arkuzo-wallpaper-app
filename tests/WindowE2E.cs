@@ -71,7 +71,9 @@ namespace Arkuzo
             store.Overlay["showGpu"] = false;
             store.Language = "en";
             Lang.Use("en", app);
-            MonitorLayout.Simulated = new List<MonitorArea> { new MonitorArea { Device = "\\\\.\\SIM1", Bounds = new Rectangle(-9000, 0, 1280, 720), Primary = true } };
+            MonitorArea display = new MonitorArea { Device = "\\\\.\\SIM1", Bounds = new Rectangle(-9000, 0, 1280, 720), Primary = true };
+            MonitorArea broken = new MonitorArea { Device = "\\\\.\\SIM2", Bounds = new Rectangle(-7700, 0, 320, 240) };
+            MonitorLayout.Simulated = new List<MonitorArea> { broken, display };
 
             _manager = new ManagerForm(store, true, true);
             // The normal start would change autostart and follow the windows of whoever runs this.
@@ -88,8 +90,19 @@ namespace Arkuzo
             watcher.CheckNow();
             WallpaperHost host = (WallpaperHost)Get(_manager, "_host");
             host.FindDesktop = delegate { return desktop.Handle; };
-            host.CreateEnvironment = delegate { return CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "webview")); };
-            await host.InitializeAsync();
+            CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "webview"));
+            host.CreateEnvironment = delegate { return Task.FromResult(env); };
+            FullscreenWatcher.LeaveOtherWindows = true;
+            Set(_manager, "_servicesDue", true);        // as the normal start does
+            int before = Application.OpenForms.Count;
+            Task start = host.InitializeAsync();
+            Check("the page of the first display is being made", Application.OpenForms.Count == before + 1);
+            Application.OpenForms[before].Dispose();
+            await start;
+            Check("a display that fails at the start does not stop the others", Wall() != null && ((IDictionary)Get(host, "_surfaces")).Count == 1);
+            Check("  nor what starts after them", !(bool)Get(_manager, "_servicesDue"));
+            MonitorLayout.Simulated = new List<MonitorArea> { display };
+            await host.SyncMonitorsAsync();
             _manager.Show();
             typeof(ManagerForm).GetMethod("AttachUiAsync", Private).Invoke(_manager, null);
 
@@ -105,10 +118,11 @@ namespace Arkuzo
             await Page.ExecuteScriptAsync("document.querySelectorAll('.wg-card .toggle')[2].click()");
             await Shows("a widget switched on appears in the preview", page, "document.querySelector('.wg-box[aria-label=\"Graphics card\"]').offsetWidth>20");
             await Shows("  and on the desktop", wall, overlay + ".querySelector('.gpu-title').getBoundingClientRect().width>5");
+            await Shows("the widgets on the desktop take their tint from the theme picture", wall, "document.getElementById('arkuzo-global-overlay-host').style.getPropertyValue('--tint')!==''");
             await Shot(Path.Combine(root, "widgets-en.png"));
 
             await Page.ExecuteScriptAsync("document.querySelector('[data-language=de]').click()");
-            await Shows("the window turns German", page, "document.querySelector('[data-tab=library]').textContent.trim()==='Meine Themes'");
+            await Shows("the window turns German", page, "document.querySelector('[data-tab=library]').textContent.trim()==='Bibliothek'");
             await Shows("the preview turns German", page, frame + ".querySelector('.gpu-title').textContent==='Grafikkarte'");
             await Shows("the desktop turns German", wall, overlay + ".querySelector('.gpu-title').textContent==='Grafikkarte'");
             Check("the tray menu turns German", tray.ContextMenuStrip.Items[0].Text == "Arkuzo \u00f6ffnen");
@@ -120,10 +134,24 @@ namespace Arkuzo
 
             await Page.ExecuteScriptAsync("document.querySelector('[data-language=en]').click()");
             await Shows("the window turns English again and keeps its themes", page,
-                "document.querySelector('[data-tab=library]').textContent.trim()==='My Library'&&document.querySelectorAll('.wp-card').length>2");
+                "document.querySelector('[data-tab=library]').textContent.trim()==='Library'&&document.querySelectorAll('.wp-card').length>2");
             await Shows("the desktop turns English again", wall, overlay + ".querySelector('.gpu-title').textContent==='Graphics card'");
             Check("the tray menu turns English again", tray.ContextMenuStrip.Items[0].Text == "Open Arkuzo");
-            tray.Dispose();
+
+            // Adjust Mode ends with the window coming back or with the app, and keeps the places both times.
+            Func<int> open = delegate { int n = 0; foreach (Form f in Application.OpenForms) if (f is LayoutOverlayForm) n++; return n; };
+            MethodInfo adjust = typeof(ManagerForm).GetMethod("StartWidgetLayoutMode", Private);
+            adjust.Invoke(_manager, null);
+            adjust.Invoke(_manager, null);
+            Check("Adjust Mode opens once and hides the window", open() == 1 && !_manager.Visible);
+            store.Overlay["clockX"] = 0.33;
+            typeof(ManagerForm).GetMethod("RestoreFromTray", Private).Invoke(_manager, null);
+            Check("opening Arkuzo ends it and saves", open() == 0 && _manager.Visible && File.ReadAllText(config).Contains("\"clockX\":0.33"));
+            adjust.Invoke(_manager, null);
+            store.Overlay["clockX"] = 0.44;
+            Set(_manager, "_allowClose", true);
+            _manager.Close();
+            Check("closing Arkuzo ends it and saves", open() == 0 && File.ReadAllText(config).Contains("\"clockX\":0.44"));
         }
 
         [STAThread]

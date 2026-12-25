@@ -60,6 +60,11 @@ namespace Arkuzo
 
                 string big = Theme(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "workshop", "BigPicture"), "Big Picture");
                 File.WriteAllBytes(Path.Combine(big, "image.png"), new byte[3000000]);
+                File.WriteAllText(Path.Combine(one, "octos.json"), "{\"name\":\"One\",\"image\":\"\\\\\\\\server\\\\share\\\\a.png\"}");
+                Check(read(one).ImageFile == null, "a theme with a picture on a server still loads, without it");
+                Theme(one, "One");
+                Check(WallpaperStore.IsInside(one, "img/a.png") && WallpaperStore.IsInside(one, "..a.png") && !WallpaperStore.IsInside(one, "../Two/a.png")
+                    && !WallpaperStore.IsInside(one, @"\\server\share\a.png") && !WallpaperStore.IsInside(one, "//server/share/a.png") && !WallpaperStore.IsInside(one, @"C:\a.png"), "a theme can only name its own files");
                 object listed = typeof(WorkshopService).GetMethod("Present", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).Invoke(null, new object[] { null, root });
                 string sent = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(listed);
                 Check(sent.Contains("Big Picture") && sent.Length < 100000, "a large preview picture does not break the Workshop message");

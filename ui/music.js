@@ -72,6 +72,7 @@ window.createGalaxyMusic = function (shadow, slot) {
   #np .np-tm { margin-left: auto; padding-left: 6px; color: var(--dim); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; transition: opacity .2s; }
   #np:hover .np-tm { opacity: 1; }
   .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; flex: none; }
+  #np:not(.on) .eq { display: none; }
   .eq i { width: 2px; height: 10px; transform-origin:bottom; transform:scaleY(.3); border-radius: 1px; background: var(--c); }
   @keyframes eq { 0%, 100% { transform:scaleY(.3); } 50% { transform:scaleY(1); } }
   #np .np-ctl { display: flex; align-items: center; gap: 2px; }

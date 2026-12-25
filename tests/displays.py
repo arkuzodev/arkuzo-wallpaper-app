@@ -48,26 +48,27 @@ with sync_playwright() as pw:
 
     # One display: as before.
     show([display(1)])
-    assert not target.is_visible() and badges() == ['ACTIVE']
+    assert not target.is_visible() and badges() == ['Active']
     page.locator('.wp-card').nth(1).click()
     assert last() == {'type': 'selectWallpaper', 'id': 'b'}
     count = page.evaluate('messages.length')
     page.locator('.wp-card').first.click()
     assert page.evaluate('messages.length') == count, 'the active theme is not applied again'
     show([display(1, 'b', True)])
-    assert badges() == ['ACTIVE'] and page.locator('#insp-title').inner_text() == 'Beta', 'one display with a theme of its own'
-    assert page.locator('.val-pill').first.inner_text() == '7'
+    assert badges() == ['Active'] and page.locator('#insp-title').inner_text() == 'Beta', 'one display with a theme of its own'
+    assert page.locator('#insp-options .val-pill').first.inner_text() == '7'
 
     # Two displays, with the keyboard.
     show([display(1), display(2)])
-    assert badges() == ['ACTIVE'] and target.locator('.select-btn').inner_text() == 'All displays'
+    assert badges() == ['Active'] and target.locator('.select-btn').inner_text() == 'All displays'
     target.locator('.select-btn').focus()
     page.keyboard.press('Enter')
     page.keyboard.press('Escape')
     assert not target.locator('.select-menu').is_visible()
     page.keyboard.press('Enter')
-    for _ in range(3):
-        page.keyboard.press('Tab')
+    page.wait_for_timeout(50)
+    for _ in range(2):
+        page.keyboard.press('ArrowDown')
     page.keyboard.press('Enter')
     assert target.locator('.select-btn').inner_text() == 'Display 2'
     page.locator('.wp-card').first.click()
@@ -75,14 +76,14 @@ with sync_playwright() as pw:
     page.locator('.wp-card').nth(1).click()
     assert last() == {'type': 'selectWallpaper', 'id': 'b', 'device': 'D2'}
     show([display(1), display(2, 'b', True)])
-    assert badges() == ['DISPLAY 1', 'DISPLAY 2'] and page.locator('#insp-title').inner_text() == 'Beta'
+    assert badges() == ['Display 1', 'Display 2'] and page.locator('#insp-title').inner_text() == 'Beta'
     page.locator('#insp-options .slider').fill('3')
     assert last() == {'type': 'setOption', 'id': 'speed', 'value': 3, 'theme': 'b'}
     target.get_by_text('Same as the others').click()
     assert last() == {'type': 'resetMonitorTheme', 'device': 'D2'}
     page.evaluate("emit({type:'workshopList',items:[{id:'b',name:'Beta',installed:true},{id:'c',name:'Gamma',installed:true}]})")
     page.locator('[data-tab=workshop]').click()
-    assert page.locator('.ws-badge').all_inner_texts() == ['DISPLAY 2', 'INSTALLED']
+    assert page.locator('.ws-badge').all_inner_texts() == ['Display 2', 'Installed']
     assert page.locator('.ws-btn-apply').all_inner_texts() == ['Active in Library', 'Apply to Display 2']
     show([display(1), display(2, 'b', True), display(3, 'c', True, enabled=False)])
     assert target.locator('.select-item').count() == 3, 'a display that is off is not a target'
@@ -133,6 +134,17 @@ with sync_playwright() as pw:
     assert last()['value'] == {'shuffle': True}
     show([display(1, 'b', True), display(2, 'c', True)])
     assert 'nothing changes' in card.locator('#rot-note').inner_text()
+    # A place that is found late still goes to the theme it was asked for.
+    for t in themes:
+        t['options'] = [dict(id='city', label='City', type='location', value='')]
+    page.locator('[data-tab=library]').click()
+    show([display(1)])
+    page.locator('#insp-options .loc-btn').click()
+    asked = last()
+    show([display(1, 'b')], selectedId='b')
+    page.evaluate("m => emit(m)", dict(type='locationDetected', optionId=asked['optionId'], ok=True, name='Bonn', lat=50.7, lon=7.1, source='ip'))
+    assert asked['type'] == 'detectLocation' and (last()['type'], last()['theme'], last()['id']) == ('setOption', 'a', 'city'), (asked, last())
+    assert page.locator('#insp-options .loc-input').input_value() == '', 'the other theme keeps its own place'
     assert not errors, errors
     browser.close()
 print('displays: ok')
