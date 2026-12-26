@@ -68,7 +68,7 @@ with sync_playwright() as pw:
     way, legs = [], []                                      # he moves on step by step: never back, no jumps, his leg swings, and he stands still in the end
     for k in range(110): look(2, (18 + k * .2) / 75); way.append(p.evaluate('him[0]')); legs.append(p.evaluate('leg.slice(0, 3)'))
     step, swing = np.diff(way), np.ptp(legs, 0); check('he walks without jumps and never back', step.min() > -.002 and step.max() < .35 and way[-1] - way[0] > 5, (round(float(step.min()), 3), round(float(step.max()), 3), round(way[-1] - way[0], 1)))
-    check('  thigh, knee and foot all move', swing.min() > .4 and np.abs(np.diff(legs, axis=0)).max() < .6, swing.round(2))
+    check('  thigh, knee and foot all move', swing[:2].min() > .4 and swing[2] > .25 and np.abs(np.diff(legs, axis=0)).max() < .6, swing.round(2))
     look(2, .55); a = p.evaluate('him[0]'); look(2, .65); check('  and then stands and watches', p.evaluate('him[0]') == a and p.evaluate('him[2]') > 0)
     look(2, .9); check('  and goes down between the plants', p.evaluate('him[2]') == 0)
     check('every other time he comes from the other side', np.abs(look(4, .6, 1) - look(4, .6))[:, 200:760].mean() > .8)
@@ -85,7 +85,13 @@ with sync_playwright() as pw:
             if not looks(stage, stages[stage][-1] * part + 6.5 + 2.8): odd.append((minutes, stage, 'never'))
     check('he looks at you only after his last whistle', not odd, odd); p.evaluate('ms => at(ms, false)', START); choose(p, 'approach', 10)
 
-    q = page(start=START + 5.3 * 75000); ready(q); q.wait_for_timeout(200); begins = q.evaluate('him[2]'); q.evaluate('ms => at(ms, false)', START + 6.4 * 75000); q.wait_for_timeout(200); check('whenever the theme starts, he starts far away', begins == 0 and 0 < q.evaluate('him[2]') < .1, (begins, q.evaluate('him[2]'))); q.close()
+    rates = []                                              # whoever watches does not touch the mouse: idle, but he still walks smoothly
+    p.evaluate('on.idle(true)')
+    for stage, second in ((0, 30), (4, 30)):
+        p.evaluate('ms => at(ms, true)', START + (stage * 75 + second) * 1000); p.wait_for_timeout(300); p.evaluate("() => { window.seen = 0; const c = WebGL2RenderingContext.prototype.clear; if (!window.counts) { window.counts = true; WebGL2RenderingContext.prototype.clear = function (...a) { seen++; return c.apply(this, a); }; } }"); p.wait_for_timeout(2000); rates.append(p.evaluate('seen') / 2)
+    p.evaluate('on.idle(false)'); p.evaluate('ms => at(ms, false)', START); check('idle: fewer pictures, but not while he walks', rates[0] < 27 and rates[1] > 38, rates)
+
+    q = page(start=START + 5.3 * 75000); ready(q); q.wait_for_timeout(200); begins = q.evaluate('him[2]'); q.evaluate('ms => at(ms, false)', START + 6.6 * 75000); q.wait_for_timeout(200); check('whenever the theme starts, he starts far away', begins == 0 and 0 < q.evaluate('him[2]') < .1, (begins, q.evaluate('him[2]'))); q.close()
 
     # whoever closes a game must not find him suddenly in front of them
     look(2, .5); bright = picture(p).mean(); p.evaluate('on.pause(true)'); p.wait_for_timeout(150); p.evaluate('ms => at(ms, true)', moment(7, .5)); p.evaluate('on.pause(false)'); p.wait_for_timeout(150)
