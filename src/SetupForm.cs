@@ -29,9 +29,12 @@ namespace Arkuzo
         private readonly Font _title, _text, _small, _strong;
         private readonly Key _primary, _second, _change, _close;
         private readonly TextBox _folder;
+        private readonly Tick _tick;
         private readonly System.Windows.Forms.Timer _motion = new System.Windows.Forms.Timer { Interval = 15 };
         private string _heading, _line, _error;
+        private bool _wrong;                // _line is an error
         private double _shown;
+        private bool _busy;                 // half a removal is worse than a window that stays
         private bool _endless;              // the bar shows that something happens, not how much
         private int _percent = -1;          // -1: no bar
         private Action _onPrimary, _onSecond;
@@ -77,7 +80,10 @@ namespace Arkuzo
             _close = new Key(this, 2) { AccessibleName = Setup.T("Close", "Schließen"), TabStop = false };
             _close.SetBounds(S(W - 40), S(8), S(32), S(32));
             _close.Click += delegate { Close(); };
-            Controls.AddRange(new Control[] { _folder, _change, _second, _primary, _close });
+            _tick = new Tick(this) { Text = Setup.T("Also delete my settings and the wallpapers I added", "Auch meine Einstellungen und hinzugefügten Hintergründe löschen"), Visible = false };
+            _tick.SetBounds(S(Side - 4), S(302), S(W - 2 * Side + 8), S(32));
+            Controls.AddRange(new Control[] { _folder, _change, _tick, _second, _primary, _close });
+            FormClosing += delegate(object s, FormClosingEventArgs e) { e.Cancel = _busy && e.CloseReason == CloseReason.UserClosing; };
             _motion.Tick += delegate
             {
                 if (_endless) _shown = (_shown + 1.1) % 130;
@@ -116,6 +122,48 @@ namespace Arkuzo
             f._percent = 0;
             f._endless = true;
             return f;
+        }
+
+        public static SetupForm ForRemoval(string folder)
+        {
+            SetupForm f = new SetupForm(432);
+            f.Text = Setup.T("Remove Arkuzo", "Arkuzo entfernen");
+            f.AskRemoval(folder, null);
+            return f;
+        }
+
+        private void AskRemoval(string folder, string error)
+        {
+            Say(Setup.T("Remove Arkuzo?", "Arkuzo entfernen?"), error == null ? Setup.T("This deletes the program from\n", "Das löscht das Programm aus\n") + folder : null, null);
+            if (error != null)
+            {
+                _line = error;
+                _wrong = true;
+            }
+            _tick.Visible = true;
+            Buttons(error == null ? Setup.T("Remove", "Entfernen") : Setup.T("Try again", "Nochmal versuchen"), delegate
+            {
+                bool data = _tick.Checked;
+                string left = null;
+                Work(Setup.T("Removing Arkuzo", "Arkuzo wird entfernt"), delegate { left = Removal.Remove(folder, data, Progress); }, delegate
+                {
+                    Free();
+                    Say(Setup.T("Arkuzo is removed", "Arkuzo ist entfernt"), left != null
+                        ? Setup.T("Files that are not from Arkuzo are still in\n", "Dateien, die nicht von Arkuzo sind, liegen noch in\n") + left
+                        : data ? null : Setup.T("Your settings are kept in case you come back.", "Deine Einstellungen bleiben erhalten, falls du zurückkommst."), null);
+                    Buttons(Setup.T("Close", "Schließen"), Close, null, null);
+                }, delegate(string problem) { Free(); AskRemoval(folder, problem); });
+                _busy = true;
+                _line = null;
+                _close.Visible = false;
+                Buttons(null, null, null, null);
+            }, Setup.T("Cancel", "Abbrechen"), Close);
+        }
+
+        private void Free()
+        {
+            _busy = false;
+            _close.Visible = true;
         }
 
         /// <summary>Shows the update window on a thread of its own while the caller works. Dispose closes it.</summary>
@@ -248,7 +296,8 @@ namespace Arkuzo
             _error = error;
             _percent = -1;
             _motion.Stop();
-            _folder.Visible = _change.Visible = false;
+            _wrong = false;
+            _folder.Visible = _change.Visible = _tick.Visible = false;
             Invalidate();
         }
 
@@ -313,7 +362,7 @@ namespace Arkuzo
             if (_logo != null) g.DrawImage(_logo, Box(20, 18, 24, 24));
 
             TextRenderer.DrawText(g, _heading, _title, Box(Side - 2, 206, W - 2 * Side, 34), Strong, Fit | TextFormatFlags.VerticalCenter);
-            if (_percent < 0) TextRenderer.DrawText(g, _line, _text, Box(Side, 242, W - 2 * Side, 40), Soft, Fit | TextFormatFlags.WordBreak);
+            if (_percent < 0) TextRenderer.DrawText(g, _line, _text, Box(Side, 242, W - 2 * Side, 56), _wrong ? Danger : Soft, Fit | TextFormatFlags.WordBreak);
             if (_folder.Visible)
             {
                 TextRenderer.DrawText(g, Setup.T("Folder", "Ordner"), _strong, Box(Side, 282, 200, 20), Strong, Fit);
@@ -409,6 +458,40 @@ namespace Arkuzo
                     return;
                 }
                 TextRenderer.DrawText(g, Text, Font, ClientRectangle, _kind == 1 ? OnAccent : Strong, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            }
+        }
+
+        private sealed class Tick : CheckBox
+        {
+            private readonly SetupForm _form;
+
+            public Tick(SetupForm form)
+            {
+                _form = form;
+                Font = form._text;
+                BackColor = Panel;
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.Clear(BackColor);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float k = _form._k;
+                int side = _form.S(18), y = (Height - side) / 2;
+                using (GraphicsPath p = Round(new Rectangle(_form.S(4), y, side, side), _form.S(5)))
+                using (Brush b = new SolidBrush(Checked ? Accent : Well))
+                using (Pen rim = new Pen(Focused && ShowFocusCues ? AccentHover : FieldHover, (Focused && ShowFocusCues ? 2 : 1) * k))
+                {
+                    g.FillPath(b, p);
+                    g.DrawPath(rim, p);
+                }
+                if (Checked) using (Pen mark = new Pen(OnAccent, 2 * k) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                {
+                    g.DrawLines(mark, new PointF[] { new PointF(8.5f * k, y + 9.5f * k), new PointF(11.7f * k, y + 12.7f * k), new PointF(17.5f * k, y + 5.8f * k) });
+                }
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(_form.S(32), 0, Width - _form.S(32), Height), Strong, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             }
         }
 

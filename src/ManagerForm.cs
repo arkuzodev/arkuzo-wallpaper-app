@@ -37,6 +37,7 @@ namespace Arkuzo
         private const int WM_NCLBUTTONDOWN = 0x00A1;
         private const int HTCAPTION = 0x0002;
         private const uint WM_SHOW_ARKUZO = 0x8001;
+        private const uint WM_QUIT_ARKUZO = 0x8002;     // Removal
         private static readonly uint TaskbarCreated = RegisterWindowMessage("TaskbarCreated");
         private bool _autostart;
 
@@ -186,6 +187,7 @@ namespace Arkuzo
             base.OnHandleCreated(e);
             // Lets a second, normal start bring up this window while it runs as administrator.
             ChangeWindowMessageFilterEx(Handle, WM_SHOW_ARKUZO, MSGFLT_ALLOW, IntPtr.Zero);
+            ChangeWindowMessageFilterEx(Handle, WM_QUIT_ARKUZO, MSGFLT_ALLOW, IntPtr.Zero);
             ChangeWindowMessageFilterEx(Handle, TaskbarCreated, MSGFLT_ALLOW, IntPtr.Zero);
             try
             {
@@ -208,6 +210,12 @@ namespace Arkuzo
             if (m.Msg == WM_SHOW_ARKUZO)
             {
                 RestoreFromTray();
+                return;
+            }
+            if (m.Msg == WM_QUIT_ARKUZO)
+            {
+                _allowClose = true;
+                Close();
                 return;
             }
             if (m.Msg == TaskbarCreated) _host.OnExplorerRestarted();
@@ -411,6 +419,7 @@ namespace Arkuzo
                     _host.SendOverlayConfig(_store.Overlay);
                     SyncTelemetryState();
                     PushProfiles();
+                    if (oid == "weatherLocation") PlaceChanged();
                 }
                 else if (type == "widgetContent")
                 {
@@ -536,6 +545,14 @@ namespace Arkuzo
                 else if (type == "saveReport")
                 {
                     BeginInvoke(new Action(SaveProblemReport));
+                }
+                else if (type == "saveBackup")
+                {
+                    BeginInvoke(new Action(SaveBackup));
+                }
+                else if (type == "restoreBackup")
+                {
+                    BeginInvoke(new Action(RestoreBackup));
                 }
                 else if (type == "dropThemes")
                 {
@@ -966,6 +983,7 @@ namespace Arkuzo
             }
 
             LayoutOverlayForm layoutForm = new LayoutOverlayForm(_host.GetMonitorAreas(), initial, scales);
+            layoutForm.Units = _host.WidgetUnits;
             _adjusting = layoutForm;
             Dictionary<string, Rectangle> winRects = _winWidgets.GetPinnedRects();
             Dictionary<string, string> winLabels = _winWidgets.GetPinnedLabels();
@@ -1064,6 +1082,11 @@ namespace Arkuzo
             {
                 _store.Overlay[key + "Scale"] = sc;
                 _host.SendOverlayConfig(_store.Overlay);
+            };
+            layoutForm.ShapeChanged += delegate(string key, double w, double h)
+            {
+                _store.Overlay[key + "W"] = w;
+                _store.Overlay[key + "H"] = h;
             };
             layoutForm.TransformChanged += delegate(string key, string device, double x, double y, double sc)
             {
@@ -1445,26 +1468,6 @@ namespace Arkuzo
             _store.InstalledChannel = AutoUpdater.NormalizeChannel(installedChannel);
             _store.SaveConfig();
             BeginInvoke(new Action(delegate { MessageBox.Show(this, Lang.T(message), "Arkuzo", MessageBoxButtons.OK, MessageBoxIcon.Warning); }));
-        }
-
-        private ContextMenuStrip BuildTrayMenu()
-        {
-            ContextMenuStrip menu = new ContextMenuStrip();
-            menu.Items.Add(Lang.T("Open Arkuzo"), null, delegate { RestoreFromTray(); });
-            menu.Items.Add(Lang.T("Check for Updates"), null, delegate { RestoreFromTray(); CheckUpdatesManualAsync(); });
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(Lang.T("Pause / Resume"), null, delegate
-            {
-                _host.SetPaused(!_host.ManuallyPaused);
-                PushStatus();
-            });
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(Lang.T("Exit"), null, delegate
-            {
-                _allowClose = true;
-                Close();
-            });
-            return menu;
         }
     }
 }

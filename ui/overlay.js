@@ -157,6 +157,51 @@
     '.gpu-mem .meter { grid-column: 1 / -1; margin-top: calc(5px * var(--s)); }',
     '.gpu-stats { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }',
 
+    /* A widget pulled into its own shape (fitShape below): --bx and --by are the box, .wide, .xwide and .thin the arrangement that fills it best. */
+    '.ov-fr { display: none; }',
+    '.ov-slot.sized .ov-card { width: calc(var(--bx) * 1px * var(--s)); }',
+    '.ov-slot.sized .ov-card .ov-card-surface { display: flex; flex-direction: column; min-height: calc(var(--by) * 1px * var(--s)) !important; }',
+    '.ov-slot.sized.measure .ov-card .ov-card-surface { min-height: 0 !important; }',
+    '.sized { .pc-body, .gpu-body, .ag-body { flex: 1 1 auto; } .pc-body, .gpu-body { display: flex; flex-direction: column; justify-content: space-between; } .gpu-body:empty { display: none; }',
+    '  .kpis { flex: 1 1 auto; align-content: space-evenly; } .gpu-main { flex: 1 1 auto; } .w-top { flex: 1 1 auto; } .ag-body { align-content: start; } .w-side { align-self: center; } .pf-row { flex: 1 1 auto; display: grid; align-content: center; text-align: center; max-height: calc(110px * var(--s)); } .ov-profiles .ag-body { align-content: stretch; } .ov-clock .ov-card-surface { justify-content: center; } }',
+    ':host([data-style="obsidian-glass"]) .sized { .kpis { align-content: stretch; } .kpi { grid-template-rows: 1fr 1fr; .lbl { align-self: end; } .sub { align-self: start; } } .kpi .spark { align-self: stretch; height: auto; min-height: calc(26px * var(--s)); max-height: calc(64px * var(--s)); margin: auto 0; } .gpu-main .spark { align-self: stretch; height: auto; min-height: calc(42px * var(--s)); } }',
+    '.ov-slot.sized:is(.wide, .xwide) {',
+    '  .pc-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: calc(26px * var(--s)); align-content: stretch; }',
+    '  .pc-body .kpis { grid-row: 1 / 3; } .pc-body .kpis:only-child { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(26px * var(--s)); }',
+    '  .pc-body > :is(.disks, .procs) { grid-column: 2; border-top: 0; margin-top: 0; align-self: center; } .pc-body > .disks:last-child, .pc-body > .procs:nth-child(2) { grid-row: 1 / 3; }',
+    '  .gpu-body { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: calc(26px * var(--s)); align-items: center; } .gpu-main { grid-row: 1 / 3; align-self: stretch; } .gpu-main:only-child { grid-column: 1 / -1; } .gpu-mem { align-self: end; margin-top: 0; }',
+    '  .ov-weather .ov-card-surface { flex-direction: row; align-items: center; column-gap: calc(26px * var(--s)); } .w-top { flex: 1 1 0; min-width: 0; } .w-hours { flex: 1 1 0; min-width: 0; margin: 0; }',
+    '  .ov-agents:not(.ov-profiles) .ag-body:has(.ag-row + .ag-row) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(26px * var(--s)); .ag-row:nth-child(2) { border-top: 0; padding-top: 0; } }',
+    '}',
+    '.ov-slot.sized.xwide .pc-body:has(.disks):has(.procs) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.1fr); .kpis { grid-row: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(26px * var(--s)); } .disks { grid-area: 1 / 2; } .procs { grid-area: 1 / 3; } }',
+    ':host([data-style="obsidian-glass"]) .sized:is(.wide, .xwide) .kpi { grid-template-columns: minmax(max-content, 1fr) minmax(0, calc(68px * var(--s))) auto; } :host([data-style="obsidian-glass"]) .sized.xwide .kpi:nth-child(2), :host([data-style="obsidian-glass"]) .sized.wide .kpis:only-child .kpi:nth-child(2) { border-top-color: transparent; }',
+    '.ov-slot.sized.thin {',
+    '  .kpis, .gpu-main { grid-template-columns: minmax(0, 1fr); } .pc-sub, .gpu-sub { flex-basis: 100%; } .ag-head { flex-wrap: wrap; }',
+    '  .w-top { flex-direction: column; align-items: flex-start; justify-content: space-evenly; > div:nth-child(2) { flex: none; width: 100%; } } .w-side { align-self: auto; text-align: left; } .w-range { justify-content: flex-start; }',
+    '  .w-hours { grid-template-columns: repeat(3, 1fr); } .w-hour:nth-child(n + 4 of .w-hour), .w-curve { display: none; } .w-hour b { height: auto; padding: 0; }',
+    '  .proc-mem { display: none; } .disks { grid-template-columns: auto minmax(0, 1fr); .disk-row > :last-child { grid-column: 1 / -1; text-align: left; } }',
+    '}',
+    ':host([data-style="obsidian-glass"]) .sized.thin .kpi { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(calc(26px * var(--s)), 1fr); .val { grid-area: 1 / 2 / 3 / 3; } .spark, .meter { grid-area: 3 / 1 / 4 / 3; margin: calc(6px * var(--s)) 0 0; } .meter { align-self: start; } }',
+
+    /* Clocks without a card: the letters fill the box. */
+    '.sized > .cf, .sized > .ov-clock:not(.ov-card) { box-sizing: border-box; width: calc(var(--bx) * 1px * var(--s)); min-height: calc(var(--by) * 1px * var(--s)); display: flex; flex-direction: column; justify-content: center; }',
+    '.sized.measure > .cf, .sized.measure > .ov-clock:not(.ov-card) { width: max-content; min-height: 0; }',
+    '.sized > .ov-clock:not(.ov-card) { &[style*="right"] { align-items: flex-end; } &[style*="center"] { align-items: center; } }',
+    '.sized.row > .ov-clock:not(.ov-card) { flex-direction: row; align-items: center; justify-content: flex-start; gap: calc(18px * var(--s)); &[style*="right"] { justify-content: flex-end; } &[style*="center"] { justify-content: center; } .ov-clock-date { width: min-content; min-width: 4.8em; text-align: left; white-space: normal; font-size: calc(20px * var(--s)); line-height: 1.2; } }',
+    '.sized.tower > .ov-clock:not(.ov-card) .ov-clock-time { display: grid; line-height: .86; justify-items: inherit; i { display: none; } }',
+    '.sized.row > .cf { flex-direction: row; align-items: center; justify-content: flex-start; gap: 1.8em; &[data-align="right"] { justify-content: flex-end; } &[data-align="center"] { justify-content: center; } .cf-d { align-self: center; width: min-content; margin: 0; font-size: 2em; line-height: 1.25; white-space: normal; text-align: left; } &:not(.cf-words) .cf-t { flex-direction: row; } }',
+    '.sized.tower > .cf:not(.cf-stack, .cf-words, .cf-ring) .cf-t { flex-direction: column; align-items: inherit; gap: .14em; text-box: normal; > i { display: none; } > b { text-box: trim-both cap alphabetic; } }',
+    '.sized > :is(.cf-dial, .cf-ring) { align-items: center; }',
+
+    /* Music: a bar, a card with a large cover, or a poster with the cover on top */
+    ':host .ov-slot.sized #np { width: calc(var(--bx) * 1px) !important; height: calc(var(--by) * 1px) !important; }',
+    ':host .ov-slot.sized:is(.card, .poster) #np { padding: var(--lp, 16px) !important; gap: 0 16px !important; align-items: center !important;',
+    '  .np-i { transform: none !important; align-self: center; gap: 4px !important; } .np-t { font-size: 17px !important; line-height: 1.25 !important; } .np-a { font-size: 13px !important; line-height: 1.4 !important; } .eq { height: 12px; }',
+    '  .np-line { position: relative !important; inset: auto !important; grid-column: auto !important; width: 100%; height: 4px; } .np-ctl { justify-content: center; gap: 10px !important; }',
+    '  .np-ctl button { width: 36px !important; height: 36px !important; } .np-ctl button.main { width: 46px !important; height: 46px !important; } }',
+    ':host .ov-slot.sized.card #np { grid-template: "c i" minmax(0, 1fr) "c l" auto "c t" auto / auto minmax(0, 1fr) !important; .cv { grid-area: c; width: auto !important; height: 100% !important; aspect-ratio: 1; min-height: 0; } .np-i { grid-area: i; } .np-line { grid-area: l !important; } .np-ctl { grid-area: t; margin-top: 8px; } }',
+    ':host .ov-slot.sized.poster #np { grid-template: "c" minmax(0, 1fr) "i" auto "l" auto "t" auto / minmax(0, 1fr) !important; .cv { grid-area: c; width: auto !important; height: 100% !important; max-width: 100%; aspect-ratio: 1; min-height: 0; justify-self: center; } .np-i { grid-area: i; width: 100%; margin: 12px 0 8px; } .np-line { grid-area: l !important; } .np-ctl { grid-area: t; margin-top: 10px; } }',
+
     '.ov-winbar, .gpu-body:empty { display: none; }',
     '.spark .now, .w-curve { display: none; }',
     ':host([data-style="obsidian-glass"]) .ov-clock .ov-card-surface { display: contents; }',
@@ -359,7 +404,7 @@
   }
 
   function wrapCard(title, innerHtml) {
-    return '<div class="ov-card-surface">' + winBarHtml(title) + innerHtml + '</div>';
+    return '<i class="ov-fr"><b></b><b></b><b></b></i><div class="ov-card-surface">' + winBarHtml(title) + innerHtml + '</div>';
   }
 
   function hideLegacyWallpaperHuds() {
@@ -552,6 +597,7 @@
       var now = [face, d.getHours(), t, ds, ovCfg.clockColor, german].join('|');
       if (now !== lastFace) window.arkuzoClock.draw(faceEl, face, d, hour, ds, { color: ovCfg.clockColor, german: german });
       lastFace = now;
+      refit(clockSlot, now);
       return;
     }
     if (t !== lastTimeStr) {
@@ -562,6 +608,7 @@
       lastDateStr = ds;
       clockDateEl.textContent = ds;
     }
+    refit(clockSlot, t + ds);
   }
 
   function clampNum(v, lo, hi, fallback) {
@@ -570,10 +617,88 @@
     return Math.max(lo, Math.min(hi, n));
   }
 
-  function positionSlot(slot, normX, normY, itemScale, baseScale, vw, vh) {
+  // ---------- a widget in a shape of its own ----------
+  // <key>W and <key>H are the width and height of its box, measured in its usual width. 0: as large as its content.
+  var OWN_WIDTH = { clock: 240, pc: 316, weather: 274, gpu: 274, agents: 298, profiles: 240, music: 420 };
+  var SHAPES = ['wide', 'xwide', 'thin', 'row', 'tower', 'card', 'poster'];
+  function bareClock(slot) { return slot === clockSlot && (hostEl.dataset.style === 'obsidian-glass' || slot.firstElementChild === faceEl); }
+
+  function ownWidth(slot, key) {
+    if (bareClock(slot) || hostEl.dataset.style === 'obsidian-glass') return OWN_WIDTH[key];
+    var item = slot.firstElementChild;
+    return item && parseFloat(getComputedStyle(item).getPropertyValue(slot === musicSlot ? '--bw' : '--w')) || OWN_WIDTH[key];
+  }
+
+  // The arrangement and the size of the letters that fill a box of w x h best. Reads the layout a few times, so only when something changed.
+  function fitShape(slot, w, h, own, scale) {
+    var id = [w, h, own, scale, hostEl.dataset.style, face].join();
+    if (slot.__shape === id && slot.__shapeH === slot.offsetHeight) return;
+    var card = slot.querySelector('.ov-card-surface'), pads = 0;
+    function set(shape, q) {
+      SHAPES.forEach(function (name) { slot.classList.toggle(name, name === shape); });
+      slot.style.setProperty('--s', String(slot.__appliedScale = scale * q));
+      slot.style.setProperty('--bx', w / q);
+      slot.style.setProperty('--by', h / q);
+    }
+    slot.classList.add('sized', 'measure');
+    var best = { q: 0, shape: '' };
+    function offer(shape, q) { if (q > best.q * 1.06) best = { q: q, shape: shape }; }
+    if (slot === musicSlot) {
+      var bar = own * (parseFloat(getComputedStyle(slot.firstElementChild).getPropertyValue('--bh')) || 58) / (hostEl.dataset.style === 'obsidian-glass' ? 420 : own);
+      // Title, artist, song line and buttons need 104 px, a cover on top of them 130 more.
+      set(h / w > .8 ? 'poster' : 'card', 1);
+      var pad = getComputedStyle(slot.firstElementChild), sides = parseFloat(pad.paddingLeft) * 2, ends = parseFloat(pad.paddingTop) + parseFloat(pad.paddingBottom);
+      if (h / w > .8) offer('poster', Math.min(w / (sides + 180), h / (ends + 248)));
+      else if (h / w > .27) offer('card', Math.min(w / (sides + 300), h / (ends + 108)));
+      else offer('', Math.min(h / bar, w / (own * .62)));
+    } else if (bareClock(slot)) {
+      ['', 'row', 'tower'].forEach(function (shape) {
+        set(shape, 1);
+        offer(shape, Math.min(8, w * scale / slot.offsetWidth, h * scale / slot.offsetHeight));
+      });
+    } else {
+      var fits = function (shape, q) {
+        set(shape, q);
+        return slot.offsetHeight <= h * scale + 1 && card.scrollWidth <= card.clientWidth + 1;
+      };
+      set('', 1);
+      // What the frame takes is not there for the text.
+      var edge = getComputedStyle(card);
+      pads = (parseFloat(edge.paddingLeft) + parseFloat(edge.paddingRight)) / (hostEl.dataset.style === 'obsidian-glass' ? scale : 1);
+      [['', .85], ['thin', .58], ['wide', 1.45], ['xwide', /gothic|aero|y2k/.test(hostEl.dataset.style) ? 1.7 : 2.3]].forEach(function (s) {
+        if (slot === clockSlot && s[0] || s[0] === 'thin' && w > h * 1.1) return;
+        var lo = 0, hi = Math.min(2.4, Math.max(1.15, w / own), w / (pads + (own - pads) * (slot === agentsSlot && s[1] === 1.45 ? 1.8 : s[1])));
+        if (hi <= best.q) return;
+        if (fits(s[0], hi)) lo = hi;
+        else for (var i = 0; i < 6; i++) { var q = (lo + hi) / 2; if (fits(s[0], q)) lo = q; else hi = q; }
+        offer(s[0], lo);
+      });
+    }
+    set(best.shape, Math.max(.5, best.q));   // letters stay readable: a box too small for that grows downwards
+    slot.classList.remove('measure');
+    slot.__shape = id;
+    slot.__shapeH = slot.offsetHeight;
+  }
+
+  function unshape(slot) {
+    if (!slot.__shape) return;
+    slot.classList.remove.apply(slot.classList, SHAPES.concat('sized'));
+    slot.style.removeProperty('--bx');
+    slot.style.removeProperty('--by');
+    slot.__shape = '';
+  }
+
+  function positionSlot(slot, key, baseScale, vw, vh) {
     if (slot.hidden) return;
+    var normX = ovCfg[key + 'X'], normY = ovCfg[key + 'Y'];
     var pad = Math.min(24, Math.floor(Math.min(vw, vh) * .045));
-    var desiredScale = baseScale * clampNum(itemScale, 0.55, 1.80, 1.0);
+    var desiredScale = baseScale * clampNum(ovCfg[key + 'Scale'], 0.55, 1.80, 1.0);
+    var own = ownWidth(slot, key), boxW = clampNum(ovCfg[key + 'W'], 0, 6, 0) * own, boxH = clampNum(ovCfg[key + 'H'], 0, 6, 0) * own;
+    var sized = boxW > 0 && boxH > 0 && !!slot.firstElementChild;
+    if (sized) {
+      desiredScale = Math.min(desiredScale, (vw - 2*pad) / boxW, (vh - 2*pad) / boxH);
+      fitShape(slot, boxW, boxH, own, desiredScale);
+    } else unshape(slot);
     // Intrinsic width stays independent of the slot's current position. Measure
     // including frame, plushes and bezel, then shrink to fit the smaller axis.
     var item = slot.firstElementChild;
@@ -587,7 +712,7 @@
     if (slot === musicSlot && hostEl.dataset.style === 'kawaii-pastel') naturalH += 18;
     var fitScale = Math.min(desiredScale, (vh - 2*pad)/Math.max(1,naturalH),
                             (vw - 2*pad)/Math.max(1,naturalW));
-    for (var pass = 0; pass < 3; pass++) {
+    for (var pass = 0; pass < (sized ? 0 : 3); pass++) {
       if (slot.__appliedScale !== fitScale) {
         slot.style.setProperty('--s', String(fitScale));
         slot.__appliedScale = fitScale;
@@ -597,6 +722,8 @@
       if (ratio > .995) break;     // the margin takes up a rounded pixel
       fitScale *= ratio * .99;
     }
+    if (sized) { scaledW = slot.offsetWidth; scaledH = slot.offsetHeight; }
+    slot.__unit = own * (sized ? desiredScale : fitScale);
     var px = Math.round(clampNum(normX, 0, 1, 0.03) * vw);
     var py = Math.round(clampNum(normY, 0, 1, 0.04) * vh);
     px = Math.round(Math.max(pad, Math.min(Math.max(pad, vw - scaledW - pad), px)));
@@ -666,6 +793,15 @@
     if (clockSlot.firstElementChild !== shown) clockSlot.replaceChildren(shown);
     tickClock();
 
+    [clockSlot, pcSlot, weatherSlot, agentsSlot, gpuSlot, musicSlot, profilesSlot].forEach(function (slot) { if (slot.__shape) slot.__shape = '?'; });
+    autoFitWidgets();
+  }
+
+  // What a widget shows has changed so much that its box may suit another arrangement.
+  function refit(slot, content) {
+    if (!slot.__shape || slot.__content === content) return;
+    slot.__content = content;
+    slot.__shape = '?';
     autoFitWidgets();
   }
 
@@ -676,14 +812,14 @@
     var userScale = Math.max(0.75, Math.min(1.25, (Number(ovCfg.widgetScale) || 100) / 100));
     var baseScale = Math.min(1.12, Math.max(0.76, vh / 1080)) * userScale;
 
-    positionSlot(clockSlot, ovCfg.clockX, ovCfg.clockY, ovCfg.clockScale, baseScale, vw, vh);
-    positionSlot(pcSlot, ovCfg.pcX, ovCfg.pcY, ovCfg.pcScale, baseScale, vw, vh);
-    positionSlot(weatherSlot, ovCfg.weatherX, ovCfg.weatherY, ovCfg.weatherScale, baseScale, vw, vh);
-    positionSlot(gpuSlot, ovCfg.gpuX, ovCfg.gpuY, ovCfg.gpuScale, baseScale, vw, vh);
-    positionSlot(profilesSlot, ovCfg.profilesX, ovCfg.profilesY, ovCfg.profilesScale, baseScale, vw, vh);
-    positionSlot(agentsSlot, ovCfg.agentsX, ovCfg.agentsY, ovCfg.agentsScale, baseScale, vw, vh);
+    positionSlot(clockSlot, 'clock', baseScale, vw, vh);
+    positionSlot(pcSlot, 'pc', baseScale, vw, vh);
+    positionSlot(weatherSlot, 'weather', baseScale, vw, vh);
+    positionSlot(gpuSlot, 'gpu', baseScale, vw, vh);
+    positionSlot(profilesSlot, 'profiles', baseScale, vw, vh);
+    positionSlot(agentsSlot, 'agents', baseScale, vw, vh);
 
-    positionSlot(musicSlot, ovCfg.musicX, ovCfg.musicY, ovCfg.musicScale, baseScale, vw, vh);
+    positionSlot(musicSlot, 'music', baseScale, vw, vh);
     if (music) music.place();
     reportWidgetBounds();
   }
@@ -705,7 +841,8 @@
             x: Math.round(rc.left),
             y: Math.round(rc.top),
             w: Math.round(rc.width),
-            h: Math.round(rc.height)
+            h: Math.round(rc.height),
+            unit: el.__unit || 0          // the usual width at this size: what <key>W and <key>H count in
           };
         }
       }
@@ -786,6 +923,7 @@
       '</div>';
     }
     agBodyEl.innerHTML = html;
+    refit(agentsSlot, String(list.length));
     var agH = agentsSlot.offsetHeight || 0;
     if (lastAgentsH < 0 || Math.abs(agH - lastAgentsH) > 2) {
       lastAgentsH = agH;
@@ -820,6 +958,7 @@
     if (g.clock && !(g.temp && g.fan && g.power)) s += stat(L('Clock', 'Takt'), Math.round(g.clock) + '<small> MHz</small>');
     if (s) h += '<div class="w-stats gpu-stats">' + s + '</div>';
     gpuBodyEl.innerHTML = h;
+    refit(gpuSlot, h.split('w-stat"').length + '|' + !!g.memTotal);
   }
 
   var lastPcH = -1;
@@ -897,6 +1036,7 @@
     }
 
     pcBodyEl.innerHTML = h;
+    refit(pcSlot, pcBodyEl.querySelectorAll('.disk-row, .proc-row').length + '|' + !!g);
     var pcH = pcSlot.offsetHeight || 0;
     var pcResized = lastPcH < 0 || Math.abs(pcH - lastPcH) > 2;
     if (pcResized) lastPcH = pcH;

@@ -201,20 +201,56 @@ namespace Arkuzo
             await Shows("the desktop turns English again", wall, overlay + ".querySelector('.gpu-title').textContent==='Graphics card'");
             Check("the tray menu turns English again", tray.ContextMenuStrip.Items[0].Text == "Open Arkuzo");
 
+            ContextMenuStrip menu = tray.ContextMenuStrip;
+            MethodInfo fill = typeof(ManagerForm).GetMethod("FillTrayMenu", Private);
+            Func<string, ToolStripMenuItem> item = delegate(string text) { foreach (ToolStripItem i in menu.Items) if (i.Text == text) return (ToolStripMenuItem)i; return null; };
+            Func<ToolStripMenuItem> saved = delegate { ToolStripItemCollection all = item("Widget profile").DropDownItems; return (ToolStripMenuItem)all[all.Count - 1]; };
+            store.Favorites.Clear();
+            fill.Invoke(_manager, new object[] { menu });
+            Check("no favorites: the list is off", !item("Favorites").Enabled);
+            string first = store.SelectedId;
+            store.ToggleFavorite(first);
+            store.SaveProfile("A & B");
+            item("Next theme").PerformClick();
+            Check("the tray shows the next theme", store.SelectedId != first);
+            fill.Invoke(_manager, new object[] { menu });
+            Check("the menu follows favorites and profiles", item("Favorites").Enabled && !((ToolStripMenuItem)item("Favorites").DropDownItems[0]).Checked && saved().Text == "A && B" && saved().Checked);
+            store.Overlay["clockX"] = 0.77;
+            saved().PerformClick();
+            Check("a profile from the tray", store.OverlayNumber("clockX", 0) != 0.77);
+            item("Favorites").DropDownItems[0].PerformClick();
+            Check("a favorite from the tray", store.SelectedId == first);
+            item("Theme rotation").PerformClick();
+            fill.Invoke(_manager, new object[] { menu });
+            Check("rotation on from the tray", store.Rotation.Mode == "interval" && item("Theme rotation").Checked);
+            item("Theme rotation").PerformClick();
+            Check("and off", store.Rotation.Mode == "off");
+
             // Adjust Mode ends with the window coming back or with the app, and keeps the places both times.
             Func<int> open = delegate { int n = 0; foreach (Form f in Application.OpenForms) if (f is LayoutOverlayForm) n++; return n; };
             MethodInfo adjust = typeof(ManagerForm).GetMethod("StartWidgetLayoutMode", Private);
             adjust.Invoke(_manager, null);
             adjust.Invoke(_manager, null);
             Check("Adjust Mode opens once and hides the window", open() == 1 && !_manager.Visible);
+            LayoutOverlayForm layout = null;
+            foreach (Form f in Application.OpenForms) layout = layout ?? f as LayoutOverlayForm;
+            Rectangle gpu = host.LatestWidgetBounds["gpu"];
+            string[] steps = { "OnMouseDown", "OnMouseMove", "OnMouseUp" };
+            for (int i = 0; i < 3; i++)
+                typeof(LayoutOverlayForm).GetMethod(steps[i], Private).Invoke(layout, new object[] { new MouseEventArgs(MouseButtons.Left, 1,
+                    gpu.Right + 2 + (i > 0 ? 150 : 0) - layout.Left, gpu.Top + gpu.Height / 2 - layout.Top, 0) });
+            await Shows("a widget pulled at its edge gets exactly that width on the desktop", wall, "Math.abs(" + overlay + ".querySelector('.ov-gpu').getBoundingClientRect().width*devicePixelRatio-" + (gpu.Width + 150) + ")<14&&" +
+                overlay + ".querySelector('.ov-gpu').parentNode.matches('.sized')");
+            await Task.Delay(300);
+            Check("  and the frame around it fits (" + gpu + " -> " + host.LatestWidgetBounds["gpu"] + ")", Math.Abs(host.LatestWidgetBounds["gpu"].Width - gpu.Width - 150) < 14 && Math.Abs(host.LatestWidgetBounds["gpu"].Height - gpu.Height) < 3);
             store.Overlay["clockX"] = 0.33;
             typeof(ManagerForm).GetMethod("RestoreFromTray", Private).Invoke(_manager, null);
             Check("opening Arkuzo ends it and saves", open() == 0 && _manager.Visible && File.ReadAllText(config).Contains("\"clockX\":0.33"));
             adjust.Invoke(_manager, null);
             store.Overlay["clockX"] = 0.44;
-            Set(_manager, "_allowClose", true);
-            _manager.Close();
-            Check("closing Arkuzo ends it and saves", open() == 0 && File.ReadAllText(config).Contains("\"clockX\":0.44"));
+            Message quit = Message.Create(_manager.Handle, 0x8002, IntPtr.Zero, IntPtr.Zero);      // what the uninstaller sends
+            typeof(ManagerForm).GetMethod("WndProc", Private).Invoke(_manager, new object[] { quit });
+            Check("the uninstaller closes Arkuzo, which ends it and saves", _manager.IsDisposed && open() == 0 && File.ReadAllText(config).Contains("\"clockX\":0.44"));
         }
 
         [STAThread]

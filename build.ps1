@@ -22,6 +22,12 @@ $outExe = Join-Path $root $OutputName
 $ico = Join-Path $root "assets\arkuzo.ico"
 $srcs = Get-ChildItem (Join-Path $root "src") -Filter "*.cs" | Select-Object -ExpandProperty FullName
 
+# What the uninstaller may delete: the files of this version and those that older versions left behind.
+$list = Join-Path ([IO.Path]::GetTempPath()) "arkuzo-files-$PID.txt"
+$shipped = @(git -C $root ls-files -- assets ui wallpapers) + @(git -C $root log --diff-filter=DR --no-renames --name-only --format= -- assets ui wallpapers) | Where-Object { $_ } | Sort-Object -Unique
+if (-not $shipped) { throw "git could not list the files Arkuzo consists of" }
+[IO.File]::WriteAllLines($list, [string[]]$shipped)
+
 $args = @(
   "/nologo",
   "/target:winexe",
@@ -31,6 +37,7 @@ $args = @(
   "/win32icon:$ico",
   "/resource:$root\assets\setup.jpg,setup.jpg",
   "/resource:$root\assets\setup-logo.png,setup-logo.png",
+  "/resource:$list,files.txt",
   "/reference:System.dll",
   "/reference:System.Core.dll",
   "/reference:System.Drawing.dll",
@@ -51,5 +58,6 @@ $args = @(
 ) + $srcs
 
 & $csc @args
+Remove-Item $list
 if ($LASTEXITCODE -ne 0) { throw "Build failed with exit code $LASTEXITCODE" }
 Get-Item $outExe | Select-Object FullName, Length

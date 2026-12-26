@@ -93,7 +93,7 @@
             <button type="button" id="btn-wg-adjust" data-icon="arrange" class="ws-refresh-btn" title="Arrange on the desktop">Arrange</button>
           </div>
           <div class="wg-screen"><div id="wg-stage" class="wg-stage"></div></div>
-          <div class="wg-hint"><span id="wg-display" data-icon="display"></span><span>Drag a widget to move it. A widget without readings shows an example.</span></div>
+          <div class="wg-hint"><span id="wg-display" data-icon="display"></span><span>Drag a widget to move it, pull its edges or corner to resize it. A widget without readings shows an example.</span></div>
           <div id="wg-looks" class="wg-looks"></div>
         </div>
 
@@ -278,6 +278,16 @@
               </div>
             </div>
             <p class="insp-text">Beta gets new features first and may be unstable. You can switch back to Main at any time.</p>
+            </div>
+
+            <div class="slab">
+            <h3 data-icon="archive">Backup</h3>
+            <p class="insp-text">Your settings, favorites, widget profiles and own themes in one file. It also holds your city and your pinned apps, so keep it to yourself.</p>
+            <div class="report-buttons">
+              <button type="button" id="btn-backup" data-icon="save" class="ws-refresh-btn">Save backup</button>
+              <button type="button" id="btn-restore" data-icon="refresh" class="ver-btn">Restore backup</button>
+            </div>
+            <p id="backup-note" class="insp-text" role="status" hidden></p>
             </div>
 
             <div class="slab">

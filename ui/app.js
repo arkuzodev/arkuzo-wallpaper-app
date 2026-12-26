@@ -91,11 +91,12 @@
     }
   }
 
+  var activeLocationPickers = {};
   var displays = window.createDisplays(send, function () {
     renderGallery();
     renderInspector();
     if (workshopLoaded) renderWorkshop();
-  });
+  }, cityPicker);
 
   // ---------- Frameless Window Drag & Controls ----------
   titlebar.addEventListener('mousedown', function (e) {
@@ -139,6 +140,8 @@
     send({ type: 'setRunAsAdmin', value: state.runAsAdmin });
   });
 
+  document.getElementById('btn-backup').addEventListener('click', function () { send({ type: 'saveBackup' }); });
+  document.getElementById('btn-restore').addEventListener('click', function () { send({ type: 'restoreBackup' }); });
   document.getElementById('btn-report').addEventListener('click', function () { send({ type: 'saveReport' }); });
   document.getElementById('btn-report-page').addEventListener('click', function () { send({ type: 'openExternal', url: 'https://github.com/arkuzodev/arkuzo-wallpaper-app/issues/new' }); });
 
@@ -1035,7 +1038,52 @@
     }
   }
 
-  var activeLocationPickers = {};
+  /** Chooses the city that the weather widget and the rotation by the sun share. */
+  function cityPicker(id, without) {
+    var picker = { isOverlay: true, overlayKey: 'weatherLocation', vals: {} }, timer = null;
+    var wrap = document.createElement('div');
+    wrap.className = 'loc-wrap';
+    wrap.innerHTML = '<div class="loc-row"><input type="text" class="loc-input" aria-label="City" placeholder="Search for a city"><button type="button" class="loc-btn" title="Use Device Location"><svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button></div><div class="loc-menu" hidden></div>';
+    var input = picker.input = wrap.querySelector('input'), btn = picker.btn = wrap.querySelector('.loc-btn'), menu = picker.menu = wrap.querySelector('.loc-menu');
+    var hint = picker.hint = document.createElement('div');
+    hint.className = 'loc-hint';
+    activeLocationPickers[id] = picker;
+
+    input.addEventListener('input', function () {
+      var q = input.value.trim();
+      clearTimeout(timer);
+      if (!q) {
+        menu.hidden = true;
+        hint.textContent = without;
+        picker.vals.weatherLocation = '';
+        send({ type: 'setOverlay', id: 'weatherLocation', value: '' });
+        return;
+      }
+      if (q.length < 2) { menu.hidden = true; return; }
+      timer = setTimeout(function () { send({ type: 'searchLocation', optionId: id, query: q }); }, 260);
+    });
+    btn.addEventListener('click', function () {
+      btn.disabled = true;
+      btn.classList.add('spinning');
+      hint.textContent = 'Detecting device location...';
+      send({ type: 'detectLocation', optionId: id });
+    });
+
+    return {
+      wrap: wrap,
+      hint: hint,
+      update: function (vals) {
+        picker.vals = vals;
+        if (document.activeElement === input || btn.disabled) return;
+        var at = null;
+        try { at = JSON.parse(vals.weatherLocation || 'null'); } catch (e) {}
+        input.value = at && at.name || '';
+        hint.textContent = at && typeof at.lat === 'number'
+          ? (at.source === 'device' ? 'Device GPS · ' : at.source === 'ip' ? 'IP Location · ' : '') + at.lat.toFixed(2) + ', ' + at.lon.toFixed(2)
+          : without;
+      }
+    };
+  }
 
   function widgetIcon(key) {
     return /Monitor$/.test(key) ? 'display' : /Scale$/.test(key) ? 'size' : /Processes/.test(key) ? 'list' : /Video/.test(key) ? 'film' : /Units/.test(key) ? 'weather' : optionIcon(key);
@@ -1271,6 +1319,13 @@
       addSelect(grp, 'Display', key + 'Monitor', screens.map(function (m) { return [m.device, m.label]; }), widgetPage.monitorOf(key).device);
     }
     addSlider(grp, 'Size of this widget', key + 'Scale', 55, 180, 5, 100);
+    if (ov[key + 'W'] > 0) {
+      var form = document.createElement('div');
+      form.className = 'opt-block wg-form';
+      form.innerHTML = '<p class="opt-note">Width and height were changed by hand.</p><button type="button" class="ghost-btn">Back to the usual shape</button>';
+      form.lastChild.onclick = function () { widgetPage.unshape(key); };
+      grp.appendChild(form);
+    }
 
     if (key === 'clock') addClockStyles(grp, ov, setOv, addSelect, addToggle);
     if (key === 'pc') addToggle(grp, 'Show the busiest programs', 'showProcesses');
@@ -1285,8 +1340,6 @@
       var wSub = grp;
       addSelect(wSub, 'Temperature units', 'weatherUnits', [['Celsius (°C)', 'Celsius (°C)'], ['Fahrenheit (°F)', 'Fahrenheit (°F)']]);
 
-      // Location picker for overlay weather
-      var ovLocId = 'overlay:weatherLocation';
       var locBlk = document.createElement('div');
       locBlk.className = 'opt-block';
       var locLbl = document.createElement('span');
@@ -1294,68 +1347,10 @@
       locLbl.textContent = 'City';
       locLbl.dataset.icon = 'location';
       locBlk.appendChild(locLbl);
-
-      var parsedLoc = null;
-      if (ov.weatherLocation && typeof ov.weatherLocation === 'string') {
-        try { parsedLoc = JSON.parse(ov.weatherLocation); } catch (e) {}
-      }
-      var locWrap = document.createElement('div');
-      locWrap.className = 'loc-wrap';
-      var locRow = document.createElement('div');
-      locRow.className = 'loc-row';
-      var locInp = document.createElement('input');
-      locInp.type = 'text';
-      locInp.setAttribute('aria-label', 'City');
-      locInp.className = 'loc-input';
-      locInp.placeholder = 'Search for a city';
-      locInp.value = parsedLoc && parsedLoc.name ? parsedLoc.name : '';
-
-      var locBtn = document.createElement('button');
-      locBtn.type = 'button';
-      locBtn.className = 'loc-btn';
-      locBtn.title = 'Use Device Location';
-      locBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
-
-      var locMenu = document.createElement('div');
-      locMenu.className = 'loc-menu';
-      locMenu.hidden = true;
-      var locHint = document.createElement('div');
-      locHint.className = 'loc-hint';
-      locHint.textContent = parsedLoc && typeof parsedLoc.lat === 'number'
-        ? ((parsedLoc.source === 'device' ? 'Device GPS · ' : (parsedLoc.source === 'ip' ? 'IP Location · ' : '')) + parsedLoc.lat.toFixed(2) + ', ' + parsedLoc.lon.toFixed(2))
-        : 'Without a city, your internet address is used to find the place.';
-
-      activeLocationPickers[ovLocId] = { input: locInp, menu: locMenu, hint: locHint, btn: locBtn, vals: ov, isOverlay: true, overlayKey: 'weatherLocation' };
-
-      var stTimer = null;
-      locInp.addEventListener('input', function () {
-        var q = locInp.value.trim();
-        clearTimeout(stTimer);
-        if (!q) {
-          locMenu.hidden = true;
-          locHint.textContent = 'Without a city, your internet address is used to find the place.';
-          setOv('weatherLocation', '');
-          return;
-        }
-        if (q.length < 2) { locMenu.hidden = true; return; }
-        stTimer = setTimeout(function () {
-          send({ type: 'searchLocation', optionId: ovLocId, query: q });
-        }, 260);
-      });
-
-      locBtn.addEventListener('click', function () {
-        locBtn.disabled = true;
-        locBtn.classList.add('spinning');
-        locHint.textContent = 'Detecting device location...';
-        send({ type: 'detectLocation', optionId: ovLocId });
-      });
-
-      locRow.appendChild(locInp);
-      locRow.appendChild(locBtn);
-      locWrap.appendChild(locRow);
-      locWrap.appendChild(locMenu);
-      locBlk.appendChild(locWrap);
-      locBlk.appendChild(locHint);
+      var city = cityPicker('overlay:weatherLocation', 'Without a city, your internet address is used to find the place.');
+      city.update(ov);
+      locBlk.appendChild(city.wrap);
+      locBlk.appendChild(city.hint);
       wSub.appendChild(locBlk);
     }
 
@@ -1637,6 +1632,14 @@
         var names = m.names || [];
         showLibStatus([names.length ? 'Added ' + names.join(', ') + '.' : '', m.foreign ? 'Only add themes from people you trust.' : '', m.error || ''].join(' ').trim());
         libStatusTimer = setTimeout(function () { libStatus.hidden = true; }, m.error ? 20000 : 7000);
+      } else if (m.type === 'rotation') {
+        state.rotation = m.data;
+        displays.update(state);
+      } else if (m.type === 'backup') {
+        var backupNote = document.getElementById('backup-note');
+        backupNote.textContent = m.text;
+        backupNote.hidden = !m.text;
+        document.getElementById('btn-backup').disabled = document.getElementById('btn-restore').disabled = m.busy;
       } else if (m.type === 'widgetProfiles') {
         state.widgetProfiles = m.data;
         widgetPage.update();

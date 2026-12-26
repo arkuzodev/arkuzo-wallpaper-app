@@ -79,8 +79,12 @@ window.createWidgetPage = function (app) {
       var d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (!d) return;
       e.preventDefault();
-      move(key, bounds[key].x + d[0] * 16, bounds[key].y + d[1] * 16, true);
+      var b = bounds[key];
+      if (!e.shiftKey) move(key, b.x + d[0] * 16, b.y + d[1] * 16, true);
+      else if (b.unit) reshape(key, b.x, b.y, b.w + d[0] * 16, b.h + d[1] * 16, true);
     });
+    box.addEventListener('pointermove', function (e) { if (!e.buttons) box.style.cursor = CURSOR[edgeAt(key, e)] || ''; });
+    box.addEventListener('dblclick', function (e) { if (edgeAt(key, e)) unshape(key); });
     box.addEventListener('focus', function () { if (selected !== key) select(key); });
     stage.appendChild(box);
     boxes[key] = box;
@@ -161,8 +165,9 @@ window.createWidgetPage = function (app) {
   });
 
   // The closest line wins: the rim and the middle of the screen, and the edges of the other widgets.
-  function snap(key, axis, at, reach) {
-    var side = axis ? 'h' : 'w', from = axis ? 'y' : 'x', s = size(), full = s[side], long = bounds[key][side], best = null;
+  // edge: only this side of the widget moves.
+  function snap(key, axis, at, reach, edge) {
+    var side = axis ? 'h' : 'w', from = axis ? 'y' : 'x', s = size(), full = s[side], long = edge ? 0 : bounds[key][side], best = null;
     var rim = Math.min(24, Math.floor(Math.min(s.w, s.h) * .045));      // as in overlay.js
     function line(pos, part) {
       var to = pos - long * part, off = Math.abs(to - at);
@@ -181,29 +186,90 @@ window.createWidgetPage = function (app) {
     return best ? best.to : at;
   }
 
+  // ---------- width and height ----------
+  var CURSOR = { e: 'ew-resize', w: 'ew-resize', n: 'ns-resize', s: 'ns-resize', se: 'nwse-resize' };
+
+  // Which side of a widget the pointer is on. The corner changes its size, the sides change its shape.
+  function edgeAt(key, e) {
+    var r = boxes[key].getBoundingClientRect(), x = r.right - e.clientX, y = r.bottom - e.clientY;
+    if (!bounds[key] || !bounds[key].unit) return '';
+    if (x < 9 && y < 9) return 'se';
+    return x < 4 ? 'e' : y < 4 ? 's' : e.clientX - r.left < 4 ? 'w' : e.clientY - r.top < 4 ? 'n' : '';
+  }
+
+  function reshape(key, x, y, w, h, done) {
+    var s = size(), unit = bounds[key].unit;
+    w = Math.max(60, unit * .45, Math.min(s.w, w));
+    h = Math.max(28, unit * .1, Math.min(s.h, h));
+    app.set(key + 'W', Math.round(w / unit * 1000) / 1000, !done);
+    app.set(key + 'H', Math.round(h / unit * 1000) / 1000, !done);
+    app.set(key + 'X', Math.max(0, x / s.w), !done);
+    app.set(key + 'Y', Math.max(0, y / s.h), !done);
+    post();
+    if (done) app.onSelect();
+  }
+
+  function unshape(key) {
+    app.set(key + 'W', 0);
+    app.set(key + 'H', 0);
+    post();
+    app.onSelect();
+  }
+
+  function pull(key, side, e) {
+    var b = Object.assign({}, bounds[key]), box = boxes[key], k = size().w / stage.clientWidth, sx = e.clientX, sy = e.clientY, moved = false;
+    var scale = Number(app.overlay()[key + 'Scale']) || 1;
+    box.setPointerCapture(e.pointerId);
+    function to(ev, done) {
+      var dx = (ev.clientX - sx) * k, dy = (ev.clientY - sy) * k, x = b.x, y = b.y, right = b.x + b.w, bottom = b.y + b.h;
+      if (side === 'se') {
+        app.set(key + 'Scale', Math.round(Math.max(.55, Math.min(1.8, scale * (1 + (dx * b.w + dy * b.h) / (b.w * b.w + b.h * b.h)))) * 100) / 100, !done);
+        post();
+        if (done) app.onSelect();
+        return;
+      }
+      if (side === 'e') right = snap(key, 0, right + dx, 7 * k, true);
+      if (side === 'w') x = Math.min(right - 60, snap(key, 0, x + dx, 7 * k, true));
+      if (side === 's') bottom = snap(key, 1, bottom + dy, 7 * k, true);
+      if (side === 'n') y = Math.min(bottom - 28, snap(key, 1, y + dy, 7 * k, true));
+      reshape(key, x, y, right - x, bottom - y, done);
+    }
+    follow(box, function (ev) {
+      if (!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 3) return;
+      moved = true;
+      to(ev, false);
+    }, function (ev) { if (moved) to(ev, true); });
+  }
+
+  // Until the button is let go
+  function follow(box, on, end) {
+    function off(ev) {
+      box.removeEventListener('pointermove', on);
+      box.removeEventListener('pointerup', off);
+      box.removeEventListener('pointercancel', off);
+      end(ev);
+      guides.forEach(function (line) { line.hidden = true; });
+    }
+    box.addEventListener('pointermove', on);
+    box.addEventListener('pointerup', off);
+    box.addEventListener('pointercancel', off);
+  }
+
   function drag(key, e) {
     if (e.button) return;
+    var side = edgeAt(key, e);
+    if (side) return pull(key, side, e);
     var b = bounds[key], box = boxes[key], k = size().w / stage.clientWidth;
     var dx = b.x - e.clientX * k, dy = b.y - e.clientY * k, sx = e.clientX, sy = e.clientY, moved = false;
     box.setPointerCapture(e.pointerId);
     function to(ev, done) {
       move(key, snap(key, 0, ev.clientX * k + dx, 7 * k), snap(key, 1, ev.clientY * k + dy, 7 * k), done);
     }
-    function on(ev) {
+    follow(box, function (ev) {
       if (!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 4) return;
       moved = true;
       to(ev, false);
-    }
-    function off(ev) {
-      box.removeEventListener('pointermove', on);
-      box.removeEventListener('pointerup', off);
-      box.removeEventListener('pointercancel', off);
-      if (moved) to(ev, true);
-      guides.forEach(function (line) { line.hidden = true; });
-    }
-    box.addEventListener('pointermove', on);
-    box.addEventListener('pointerup', off);
-    box.addEventListener('pointercancel', off);
+    }, function (ev) { if (moved) to(ev, true); });
   }
 
   function post() {
@@ -293,6 +359,7 @@ window.createWidgetPage = function (app) {
     selected: function () { return WIDGETS.find(function (w) { return w[0] === selected; }); },
     monitorOf: monitorOf,
     monitors: monitors,
+    unshape: unshape,
     // The preview only exists while it can be seen. It loads after the page has slid in, so the slide stays smooth.
     setVisible: function (visible, wait) {
       view.hidden = !visible;

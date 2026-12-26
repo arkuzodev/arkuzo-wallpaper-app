@@ -107,6 +107,7 @@ namespace Arkuzo
                 string target = Path.Combine(folder, "Arkuzo.exe");
                 if (!string.Equals(Path.GetFullPath(exe), target, StringComparison.OrdinalIgnoreCase)) File.WriteAllBytes(target, File.ReadAllBytes(exe));
                 Remember(folder);
+                Removal.Register(folder);
                 AddToStartMenu(target);
             }
             catch

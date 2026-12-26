@@ -40,9 +40,12 @@
 | **Quality & Battery** | High, Balanced or Low quality; on battery keep running, save power or pause. |
 | **English & German** | The window, the widgets and the tray menu follow the Windows language or your choice in Settings. |
 | **Widget Profiles** | Save whole layouts, switch between them, and share them as a small file. |
+| **Theme Rotation** | A new theme after a set time, or one for the day and one for the night, by the clock or by the real sunrise and sunset in your city. |
+| **Tray Controls** | Next theme, favorites, widget profiles, rotation and pause without opening the window. |
+| **Backup** | Settings, favorites, profiles and your own themes in one file, also for moving to a new PC. |
 | **Problem Reports** | Settings → Save report writes the log and PC details to a file, without your name, email address or location. Nothing is sent by itself. |
-| **Interactive Adjust Mode** | Drag widgets directly on your live desktop with snap guides and resize per widget via corner handle or scroll wheel (`LayoutOverlayForm`). |
-| **Online Workshop** | One-click install/uninstall for optional themes (`Alpine Lake`, `Live Weather`, `Rhythm`) straight from GitHub `workshop/`, plus local HTML/WebGL/Octos folder import. |
+| **Interactive Adjust Mode** | Drag widgets directly on your live desktop with snap guides and resize per widget: pull an edge for width or height, the corner or scroll wheel for the scale (`LayoutOverlayForm`). |
+| **Online Workshop** | One-click install/uninstall for optional themes (`Alpine Lake`, `Live Weather`, `Rhythm`, `Slot Canyon`, `Red Field`, `3 AM`, `El Silbón`) straight from GitHub `workshop/`, plus local HTML/WebGL/Octos folder import. |
 | **Real-Time Auto-Updater** | Low-resource 2-minute ETag polling (`If-None-Match` → `304 Not Modified`), top update banner, `CHANGELOG.md` modal, and tray notifications. |
 
 ---
@@ -118,7 +121,7 @@ Install more themes from `workshop/` on GitHub, or add your own HTML, WebGL or O
 1. Download **`Arkuzo.exe`** from the [latest release](https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest).
 2. Double-click **`Arkuzo.exe`**.
    - Choose a folder. The setup fetches the WebView2 runtime DLLs and the latest `ui/` + `wallpapers/` from `main`, copies `Arkuzo.exe` there and adds it to the Start menu. The downloaded file is no longer needed.
-   - To remove Arkuzo, turn off **Start with Windows**, quit it from the tray, and delete its folder, the Start menu entry and `%LocalAppData%\Arkuzo`.
+   - To remove Arkuzo, open Windows Settings → Apps. Your settings and added wallpapers are kept unless you tick the box, and files that are not from Arkuzo are never touched.
 3. **Arkuzo Space** launches behind your desktop icons immediately, and Arkuzo sits quietly in your system tray.
 
 > **Requirements:** Windows 10/11, .NET Framework 4.8 (built into Windows), and Microsoft Edge WebView2 Runtime (pre-installed on Windows 11).
@@ -137,7 +140,7 @@ Every wallpaper in Arkuzo—pre-installed, Workshop, or imported—supports opti
 - **Profile switcher**: Your saved widget profiles as buttons on the desktop. A click changes to one, and the switcher stays where it is.
 - **Weather**: Current temperature, conditions, feels-like, wind, humidity, the day's high and low, and the next ten hours as a line with chance of rain, via Open-Meteo (30-min cache) with a built-in **City Search** and **Device Location** button.
 
-Switch widgets on and off on the **Widgets** page and drag them into place in its preview, where they snap to the rim, the middle and each other, or click **Arrange on the desktop** to reveal your live desktop wallpaper with interactive drag bounds, snap guides, and per-widget corner/scroll-wheel resizing. Click **Finish** to lock your layout.
+Switch widgets on and off on the **Widgets** page and drag them into place in its preview, where they snap to the rim, the middle and each other, or click **Arrange on the desktop** to reveal your live desktop wallpaper with interactive drag bounds, snap guides, and resizing per widget. In both places, pull an edge to make a widget wider, narrower, taller or shorter; its contents rearrange to fit. The corner scales it, and a double-click on an edge brings back the usual shape. Click **Finish** to lock your layout.
 
 ---
 
@@ -163,6 +166,10 @@ These can be added from the Workshop page ([`workshop/`](workshop/) in this repo
 - [Alpine Lake](workshop/AlpineLake/) — A cabin on a mountain lake. Sky, light, rain, snow and storms follow your local weather, or set them yourself.
 - [Live Weather](workshop/LiveWeather/) — Above a sea of clouds, with sunbeams, rain, snow and thunderstorms from your local weather.
 - [Rhythm](workshop/Rhythm/) — Bass, mids and highs shape a plasma ring or an aurora over a dark horizon, in any colors you like.
+- [Slot Canyon](workshop/SlotCanyon/) — A narrow sandstone canyon with one beam of sun that crosses the sand like a sundial. At night the moon takes over.
+- [Red Field](workshop/RedField/) — Red spider lilies in dark mist. Gusts run through the field, petals drift by, and the light follows your day: pale in the morning, almost black at night.
+- [3 AM](workshop/ThreeAM/) — A sleeping city in the fog, seen from a dark room high above it. A slow camera moves past the towers, and the fog rises and sinks along their walls. In the evening the windows light up, then go dark one after the other until only a few are left at three.
+- [El Silbón](workshop/ElSilbon/) — The Whistler of the Venezuelan plains walks a maize field at night. A loud whistle means he is far away. When it grows faint, he is close. The whistle can be switched off.
 
 Themes that do not come from this repository can only load common fonts and libraries, unless you switch on **Allow internet access** for them.
 
@@ -231,7 +238,7 @@ arkuzo-wallpaper-app/
 ├── src/                    # C# 5.0 native engine (WallpaperHost, ManagerForm, LayoutOverlayForm, Telemetry, AudioCapture, AutoUpdater, WorkshopService, LocationService, Bootstrap)
 ├── ui/                     # Manager window (index.html, app.js, style.css) + Shadow DOM widget overlay (overlay.js)
 ├── wallpapers/             # Themes that come with the app (ArkuzoSpace, EmberTide, Glasshouse, LastTrain)
-├── workshop/               # Workshop themes (AlpineLake, LiveWeather, Rhythm)
+├── workshop/               # Workshop themes (AlpineLake, ElSilbon, LiveWeather, RedField, Rhythm, SlotCanyon, ThreeAM)
 ├── assets/                 # Silver Arkuzo icon & logo
 ├── build.ps1               # Compiles Arkuzo.exe via csc.exe
 ├── run-dev.bat             # Launches Arkuzo.exe --no-update

@@ -158,8 +158,11 @@ namespace Arkuzo
             d["gpuX"] = 0.58;
             d["gpuY"] = 0.19;
             d["gpuScale"] = 1.0;
+            foreach (string key in WidgetKeys) d[key + "W"] = d[key + "H"] = 0.0;      // 0: as large as its content
             return d;
         }
+
+        private static readonly string[] WidgetKeys = { "clock", "pc", "weather", "gpu", "agents", "music", "profiles" };
 
         public void ResetOverlayPositions()
         {
@@ -184,7 +187,11 @@ namespace Arkuzo
             Overlay["profilesX"] = 0.03;
             Overlay["profilesY"] = 0.42;
             Overlay["profilesScale"] = 1.0;
-            foreach (string key in new string[] { "clock", "pc", "weather", "gpu", "agents", "music", "profiles" }) Overlay.Remove(key + "Monitor");
+            foreach (string key in WidgetKeys)
+            {
+                Overlay.Remove(key + "Monitor");
+                Overlay[key + "W"] = Overlay[key + "H"] = 0.0;
+            }
             SaveConfig();
         }
 
@@ -242,6 +249,7 @@ namespace Arkuzo
 
         public void Load()
         {
+            FinishRestore();
             LoadConfig();
             RefreshWallpapers();
         }
@@ -759,40 +767,50 @@ namespace Arkuzo
             try
             {
                 Directory.CreateDirectory(_dataDir);
-                Dictionary<string, object> root = new Dictionary<string, object>();
-                root["selectedId"] = SelectedId;
-                root["autoPause"] = AutoPause;
-                root["skippedVersion"] = SkippedVersion ?? "";
-                root["updateChannel"] = UpdateChannel;
-                root["installedChannel"] = InstalledChannel;
-                root["customFolders"] = CustomFolders;
-                root["favorites"] = Favorites;
-                root["language"] = Language;
-                root["internetThemes"] = InternetThemes;
-                root["disabledMonitors"] = DisabledMonitors;
-                root["hidePinnedFromTaskbar"] = HidePinnedFromTaskbar;
-                root["runAsAdmin"] = RunAsAdmin;
-                root["quality"] = Quality;
-                root["batteryMode"] = BatteryMode;
-                root["pinnedWindows"] = PinnedToConfig(PinnedWindows);
-                root["widgetProfiles"] = WidgetProfiles;
-                root["hiddenThemes"] = HiddenThemes;
-                root["optionValues"] = OptionValues;
-                root["overlay"] = Overlay;
-                SaveThemePlan(root);
-                // A crash or power cut while writing must never leave a half-written file behind.
-                string temp = _configPath + ".new";
-                byte[] bytes = Encoding.UTF8.GetBytes(_json.Serialize(root));
-                using (FileStream f = new FileStream(temp, FileMode.Create, FileAccess.Write))
-                {
-                    f.Write(bytes, 0, bytes.Length);
-                    f.Flush(true);
-                }
-                if (File.Exists(_configPath)) File.Replace(temp, _configPath, _configPath + ".bak");
-                else File.Move(temp, _configPath);
+                WriteConfig(ToConfig());
                 _unsaved = false;
             }
             catch (Exception ex) { Log.Write("Saving settings", ex); }
+        }
+
+        private Dictionary<string, object> ToConfig()
+        {
+            Dictionary<string, object> root = new Dictionary<string, object>();
+            root["selectedId"] = SelectedId;
+            root["autoPause"] = AutoPause;
+            root["skippedVersion"] = SkippedVersion ?? "";
+            root["updateChannel"] = UpdateChannel;
+            root["installedChannel"] = InstalledChannel;
+            root["customFolders"] = CustomFolders;
+            root["favorites"] = Favorites;
+            root["language"] = Language;
+            root["internetThemes"] = InternetThemes;
+            root["disabledMonitors"] = DisabledMonitors;
+            root["hidePinnedFromTaskbar"] = HidePinnedFromTaskbar;
+            root["runAsAdmin"] = RunAsAdmin;
+            root["quality"] = Quality;
+            root["batteryMode"] = BatteryMode;
+            root["pinnedWindows"] = PinnedToConfig(PinnedWindows);
+            root["widgetProfiles"] = WidgetProfiles;
+            root["hiddenThemes"] = HiddenThemes;
+            root["optionValues"] = OptionValues;
+            root["overlay"] = Overlay;
+            SaveThemePlan(root);
+            return root;
+        }
+
+        private void WriteConfig(Dictionary<string, object> root)
+        {
+            // A crash or power cut while writing must never leave a half-written file behind.
+            string temp = _configPath + ".new";
+            byte[] bytes = Encoding.UTF8.GetBytes(_json.Serialize(root));
+            using (FileStream f = new FileStream(temp, FileMode.Create, FileAccess.Write))
+            {
+                f.Write(bytes, 0, bytes.Length);
+                f.Flush(true);
+            }
+            if (File.Exists(_configPath)) File.Replace(temp, _configPath, _configPath + ".bak");
+            else File.Move(temp, _configPath);
         }
     }
 }

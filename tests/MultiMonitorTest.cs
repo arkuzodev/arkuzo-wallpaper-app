@@ -111,6 +111,34 @@ namespace Arkuzo
                 Check("decorated clock minimum scale", 0.55, scale);
             }
 
+            // Pulled at an edge, only that side moves. The page counts the shape in the widget's usual width, here 200 px.
+            var pc = new Dictionary<string, Rectangle> { { "pc", new Rectangle(400, 300, 300, 200) }, { "gpu", new Rectangle(1200, 700, 200, 150) } };
+            using (LayoutOverlayForm f = new LayoutOverlayForm(areas, pc, null))
+            {
+                double w = -1, h = -1, x = -1;
+                f.Units = new Dictionary<string, double> { { "pc", 200 } };
+                f.ShapeChanged += delegate(string key, double a, double b) { w = a; h = b; };
+                f.TransformChanged += delegate(string key, string dev, double a, double b, double value) { x = a; };
+                Drag(f, new Point(704, 400), new Point(904, 400));
+                Check("right edge pulled: width", 2.5, w);
+                Check("  the height stays", 1.0, h);
+                Check("  and the place", Math.Round(400.0 / 1920, 4), x);
+                Drag(f, new Point(500, 504), new Point(500, 604));
+                Check("lower edge pulled: height", 1.5, h);
+                Drag(f, new Point(396, 400), new Point(296, 400));
+                Check("left edge pulled: wider and further left", 3.0 + Math.Round(300.0 / 1920, 4), w + x);
+                Drag(f, new Point(904, 400), new Point(1208, 400));
+                Check("an edge catches the edge of another widget", 4.5, w);
+                Drag(f, new Point(1204, 400), new Point(0, 400));
+                Check("a widget keeps a smallest width", .45, w);
+                w = 9;
+                Drag(f, new Point(1404, 750), new Point(1500, 750));
+                Check("a widget without a reported unit has no edges to pull", 9.0, w);
+                typeof(LayoutOverlayForm).GetMethod("OnMouseDown", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(f,
+                    new object[] { new MouseEventArgs(MouseButtons.Left, 2, 393 - f.Left, 400 - f.Top, 0) });
+                Check("a double-click brings the usual shape back", 0.0, w + h);
+            }
+
             using (LayoutOverlayForm f = new LayoutOverlayForm(Areas(false), start, null))
             {
                 f.PositionChanged += delegate(string key, string dev, double x, double y) { device = dev; };

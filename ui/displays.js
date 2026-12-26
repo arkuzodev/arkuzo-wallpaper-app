@@ -1,6 +1,6 @@
 // The display the library applies to, and theme rotation. Controls are built once and then only updated,
 // so a new state from the app never takes the focus away.
-window.createDisplays = function (send, targetChanged) {
+window.createDisplays = function (send, targetChanged, cityPicker) {
   'use strict';
 
   var state = {};
@@ -104,6 +104,8 @@ window.createDisplays = function (send, targetChanged) {
     '<div class="settings-row" data-mode="interval" data-icon="shuffle"><span class="opt-label" id="rot-shuffle-label">Shuffle</span><button type="button" id="rot-shuffle" class="toggle" role="switch" aria-labelledby="rot-shuffle-label"><span class="toggle-knob"></span></button></div>' +
     '<div class="settings-row" data-mode="daynight" data-icon="sun"><span class="opt-label">Day</span><div class="rot-controls" data-at="dayTheme"><input type="time" id="rot-day" class="rot-input" aria-label="Day starts at"></div></div>' +
     '<div class="settings-row" data-mode="daynight" data-icon="moon"><span class="opt-label">Night</span><div class="rot-controls" data-at="nightTheme"><input type="time" id="rot-night" class="rot-input" aria-label="Night starts at"></div></div>' +
+    '<div class="settings-row" data-mode="daynight" data-icon="sunrise"><span class="opt-label" id="rot-sun-label">Follow sunrise and sunset</span><button type="button" id="rot-sun" class="toggle" role="switch" aria-labelledby="rot-sun-label"><span class="toggle-knob"></span></button></div>' +
+    '<div class="settings-row" data-mode="daynight" data-sun data-icon="location"><span class="opt-label">City</span><div class="rot-city"></div></div>' +
     '<p id="rot-note" class="rot-note" role="status" hidden></p></div>';
 
   function set(key, value) {
@@ -117,6 +119,9 @@ window.createDisplays = function (send, targetChanged) {
   var shuffle = document.getElementById('rot-shuffle');
   var note = document.getElementById('rot-note');
   var times = { dayAt: document.getElementById('rot-day'), nightAt: document.getElementById('rot-night') };
+  var sun = document.getElementById('rot-sun');
+  var city = cityPicker('rotation', 'Also used by the weather widget.');
+  card.querySelector('.rot-city').append(city.wrap, city.hint);
   var unit = 60;
   var updateMode = select('mode', 'Change theme', function (v) { set('mode', v); });
   var updateUnit = select('unit', 'Unit', function (v) { unit = v; sendEvery(); });
@@ -131,6 +136,7 @@ window.createDisplays = function (send, targetChanged) {
   }
   every.addEventListener('change', sendEvery);
   shuffle.addEventListener('click', function () { set('shuffle', !state.rotation.shuffle); });
+  sun.addEventListener('click', function () { set('sun', !state.rotation.sun); });
   Object.keys(times).forEach(function (key) {
     times[key].addEventListener('change', function () { if (times[key].value) set(key, times[key].value); });
   });
@@ -139,7 +145,7 @@ window.createDisplays = function (send, targetChanged) {
     var r = state.rotation;
     card.hidden = !r;
     if (!r) return;
-    card.querySelectorAll('[data-mode]').forEach(function (row) { row.hidden = row.dataset.mode !== r.mode; });
+    card.querySelectorAll('[data-mode]').forEach(function (row) { row.hidden = row.dataset.mode !== r.mode || ('sun' in row.dataset && !r.sun); });
     updateMode([['off', 'Never'], ['interval', 'After a set time'], ['daynight', 'Day and night']], r.mode);
     // Keep the unit the user typed in: 60 minutes stay 60 minutes.
     if (Number(every.value) * unit !== r.minutes) {
@@ -154,8 +160,13 @@ window.createDisplays = function (send, targetChanged) {
     updateDay(themes, r.dayTheme, 'Choose a theme');
     updateNight(themes, r.nightTheme, 'Choose a theme');
     Object.keys(times).forEach(function (key) {
-      if (document.activeElement !== times[key]) times[key].value = r[key];
+      if (document.activeElement !== times[key]) times[key].value = r.sunToday ? r.sunToday[key === 'dayAt' ? 0 : 1] : r[key];
+      times[key].disabled = !!r.sunToday;
+      times[key].title = r.sunToday ? 'Today, by the sun' : '';
     });
+    sun.classList.toggle('on', !!r.sun);
+    sun.setAttribute('aria-checked', String(!!r.sun));
+    city.update(state.overlay || {});
     var problem = r.mode === 'off' ? '' : r.problem;
     if (r.mode !== 'off' && !problem && own().length) {
       problem = own().length === enabled().length

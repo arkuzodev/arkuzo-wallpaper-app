@@ -63,6 +63,20 @@ with sync_playwright() as pw:
         return sizes;
       };
     }""")
+    # Boxes pulled wide, flat, tall, small and large: kept to the pixel, and nothing leaves them.
+    for name,_ in styles:
+        for data in FULL, EMPTY:
+            page.evaluate("d=>{tele(d);tele.empty=!d.agents.length}", data)
+            for w,h in [(1.9,.75),(2.8,.55),(.72,2),(1.4,1.2),(.8,.5),(1.3,.32),(1,1)]:
+                page.evaluate("""([name,w,h])=>{
+                  const cfg={};for(const k of keys){cfg[k+'W']=w;cfg[k+'H']=h}
+                  config(cfg); check(name,1,.5,100);
+                  for(const k of keys) {
+                    const b=bounds[k], smallest=parseFloat(sh.querySelectorAll('.ov-slot')[keys.indexOf(k)].style.getPropertyValue('--s'))<.51;
+                    if(Math.abs(b.w/b.unit-w)>.03*w || (b.h/b.unit<h*.97) || (b.h/b.unit>h*1.03 && !smallest)) throw Error([name,k,'is not',w,h,JSON.stringify(b)].join(' '));
+                  }
+                }""",[name,w,h])
+    page.evaluate("()=>{const cfg={};for(const k of keys){cfg[k+'W']=0;cfg[k+'H']=0}config(cfg)}")
     for width,height,language in [(1920,1080,'en'),(1920,1080,'de'),(1280,720,'en'),(768,1024,'de'),(800,480,'en'),(800,480,'de'),(3840,2160,'de')]:
         page.set_viewport_size(dict(width=width,height=height))
         page.evaluate('l=>config({language:l})', language)

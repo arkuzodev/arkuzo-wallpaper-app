@@ -232,7 +232,7 @@ namespace Arkuzo
             Check(Lang.T("Open Arkuzo") == "Open Arkuzo", "English stays English");
             Lang.Use("de", app);
             foreach (string text in new string[] { "Open Arkuzo", "Check for Updates", "Pause / Resume", "Exit", "Reset", "Finish", "+ Add Window", "Videos and pictures", "All files",
-                "Drag widgets \u00b7 corner to resize", "Arkuzo v1.8.0 Available", "Version 1.8.0 is ready. Click to view & install.", "(+4 more \u2014 click to open)",
+                "Drag widgets \u00b7 pull edges or corner", "Arkuzo v1.8.0 Available", "Version 1.8.0 is ready. Click to view & install.", "(+4 more \u2014 click to open)",
                 "Arkuzo could not install version 1.8.0 because it did not start properly.\n\nYour previous version is back. To try again, choose \"Check for updates\" in Settings." })
                 Check(Lang.T(text) != text && !Lang.T(text).Contains("previous") && !Lang.T(text).Contains("$"), "German: " + Lang.T(text).Replace("\n", " "));
             Check(Lang.T("Some other text") == "Some other text" && Lang.Normalize("fr") == "auto", "unknown texts and languages are harmless");

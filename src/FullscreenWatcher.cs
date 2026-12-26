@@ -32,6 +32,9 @@ namespace Arkuzo
         [DllImport("user32.dll")]
         private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
@@ -285,8 +288,8 @@ namespace Arkuzo
 
             try
             {
-                int quns;
-                if (SHQueryUserNotificationState(out quns) == 0 && quns == QUNS_RUNNING_D3D_FULL_SCREEN)
+                // Windows may go on reporting an exclusive game after it was minimized, so its window must still be in front.
+                if (ShellState() == QUNS_RUNNING_D3D_FULL_SCREEN && FillsScreen(GetForegroundWindow()))
                 {
                     for (int i = 0; i < screens.Length; i++) states[screens[i].DeviceName] = true;
                     return states;
@@ -320,6 +323,8 @@ namespace Arkuzo
             EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
             {
                 if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
+                // From front to back: what lies behind the desktop hides nothing. Show desktop leaves borderless games there without minimizing them.
+                if (IsDesktop(hwnd)) return false;
 
                 uint pid;
                 GetWindowThreadProcessId(hwnd, out pid);
@@ -332,9 +337,7 @@ namespace Arkuzo
                     return true;
                 }
 
-                StringBuilder sb = new StringBuilder(128);
-                GetClassName(hwnd, sb, sb.Capacity);
-                string cls = sb.ToString();
+                string cls = ClassOf(hwnd);
 
                 RECT r;
                 if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out r, Marshal.SizeOf(typeof(RECT))) != 0)
@@ -385,6 +388,30 @@ namespace Arkuzo
             return states;
         }
 
+        internal static Func<int> ShellState = delegate { int state; return SHQueryUserNotificationState(out state) == 0 ? state : 0; };
+
+        private static string ClassOf(IntPtr hwnd)
+        {
+            StringBuilder sb = new StringBuilder(128);
+            GetClassName(hwnd, sb, sb.Capacity);
+            return sb.ToString();
+        }
+
+        // The window that carries the desktop icons
+        private static bool IsDesktop(IntPtr hwnd)
+        {
+            string cls = ClassOf(hwnd);
+            return (cls == "Progman" || cls == "WorkerW") && FindWindowEx(hwnd, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero;
+        }
+
+        private static bool FillsScreen(IntPtr hwnd)
+        {
+            RECT r;
+            if (hwnd == IntPtr.Zero || !IsWindowVisible(hwnd) || IsIconic(hwnd) || !GetWindowRect(hwnd, out r)) return false;
+            Rectangle full = Screen.FromHandle(hwnd).Bounds;
+            return IsWindowCoveringMonitor(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), full, full, false, 0, false, 255, ClassOf(hwnd));
+        }
+
         // Tests must not touch the windows of whoever runs them.
         internal static bool LeaveOtherWindows;
 
@@ -411,9 +438,7 @@ namespace Arkuzo
                 if ((GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) != 0) return true;
                 if (GetWindowTextLength(hwnd) == 0) return true;
 
-                StringBuilder sb = new StringBuilder(128);
-                GetClassName(hwnd, sb, sb.Capacity);
-                string cls = sb.ToString();
+                string cls = ClassOf(hwnd);
                 if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd" || cls == "NotifyIconOverflowWindow" || cls == "Button")
                 {
                     return true;

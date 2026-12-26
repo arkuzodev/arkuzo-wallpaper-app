@@ -92,6 +92,8 @@ namespace Arkuzo
 
         public CoreWebView2Environment SharedEnvironment { get { return _env; } }
         public Dictionary<string, Rectangle> LatestWidgetBounds { get; private set; }
+        // The usual width of each widget at its present size, in screen pixels. Its own width and height are counted in it.
+        public readonly Dictionary<string, double> WidgetUnits = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         public event Action Initialized;
         public event Action DisplayChanged;
         public event Action<Dictionary<string, Rectangle>> WidgetBoundsUpdated;
@@ -773,15 +775,32 @@ namespace Arkuzo
             if (item.IsBuiltIn)
             {
                 string url = "https://arkuzo.local/" + Uri.EscapeDataString(item.Id) + "/" + item.EntryFile + bust;
-                s.WebView.Navigate(url);
+                Open(s, item, url);
             }
             else
             {
                 string hostName = (limited || item.IsWorkshop ? "wp-" : "web-") + GetFolderHostName(item.FolderPath);
                 s.WebView.SetVirtualHostNameToFolderMapping(hostName, item.FolderPath, CoreWebView2HostResourceAccessKind.Allow);
                 string url = "https://" + hostName + "/" + item.EntryFile + bust;
-                s.WebView.Navigate(url);
+                Open(s, item, url);
             }
+        }
+
+        private async void Open(MonitorSurface s, WallpaperItem item, string url)
+        {
+            try
+            {
+                await ForgetFiles(s.WebView);
+                if (!_disposed && !s.Disposed && s.WebView != null && IsSameTheme(s.Item, item)) s.WebView.Navigate(url);
+            }
+            catch (Exception ex) { Log.Write("Opening a theme", ex); }
+        }
+
+        // The browser keeps scripts for hours. After a theme was replaced, its old script would draw the new pictures.
+        internal static async Task ForgetFiles(CoreWebView2 web)
+        {
+            try { await web.CallDevToolsProtocolMethodAsync("Network.clearBrowserCache", "{}"); }
+            catch (Exception ex) { Log.Write("Emptying the browser cache", ex); }
         }
 
         private void OnSurfaceNavigationCompleted(MonitorSurface s, CoreWebView2NavigationCompletedEventArgs e)
@@ -984,6 +1003,7 @@ namespace Arkuzo
                     int h = r.ContainsKey("h") ? Convert.ToInt32(r["h"]) : 0;
                     if (w > 10 && h > 10)
                     {
+                        WidgetUnits[k] = r.ContainsKey("unit") ? Convert.ToDouble(r["unit"]) * dpr : 0;
                         parsed[k] = new Rectangle(
                             surf.Bounds.X + (int)Math.Round(x * dpr), surf.Bounds.Y + (int)Math.Round(y * dpr),
                             (int)Math.Round(w * dpr), (int)Math.Round(h * dpr));

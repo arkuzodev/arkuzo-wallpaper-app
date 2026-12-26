@@ -15,11 +15,13 @@ namespace Arkuzo
         private const int MaxMinutes = 7 * 24 * 60;
 
         public string Mode = Off;
+        public string LastMode = Interval;      // what the tray turns on again
         public bool FavoritesOnly;
         public bool Shuffle;
         public int Minutes = 60;
         public string DayTheme = "";
         public string NightTheme = "";
+        public bool Sun;                // day and night follow the sun at the city of the weather widget
         public TimeSpan DayAt = TimeSpan.FromHours(7);
         public TimeSpan NightAt = TimeSpan.FromHours(19);
 
@@ -31,8 +33,11 @@ namespace Arkuzo
         public void Read(Dictionary<string, object> d)
         {
             if (d == null) return;
-            string mode = Text(d, "mode");
+            string mode = Text(d, "mode"), last = Text(d, "lastMode");
+            if (last == Interval || last == DayNight) LastMode = last;
             if (mode == Off || mode == Interval || mode == DayNight) Mode = mode;
+            if (Mode != Off) LastMode = Mode;
+            Sun = Flag(d, "sun", Sun);
             FavoritesOnly = Flag(d, "favorites", FavoritesOnly);
             Shuffle = Flag(d, "shuffle", Shuffle);
             int minutes;
@@ -51,6 +56,8 @@ namespace Arkuzo
         {
             Dictionary<string, object> d = new Dictionary<string, object>();
             d["mode"] = Mode;
+            d["lastMode"] = LastMode;
+            d["sun"] = Sun;
             d["favorites"] = FavoritesOnly;
             d["shuffle"] = Shuffle;
             d["minutes"] = Minutes;
@@ -200,6 +207,24 @@ namespace Arkuzo
             Check();
         }
 
+        public void Toggle()
+        {
+            RotationSettings r = _store.Rotation;
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            d["mode"] = r.Mode == RotationSettings.Off ? r.LastMode : RotationSettings.Off;
+            Configure(d);
+        }
+
+        /// <summary>When day and night begin today by the sun, as local time, or null when they do not follow it.</summary>
+        public string[] SunToday()
+        {
+            double lat, lon;
+            if (!_store.Rotation.Sun || !_store.TryGetPlace(out lat, out lon)) return null;
+            DateTime rise, set;
+            SunTimes.For(TimeZoneInfo.ConvertTimeFromUtc(UtcNow(), Zone()), lat, lon, out rise, out set);
+            return Array.ConvertAll(new[] { rise, set }, delegate(DateTime t) { return TimeZoneInfo.ConvertTimeFromUtc(t, Zone()).ToString("HH:mm", CultureInfo.InvariantCulture); });
+        }
+
         /// <summary>Why nothing will change, for the settings page. Empty when all is well.</summary>
         public string Problem()
         {
@@ -213,10 +238,17 @@ namespace Arkuzo
             if (r.Mode == RotationSettings.DayNight)
             {
                 if (!IsUsable(_store.Find(r.DayTheme)) || !IsUsable(_store.Find(r.NightTheme))) return "Choose a theme for the day and one for the night.";
-                if (r.DayAt == r.NightAt) return "Choose two different times.";
+                if (!FollowsSun() && r.DayAt == r.NightAt) return "Choose two different times.";
                 if (string.Equals(r.DayTheme, r.NightTheme, StringComparison.OrdinalIgnoreCase)) return "Day and night use the same theme, so nothing changes.";
+                if (r.Sun && !FollowsSun()) return "Choose your city. Until then the times above count.";
             }
             return "";
+        }
+
+        private bool FollowsSun()
+        {
+            double lat, lon;
+            return _store.Rotation.Sun && _store.TryGetPlace(out lat, out lon);
         }
 
         private void SwitchTo(string id)
@@ -237,12 +269,13 @@ namespace Arkuzo
         }
 
         // The library is not watched while the window is closed, so its files may be gone.
-        private static bool IsUsable(WallpaperItem w)
+        internal static bool IsUsable(WallpaperItem w)
         {
             return w != null && File.Exists(Path.Combine(w.FolderPath, w.EntryFile));
         }
 
-        private string NextTheme()
+        /// <summary>What the rotation would show next, or null when there is nothing else.</summary>
+        public string NextTheme()
         {
             List<WallpaperItem> pool = Pool();
             if (pool.Count < 2) return null;
@@ -277,14 +310,25 @@ namespace Arkuzo
             DateTime today = DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(now, zone).Date, DateTimeKind.Unspecified);
             DateTime last = DateTime.MinValue, next = DateTime.MaxValue;
             bool day = false;
+            double lat, lon;
+            bool sun = _store.TryGetPlace(out lat, out lon) && r.Sun;
             period = "";
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 10; i++)        // two days around today: the city may be in another time zone than this PC
             {
                 bool isDay = i % 2 == 0;
-                DateTime date = today.AddDays(i / 2 - 1);
-                DateTime local = date + (isDay ? r.DayAt : r.NightAt);
-                while (zone.IsInvalidTime(local)) local = local.AddMinutes(15);     // skipped when summer time begins
-                DateTime utc = TimeZoneInfo.ConvertTimeToUtc(local, zone);
+                DateTime date = today.AddDays(i / 2 - 2), utc;
+                if (sun)
+                {
+                    DateTime rise, set;
+                    SunTimes.For(date, lat, lon, out rise, out set);
+                    utc = isDay ? rise : set;
+                }
+                else
+                {
+                    DateTime local = date + (isDay ? r.DayAt : r.NightAt);
+                    while (zone.IsInvalidTime(local)) local = local.AddMinutes(15);     // skipped when summer time begins
+                    utc = TimeZoneInfo.ConvertTimeToUtc(local, zone);
+                }
                 if (utc > now)
                 {
                     if (utc < next) next = utc;
@@ -297,7 +341,7 @@ namespace Arkuzo
                     period = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + (isDay ? " day" : " night");
                 }
             }
-            bool ready = IsUsable(_store.Find(r.DayTheme)) && IsUsable(_store.Find(r.NightTheme)) && r.DayAt != r.NightAt;
+            bool ready = IsUsable(_store.Find(r.DayTheme)) && IsUsable(_store.Find(r.NightTheme)) && (sun || r.DayAt != r.NightAt);
             theme = ready ? _store.Find(day ? r.DayTheme : r.NightTheme).Id : null;
             return next;
         }

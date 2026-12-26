@@ -226,6 +226,72 @@ namespace Arkuzo
             }
         }
 
+        private static void Sun()
+        {
+            const string berlin = "{\"name\":\"Berlin\",\"lat\":52.52,\"lon\":13.4}";
+            WallpaperStore s = OpenWith("{\"selectedId\":\"C\"}");
+            _visible = true;
+            _now = Utc(12, 21, 6, 30);      // 7:30 in Berlin: day by the clock, still dark outside
+            using (ThemeRotation r = Rotate(s))
+            {
+                r.Start();
+                r.Configure(Map("mode", "daynight", "dayTheme", "A", "nightTheme", "B", "sun", true));
+                Check("without a city the fixed times count, and the page is told", "A True", s.SelectedId + " " + r.Problem().Contains("city"));
+                Check("no times to show", null, r.SunToday());
+                s.Overlay["weatherLocation"] = berlin;
+                r.Check();
+                Check("a city: still night", "B ", s.SelectedId + " " + r.Problem());
+                string[] today = r.SunToday();
+                Check("winter in Berlin", "08:1 15:5", today[0].Substring(0, 4) + " " + today[1].Substring(0, 4));
+                _now = Utc(12, 21, 7, 30);
+                r.Check();
+                Check("the sun is up", "A", s.SelectedId);
+                _now = Utc(12, 21, 15, 10);
+                r.Check();
+                Check("and down", "B", s.SelectedId);
+                _now = Utc(6, 21, 12, 0);
+                Check("summer in Berlin", "04:4 21:3", r.SunToday()[0].Substring(0, 4) + " " + r.SunToday()[1].Substring(0, 4));
+                r.Configure(Map("dayAt", "08:00", "nightAt", "08:00"));
+                Check("equal fixed times do not matter then", "", r.Problem());
+                foreach (string place in new[] { "[78.2,15.6]", "[-77.8,166.7]", "[90,0]", "[0,180]", "[0,-180]", "[-33.9,151.2]" })
+                {
+                    string[] at = place.Trim('[', ']').Split(',');
+                    s.Overlay["weatherLocation"] = "{\"lat\":" + at[0] + ",\"lon\":" + at[1] + "}";
+                    int changes = 0;
+                    string before = null;
+                    for (int h = 0; h <= 48; h++)
+                    {
+                        _now = Utc(6, 20, 0, 0).AddHours(h);
+                        r.Check();
+                        if (before != null && before != s.SelectedId) changes++;
+                        before = s.SelectedId;
+                    }
+                    Check("one day and one night a day at " + place, 4, changes);
+                }
+                foreach (string broken in new[] { "x", "[]", "{}", "{\"lat\":\"a\",\"lon\":1}", "{\"lat\":99,\"lon\":1}", "null" })
+                {
+                    s.Overlay["weatherLocation"] = broken;
+                    Check("no city: " + broken, true, r.SunToday() == null);
+                }
+
+                r.Toggle();
+                Check("the tray turns it off", "off", s.Rotation.Mode);
+                s.SaveConfig();
+            }
+            s = Open();
+            Check("sun survives a restart", true, s.Rotation.Sun);
+            using (ThemeRotation r = Rotate(s))
+            {
+                r.Toggle();
+                Check("and on again as it was, also after a restart", "daynight", s.Rotation.Mode);
+                r.Configure(Map("mode", "off"));
+                s.SelectedId = "A";
+                Check("next theme works without rotation", "B", r.NextTheme());
+            }
+            s = OpenWith("{}");
+            using (ThemeRotation r = Rotate(s)) { r.Toggle(); Check("never used: an interval", "interval", s.Rotation.Mode); }
+        }
+
         private static void DayNight()
         {
             WallpaperStore s = OpenWith("{\"selectedId\":\"C\"}");
@@ -336,6 +402,7 @@ namespace Arkuzo
                 Selection();
                 Interval();
                 DayNight();
+                Sun();
             }
             finally
             {

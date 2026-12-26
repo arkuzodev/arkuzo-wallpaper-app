@@ -45,6 +45,43 @@
 .ov-clock-time i {font-style:normal;padding:0 .04em}
 .ov-clock-date {margin-top:4px;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;white-space:normal;overflow-wrap:anywhere;color:var(--soft)}
 
+/* A card pulled wider or narrower: only the plain parts between the ornaments stretch. --x*l and --x*r are the corners in picture pixels;
+   pictures with an ornament in the middle are put together from three strips, --x*m is half of that middle one. */
+.ov-pc {--xl:var(--xpl,300);--xr:var(--xpr,300);--xm:var(--xpm,0)}
+.ov-weather,.ov-gpu,.ov-agents {--xl:var(--xll,300);--xr:var(--xlr,300)}
+.ov-card.ov-clock {--xl:var(--xcl,300);--xr:var(--xcr,300);--xm:var(--xcm,0)}
+.sized .ov-card {--own:var(--pw);--k:calc(min(var(--own),var(--bx,9999))/880)} .sized :is(.ov-weather,.ov-gpu,.ov-agents) {--own:var(--lw)} .sized .ov-clock {--own:var(--cw)}
+.sized .ov-card::before {border-image:var(--img) var(--ct) var(--xr) var(--cb) var(--xl) fill / calc(var(--ct)*var(--k)*1px) calc(var(--xr)*var(--k)*1px) calc(var(--cb)*var(--k)*1px) calc(var(--xl)*var(--k)*1px) stretch}
+:host([data-style="dark-gothic"]) .sized :is(.ov-pc,.ov-clock),:host([data-style="kawaii-pastel"]) .sized .ov-clock,:host([data-style="crt-terminal"]) .sized .ov-clock {
+  &::before {content:none}
+  .ov-fr {display:block;position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:min(1,calc(.35 + .9*var(--glass-a)))}
+  .ov-fr b {position:absolute;top:0;bottom:0;border-style:solid;border-width:0;--m:calc(var(--xm)*var(--k)*1px);--t:calc(var(--ct)*var(--k)*1px);--b:calc(var(--cb)*var(--k)*1px);--e:calc(var(--xl)*var(--k)*1px)}
+  .ov-fr b:nth-child(1) {left:0;right:calc(50% + var(--m));border-image:var(--img) var(--ct) calc(440 + var(--xm)) var(--cb) var(--xl) fill / var(--t) 0 var(--b) var(--e) stretch}
+  .ov-fr b:nth-child(2) {left:calc(50% - var(--m) - .5px);right:calc(50% - var(--m) - .5px);border-image:var(--img) var(--ct) calc(440 - var(--xm)) var(--cb) calc(440 - var(--xm)) fill / var(--t) 0 var(--b) 0 stretch}
+  .ov-fr b:nth-child(3) {right:0;left:calc(50% + var(--m));border-image:var(--img) var(--ct) var(--xl) var(--cb) calc(440 + var(--xm)) fill / var(--t) var(--e) var(--b) 0 stretch}
+}
+:host([data-style="dark-gothic"]) {--xpl:390;--xpm:46;--xll:220;--xlr:220;--xcl:118;--xcm:318}
+:host([data-style="kawaii-pastel"]) {--xpl:395;--xpr:335;--xcl:265;--xcm:160}
+:host([data-style="soft-cloud"]) {--xpl:1;--xpr:1;--xll:1;--xlr:1;--xcl:1;--xcr:1}
+:host([data-style="cyberpunk-hud"]) {--xpl:313;--xpr:352;--xll:190;--xlr:352;--xcl:369;--xcr:391}
+:host([data-style="crt-terminal"]) {--xpl:375;--xpr:318;--xll:375;--xlr:372;--xcl:205;--xcm:215}
+:host([data-style="frutiger-aero"]) {--xll:213;--xlr:70;--xcl:190;--xcr:290}
+:host([data-style="y2k-chrome"]) {--xpl:330;--xpr:320;--xll:320;--xlr:240}
+
+/* These two clocks have parts that belong to the edges. */
+:host([data-style="neo-brutalist"]) .sized .ov-clock-time {margin:auto 0}
+:host([data-style="retro-95"]) .sized .ov-clock {.ov-clock-time {flex:1 1 auto;align-items:flex-end} .ov-clock-date {flex:1 1 auto}}
+/* A taller music widget is a card like the others. */
+.sized:is(.card,.poster) #np {--k:calc(min(var(--lw),var(--bx))/880)}
+.sized:is(.card,.poster) #np::before {border-image:var(--low) var(--lt) var(--xlr,300) var(--lb) var(--xll,300) fill / calc(var(--lt)*var(--k)*1px) calc(var(--xlr,300)*var(--k)*1px) calc(var(--lb)*var(--k)*1px) calc(var(--xll,300)*var(--k)*1px) stretch}
+/* A narrow graphics card shows its curve below the number. */
+:host([data-style]) .sized.thin .gpu-main {grid-template-columns:minmax(0,1fr);.spark {grid-column:1}}
+:host([data-style="neo-brutalist"]) .sized:is(.card,.poster) #np {padding:14px!important}
+/* Four round dials stand side by side as soon as there is room. */
+:host(:is([data-style="dark-gothic"],[data-style="frutiger-aero"],[data-style="y2k-chrome"])) .sized.xwide .pc-body:has(.disks,.procs) {
+  grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);.kpis {grid-row:1/3;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:8px} .disks,.procs {grid-column:2} .disks {grid-row:1} .procs {grid-row:2} .disks:last-child,.procs:nth-child(2) {grid-row:1/3}
+}
+
 /* Music bar */
 :host([data-style]) #np {--text:var(--ink);--text-2:var(--ink);--muted:var(--soft);--dim:var(--soft);--c:var(--accent)!important;isolation:isolate;width:calc(var(--bw)*1px);height:calc(var(--bh)*1px);padding:var(--bp);grid-template-columns:var(--cover,40px) minmax(0,1fr) auto;background:none;border:0;border-radius:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:var(--ink);font-family:var(--body)}
 :host([data-style]) #np .cv {width:var(--cover,40px);height:var(--cover,40px);border-radius:var(--round,6px);box-shadow:none}

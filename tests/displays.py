@@ -116,6 +116,39 @@ with sync_playwright() as pw:
     assert last()['value'] == {'dayTheme': 'b'}
     page.locator('#rot-night').fill('21:30')
     assert last()['value'] == {'nightAt': '21:30'}
+    # Day and night by the sun.
+    assert not card.locator('.rot-city').is_visible()
+    page.locator('#rot-sun').click()
+    assert last()['value'] == {'sun': True}
+    page.evaluate("d => emit({type:'rotation',data:d})", dict(rotation, sun=True, sunToday=None, problem='Choose your city. Until then the times above count.'))
+    city = card.locator('.loc-input')
+    assert city.is_visible() and page.locator('#rot-day').is_enabled() and 'city' in card.locator('#rot-note').inner_text()
+    city.fill('Berl')
+    page.wait_for_function("messages.at(-1).type === 'searchLocation'")
+    assert last() == {'type': 'searchLocation', 'optionId': 'rotation', 'query': 'Berl'}
+    page.evaluate("emit({type:'locationResults',optionId:'rotation',results:[{name:'Berlin',country:'Germany',lat:52.52,lon:13.4}]})")
+    card.locator('.loc-item').click()
+    assert last()['id'] == 'weatherLocation' and '52.52' in last()['value']
+    page.evaluate("d => emit({type:'rotation',data:d})", dict(rotation, sun=True, sunToday=['08:17', '15:57'], problem=''))
+    assert page.locator('#rot-day').input_value() == '08:17' and page.locator('#rot-night').is_disabled() and city.input_value() == 'Berlin, Germany'
+    if shots:
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(shots / 'sun.png'))
+
+    # Backup.
+    page.locator('#btn-backup').click()
+    assert last() == {'type': 'saveBackup'}
+    page.evaluate("emit({type:'backup',text:'Saving the backup...',busy:true})")
+    assert page.locator('#btn-restore').is_disabled() and page.locator('#backup-note').inner_text() == 'Saving the backup...'
+    page.evaluate("emit({type:'backup',text:'Backup saved.',busy:false})")
+    if shots:
+        page.locator('#btn-backup').scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(shots / 'backup.png'))
+    page.locator('#btn-restore').click()
+    assert last() == {'type': 'restoreBackup'}
+    page.evaluate("emit({type:'backup',text:'',busy:false})")
+
     rotation.update(mode='interval', problem='', minutes=90)
     show([display(1), display(2)])
     every = page.locator('#rot-every')

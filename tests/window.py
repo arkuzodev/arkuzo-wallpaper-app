@@ -144,6 +144,36 @@ with sync_playwright() as pw:
     box, lines = drag_to(middle + 40, stage['y'] + stage['height'] * .7)
     assert abs(box['x'] - middle - 40) < 1 and lines == 0, 'free between the lines'
 
+    # Pulled at its edge the clock gets a shape of its own, at the corner another size, and a double-click undoes the shape.
+    def pull(px, py, dx, dy):
+        page.mouse.move(px, py)
+        page.mouse.down()
+        page.mouse.move(px + dx, py + dy, steps=6)
+        page.mouse.up()
+        page.wait_for_timeout(250)
+        return clock.bounding_box()
+    before, _ = drag_to(stage['x'] + 60, stage['y'] + stage['height'] * .55)
+    wide = pull(before['x'] + before['width'] - 1, before['y'] + before['height'] / 2, 77, 0)
+    assert abs(wide['width'] - before['width'] - 77) < 2 and abs(wide['height'] - before['height']) < 2 and abs(wide['x'] - before['x']) < 1, (before, wide)
+    tall = pull(wide['x'] + wide['width'] / 2, wide['y'] + 1, 0, -40)
+    assert abs(tall['height'] - wide['height'] - 40) < 2 and abs(tall['y'] - wide['y'] + 40) < 2 and abs(tall['width'] - wide['width']) < 1, (wide, tall)
+    big = pull(tall['x'] + tall['width'] - 3, tall['y'] + tall['height'] - 3, 40, 40)
+    assert big['width'] > tall['width'] + 20 and abs(big['width'] / big['height'] - tall['width'] / tall['height']) < .1, (tall, big)
+    clock.focus()
+    page.keyboard.press('Shift+ArrowRight')
+    page.wait_for_timeout(200)
+    assert clock.bounding_box()['width'] > big['width'] + 2
+    shape = {m['id']: m['value'] for m in sent()}
+    assert shape['clockW'] > 1 and shape['clockH'] > .3 and shape['clockScale'] > 1, shape
+    page.get_by_role('button', name='Back to the usual shape').click()
+    page.wait_for_timeout(250)
+    assert {m['id']: m['value'] for m in sent()}['clockW'] == 0 and page.locator('.wg-form').count() == 0
+    box = clock.bounding_box()
+    box = pull(box['x'] + box['width'] - 1, box['y'] + box['height'] / 2, 50, 0)
+    page.mouse.dblclick(box['x'] + box['width'] - 1, box['y'] + box['height'] / 2)
+    page.wait_for_timeout(250)
+    assert {m['id']: m['value'] for m in sent()}['clockW'] == 0
+
     # The profile switcher shows the saved profiles in the preview.
     cards.nth(6).locator('.toggle').click()
     page.evaluate("d => emit({type:'widgetProfiles',data:d})", [dict(name=n, widgets=['clock'], apps=[], current=n == 'Work') for n in ('Work', 'Play')])

@@ -36,7 +36,20 @@ namespace Arkuzo
                 return;
             }
 
+            if (args.Length == 1 && args[0] == Removal.Arg)
+            {
+                Removal.Launch();
+                return;
+            }
+
             MakeDpiAware();
+            if (args.Length == 2 && args[0] == Removal.HelperArg)
+            {
+                Application.EnableVisualStyles();
+                Application.Run(SetupForm.ForRemoval(System.IO.Path.GetFullPath(args[1])));
+                Removal.DeleteHelper();
+                return;
+            }
             foreach (string arg in args)
             {
                 int pid;
@@ -158,8 +171,13 @@ namespace Arkuzo
         {
             WallpaperStore store = new WallpaperStore();
             store.Load();
-            if (!noUpdate) Setup.Remember(store.AppDir);
+            if (!noUpdate)
+            {
+                Setup.Remember(store.AppDir);
+                Removal.Register(store.AppDir);
+            }
             Lang.Use(store.Language, store.AppDir);
+            if (store.RestoreFailed) MessageBox.Show(Lang.T("The backup could not be restored. Your settings are unchanged."), "Arkuzo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
 
             if (store.RunAsAdmin && !Elevation.IsAdmin)
             {

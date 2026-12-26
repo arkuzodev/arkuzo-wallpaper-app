@@ -295,7 +295,7 @@ namespace Arkuzo
             return false;
         }
 
-        private static List<Process> Running(string exe)
+        internal static List<Process> Running(string exe)
         {
             List<Process> list = new List<Process>();
             foreach (Process p in Process.GetProcessesByName("Arkuzo"))
@@ -317,7 +317,7 @@ namespace Arkuzo
             return ok ? path.ToString() : null;
         }
 
-        private static void StopAll(string exe)
+        internal static void StopAll(string exe)
         {
             foreach (Process p in Running(exe))
             {

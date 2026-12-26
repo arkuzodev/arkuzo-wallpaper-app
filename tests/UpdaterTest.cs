@@ -61,6 +61,7 @@ namespace Arkuzo
                 TestWorkshop();
                 TestBootstrap();
                 TestSetup();
+                TestRemoval();
                 TestConfirmation();
                 TestUpdates();
             }
@@ -454,6 +455,92 @@ namespace Arkuzo
             Setup.Remember(target + "\\");
             Check("a start notes its folder", target, Setup.Find(null));
             Check("an installation is not new, even without its page", false, Setup.IsNew(target));
+        }
+
+        private static void TestRemoval()
+        {
+            string root = Path.Combine(Path.GetFullPath(Root), "Removal"), app = Path.Combine(root, "Mixed folder"), data = Path.Combine(root, "Data"), menu = Path.Combine(root, "Menu");
+            string link = Path.Combine(menu, "Arkuzo.lnk"), realKey = Removal.Key;
+            string stopped = null;
+            bool allowed = false;
+            Setup.DataDir = data;
+            Setup.StartMenu = menu;
+            Removal.Key = "Software\\ArkuzoTest" + Guid.NewGuid().ToString("N");
+            Removal.StopAutostart = delegate(string exe) { stopped = exe; return allowed; };       // the real one would change this PC
+            Removal.Shipped = new string[] { "ui/index.html", "ui/widgets/a.js", "ui/gone-since-1.5.css", "assets/logo.png", "wallpapers/EmberTide/index.html" };
+            Action<string, int> quiet = delegate { };
+            Action install = delegate
+            {
+                foreach (string rel in Removal.Shipped) if (!rel.Contains("gone")) Touch(Path.Combine(app, rel));
+                foreach (string name in new string[] { "Arkuzo.exe", "VERSION", "version.json", "WebView2Loader.dll", "Microsoft.Web.WebView2.Core.dll" }) Touch(Path.Combine(app, name));
+                foreach (string rel in new string[] { "config.json", "config.json.bak", "install-folder.txt", "imported/a/b.mp4", "WebView2/c", "Roblox/Versions/d" }) Touch(Path.Combine(data, rel));
+                Touch(link);
+                File.SetAttributes(Path.Combine(app, "ui\\index.html"), FileAttributes.ReadOnly);
+            };
+            try
+            {
+                install();
+                Touch(Path.Combine(app, ".git"));
+                bool refused = false;
+                try { Removal.Remove(app, true, quiet); } catch (IOException) { refused = true; }
+                Removal.Register(app);
+                Check("the development folder cannot be removed", true, refused && Setup.IsInstalled(app) && File.Exists(Path.Combine(data, "config.json")) && stopped == null);
+                Check("  and is not listed in Windows Settings", null, Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Removal.Key));
+                File.Delete(Path.Combine(app, ".git"));
+
+                Removal.Register(app);
+                using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Removal.Key))
+                {
+                    Check("Windows Settings can start the removal", "\"" + app + "\\Arkuzo.exe\" --uninstall", key.GetValue("UninstallString"));
+                    Check("  and shows the version", AutoUpdater.CurrentVersion, key.GetValue("DisplayVersion"));
+                }
+                refused = false;
+                try { Removal.Remove(app, false, quiet); } catch (IOException) { refused = true; }
+                Check("without the permission nothing is deleted", true, refused && Setup.IsInstalled(app) && stopped == Path.Combine(app, "Arkuzo.exe"));
+
+                allowed = true;
+                Touch(Path.Combine(app, "holiday.txt"));
+                Touch(Path.Combine(app, "assets\\mine.png"));
+                Touch(Path.Combine(app, "wallpapers\\My theme\\index.html"));
+                Check("files of somebody else stay", app, Removal.Remove(app, false, quiet));
+                string[] left = Directory.GetFiles(app, "*", SearchOption.AllDirectories);
+                Array.Sort(left, StringComparer.OrdinalIgnoreCase);
+                Check("  and only those", "assets\\mine.png|holiday.txt|wallpapers\\My theme\\index.html", string.Join("|", left).Replace(app + "\\", ""));
+                Check("the settings stay", true, File.Exists(Path.Combine(data, "config.json")) && File.Exists(Path.Combine(data, "imported\\a\\b.mp4")));
+                Check("no trace in Windows", true, !File.Exists(link) && !File.Exists(Path.Combine(data, "install-folder.txt")) && Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Removal.Key) == null);
+                Check("a second try does no harm", app, Removal.Remove(app, false, quiet));
+
+                Directory.Delete(app, true);
+                install();
+                Removal.Register(Path.Combine(root, "Newer copy"));
+                Check("an older copy goes completely", null, Removal.Remove(app, true, quiet));
+                Check("  but leaves what the newer one uses", true, File.Exists(link) && File.Exists(Path.Combine(data, "config.json")) && Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Removal.Key) != null);
+
+                install();
+                Removal.Register(app);
+                Check("with the settings", null, Removal.Remove(app, true, quiet));
+                Check("  other programs keep their data", "Roblox", string.Join("|", Directory.GetFileSystemEntries(data)).Replace(data + "\\", ""));
+
+                install();
+                using (File.Open(Path.Combine(app, "ui\\widgets\\a.js"), FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    refused = false;
+                    try { Removal.Remove(app, false, quiet); } catch (IOException) { refused = true; }
+                    Check("a file in use stops it, and it can be repeated", true, refused && File.Exists(Path.Combine(app, "Arkuzo.exe")));
+                }
+                Check("  which then works", null, Removal.Remove(app, false, quiet));
+            }
+            finally
+            {
+                Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(Removal.Key, false);
+                Removal.Key = realKey;
+            }
+        }
+
+        private static void Touch(string file)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllText(file, "");
         }
 
         private static void TestConfirmation()

@@ -111,6 +111,15 @@ namespace Arkuzo
         private bool _chipDraggedOut;
         private Rectangle _chipPreviewRect;
 
+        // The usual width of each widget in screen pixels, as its page reports it.
+        public Dictionary<string, double> Units;
+
+        private double UnitOf(DragItem it)
+        {
+            double unit;
+            return !it.IsWindowWidget && Units != null && Units.TryGetValue(it.Key, out unit) && unit > 20 ? unit : 0;
+        }
+
         private const int EdgePad = 24;
         private const int SnapDist = 12;
 
@@ -121,6 +130,8 @@ namespace Arkuzo
         public event Action<string, string, double, double> PositionChanged;
         public event Action<string, double> ScaleChanged;
         public event Action<string, string, double, double, double> TransformChanged;
+        // An edge was pulled: width and height in units (see Units), 0 for the widget's own shape. TransformChanged follows.
+        public event Action<string, double, double> ShapeChanged;
         public event Action DragFinished;
         public event Action ResetRequested;
         public event Action<IntPtr, Rectangle> WindowPinRequested;
@@ -383,7 +394,16 @@ namespace Arkuzo
         {
             Rectangle box = Rectangle.Inflate(it.Rect, 4, 4);
             if (GetResizeHandleHitRect(box).Contains(pt)) return ResizeMode.SE;
-            if (!it.IsWindowWidget) return ResizeMode.None;
+            if (!it.IsWindowWidget)
+            {
+                // Narrower than on a window: most of a small widget is there to be moved.
+                Rectangle zone = Rectangle.Inflate(box, 6, 6);
+                if (UnitOf(it) <= 0 || !zone.Contains(pt)) return ResizeMode.None;
+                if (pt.X >= box.Right - 6) return ResizeMode.E;
+                if (pt.Y >= box.Bottom - 6) return ResizeMode.S;
+                if (pt.X <= box.Left + 6) return ResizeMode.W;
+                return pt.Y <= box.Top + 6 ? ResizeMode.N : ResizeMode.None;
+            }
 
             if (new Rectangle(box.Left - 8, box.Top - 8, 20, 20).Contains(pt)) return ResizeMode.NW;
             if (new Rectangle(box.Right - 12, box.Top - 8, 20, 20).Contains(pt)) return ResizeMode.NE;
@@ -485,6 +505,13 @@ namespace Arkuzo
                 ResizeMode rm = HitTestResizeMode(it, e.Location);
                 if (rm != ResizeMode.None)
                 {
+                    if (e.Clicks == 2 && UnitOf(it) > 0)
+                    {
+                        if (ShapeChanged != null) ShapeChanged(it.Key, 0, 0);
+                        EmitTransform(it);
+                        if (DragFinished != null) DragFinished();
+                        return;
+                    }
                     _resizing = it;
                     _resizeMode = rm;
                     _resizeStartMouse = e.Location;
@@ -560,10 +587,11 @@ namespace Arkuzo
                 int dx = e.X - _resizeStartMouse.X;
                 int dy = e.Y - _resizeStartMouse.Y;
 
-                if (_resizing.IsWindowWidget)
+                if (_resizing.IsWindowWidget || _resizeMode != ResizeMode.SE)
                 {
-                    int minW = 200;
-                    int minH = 140;
+                    double unit = UnitOf(_resizing);
+                    int minW = _resizing.IsWindowWidget ? 200 : (int)Math.Max(60, unit * .45);
+                    int minH = _resizing.IsWindowWidget ? 140 : (int)Math.Max(28, unit * .1);
                     int left = _resizeStartRect.Left;
                     int top = _resizeStartRect.Top;
                     int right = _resizeStartRect.Right;
@@ -632,7 +660,8 @@ namespace Arkuzo
                     if (unchecked(nowWin - _lastEmitTick) >= 24)
                     {
                         _lastEmitTick = nowWin;
-                        if (WindowRectChanged != null) WindowRectChanged(_resizing.Key, _resizing.Rect);
+                        if (!_resizing.IsWindowWidget) EmitShape(_resizing);
+                        else if (WindowRectChanged != null) WindowRectChanged(_resizing.Key, _resizing.Rect);
                     }
                     return;
                 }
@@ -935,12 +964,13 @@ namespace Arkuzo
             if (_resizing != null)
             {
                 DragItem finished = _resizing;
+                bool pulled = !finished.IsWindowWidget && _resizeMode != ResizeMode.SE && finished.Rect != _resizeStartRect;
                 _resizing = null;
                 _resizeMode = ResizeMode.None;
                 _snapX = null;
                 _snapY = null;
                 Capture = false;
-                EmitTransform(finished);
+                if (pulled) EmitShape(finished); else EmitTransform(finished);
                 RedrawLayered();
                 if (DragFinished != null) DragFinished();
             }
@@ -1025,6 +1055,13 @@ namespace Arkuzo
             double nx = Math.Max(0.0, Math.Min(1.0, (double)(it.Rect.X - area.Bounds.X) / area.Bounds.Width));
             double ny = Math.Max(0.0, Math.Min(1.0, (double)(it.Rect.Y - area.Bounds.Y) / area.Bounds.Height));
             PositionChanged(it.Key, area.Device, Math.Round(nx, 4), Math.Round(ny, 4));
+        }
+
+        private void EmitShape(DragItem it)
+        {
+            double unit = UnitOf(it);
+            if (unit > 0 && ShapeChanged != null) ShapeChanged(it.Key, Math.Round(it.Rect.Width / unit, 3), Math.Round(it.Rect.Height / unit, 3));
+            EmitTransform(it);
         }
 
         private void EmitTransform(DragItem it)
@@ -1161,6 +1198,20 @@ namespace Arkuzo
                             g.DrawPath(gbd, gp);
                         }
 
+                        // The edges can be pulled as well.
+                        if (active && UnitOf(it) > 0)
+                        {
+                            using (Pen bar = new Pen(Color.FromArgb(255, 125, 211, 252), 5f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                            {
+                                int cx = box.X + box.Width / 2, cy = box.Y + box.Height / 2;
+                                int lx = Math.Min(14, box.Width / 6), ly = Math.Min(14, box.Height / 6);
+                                g.DrawLine(bar, box.Left, cy - ly, box.Left, cy + ly);
+                                g.DrawLine(bar, box.Right, cy - ly, box.Right, cy + ly);
+                                g.DrawLine(bar, cx - lx, box.Top, cx + lx, box.Top);
+                                g.DrawLine(bar, cx - lx, box.Bottom, cx + lx, box.Bottom);
+                            }
+                        }
+
                         // Close (X) button for custom window widgets
                         if (it.IsWindowWidget)
                         {
@@ -1181,7 +1232,8 @@ namespace Arkuzo
                             }
                         }
 
-                        string tagText = it.IsWindowWidget
+                        bool pulling = _resizing == it && _resizeMode != ResizeMode.SE;
+                        string tagText = it.IsWindowWidget || pulling
                             ? string.Format("{0} · {1}×{2}", it.Label, it.Rect.Width, it.Rect.Height)
                             : string.Format("{0} · {1}%", it.Label, Math.Round(it.Scale * 100));
                         SizeF ts = g.MeasureString(tagText, tagFont);
@@ -1228,7 +1280,7 @@ namespace Arkuzo
                 using (Font msgFont = new Font("Segoe UI", 9.6f, FontStyle.Regular))
                 using (SolidBrush msgBrush = new SolidBrush(Color.FromArgb(235, 232, 240, 250)))
                 {
-                    g.DrawString(Lang.T("Drag widgets · corner to resize"), msgFont, msgBrush, _toolbarRect.X + 18, _toolbarRect.Y + 14);
+                    g.DrawString(Lang.T("Drag widgets · pull edges or corner"), msgFont, msgBrush, _toolbarRect.X + 18, _toolbarRect.Y + 14);
                 }
 
                 using (Font btnFont = new Font("Segoe UI", 9.3f, FontStyle.Bold))

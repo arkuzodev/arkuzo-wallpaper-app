@@ -13,7 +13,7 @@ namespace Arkuzo
         // About the user, not about an arrangement.
         // The switcher stays put, or the first click on a profile without it would take it away.
         private static readonly string[] NotInProfiles = { "weatherLocation", "weatherUnits",
-            "showProfiles", "profilesX", "profilesY", "profilesScale", "profilesMonitor" };
+            "showProfiles", "profilesX", "profilesY", "profilesScale", "profilesW", "profilesH", "profilesMonitor" };
 
         // Each one: name, overlay, windows. The same form as in the settings file.
         public readonly List<Dictionary<string, object>> WidgetProfiles = new List<Dictionary<string, object>>();

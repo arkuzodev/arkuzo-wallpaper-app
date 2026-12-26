@@ -72,6 +72,8 @@ namespace Arkuzo
                 TakeNumber(overlay, good, w + "X", 0, 1);
                 TakeNumber(overlay, good, w + "Y", 0, 1);
                 TakeNumber(overlay, good, w + "Scale", .55, 1.8);
+                TakeNumber(overlay, good, w + "W", 0, 6);
+                TakeNumber(overlay, good, w + "H", 0, 6);
             }
             TakeSwitch(overlay, good, "showProcesses");
             TakeSwitch(overlay, good, "clockDate");

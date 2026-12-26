@@ -56,6 +56,20 @@ namespace Arkuzo
             return ok;
         }
 
+        /// <summary>For good, asking for administrator rights when the task needs them. An entry of another copy stays. False when it is still there.</summary>
+        public static bool Remove(string exe)
+        {
+            string command = Command();
+            if (command.Length > 0 && command.IndexOf(exe, StringComparison.OrdinalIgnoreCase) < 0) return true;
+            if (Set(false, false, exe)) return true;
+            ProcessStartInfo psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), "/Delete /F /TN " + Name);
+            psi.Verb = "runas";
+            psi.WindowStyle = ProcessWindowStyle.Hidden;
+            try { using (Process p = Process.Start(psi)) p.WaitForExit(); }
+            catch (System.ComponentModel.Win32Exception) { }       // declined
+            return !IsEnabled();
+        }
+
         // The task files are readable for administrators only, so Windows itself has to answer.
         private static bool HasTask()
         {

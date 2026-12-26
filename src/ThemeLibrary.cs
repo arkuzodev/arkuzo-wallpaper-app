@@ -103,6 +103,20 @@ namespace Arkuzo
             return found;
         }
 
+        /// <summary>Unpacks everything below the folder and refuses names that lead out of it.</summary>
+        public static void Extract(ZipArchive zip, string folder)
+        {
+            string root = Path.GetFullPath(folder) + Path.DirectorySeparatorChar;
+            foreach (ZipArchiveEntry entry in zip.Entries)
+            {
+                if (string.IsNullOrEmpty(entry.Name)) continue;
+                string target = Path.GetFullPath(Path.Combine(root, entry.FullName));
+                if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The archive has an unsafe path.");
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                entry.ExtractToFile(target, true);
+            }
+        }
+
         /// <summary>Unpacks a theme archive below importRoot. The same theme replaces its older copy.</summary>
         public static List<string> Unzip(string zipPath, string importRoot, Func<string, WallpaperItem> read)
         {
@@ -116,15 +130,7 @@ namespace Arkuzo
                     long bytes = 0;
                     foreach (ZipArchiveEntry entry in zip.Entries) bytes += entry.Length;
                     if (bytes > MaxBytes || zip.Entries.Count > MaxFiles) throw new InvalidDataException("The archive is too large.");
-                    string root = Path.GetFullPath(stage) + Path.DirectorySeparatorChar;
-                    foreach (ZipArchiveEntry entry in zip.Entries)
-                    {
-                        if (string.IsNullOrEmpty(entry.Name)) continue;
-                        string target = Path.GetFullPath(Path.Combine(root, entry.FullName));
-                        if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("The archive has an unsafe path.");
-                        Directory.CreateDirectory(Path.GetDirectoryName(target));
-                        entry.ExtractToFile(target, true);
-                    }
+                    Extract(zip, stage);
                 }
 
                 foreach (string theme in Find(stage, read))

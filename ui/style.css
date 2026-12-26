@@ -299,6 +299,16 @@ button[data-icon] { justify-content: center; }
 .wg-guide { position: absolute; z-index: 2; pointer-events: none; background: var(--accent); box-shadow: 0 0 0 1px rgb(0 0 0 / .45); }
 .wg-guide.x { top: 0; bottom: 0; width: 1px; }
 .wg-guide.y { left: 0; right: 0; height: 1px; }
+/* The edges can be pulled: a little outside the widget counts as well. */
+.wg-box::after { content: ""; position: absolute; inset: -5px; }
+.wg-box:is(:hover, .selected)::before {
+  content: ""; position: absolute; inset: -4px; z-index: 1; border-radius: 4px; pointer-events: none;
+  background: linear-gradient(var(--accent), var(--accent)) 0 50% / 4px min(20px, 40%), linear-gradient(var(--accent), var(--accent)) 100% 50% / 4px min(20px, 40%),
+    linear-gradient(var(--accent), var(--accent)) 50% 0 / min(20px, 40%) 4px, linear-gradient(var(--accent), var(--accent)) 50% 100% / min(20px, 40%) 4px,
+    linear-gradient(var(--accent), var(--accent)) 100% 100% / 9px 9px;
+  background-repeat: no-repeat;
+}
+.wg-form .opt-note { margin: 0 0 8px; }
 .wg-box:hover { box-shadow: 0 0 0 1px rgb(255 255 255 / .6); }
 .wg-box.selected { box-shadow: 0 0 0 2px var(--accent), 0 0 0 3.5px #101010, inset 0 0 0 1.5px #101010; }
 .wg-hint { display: flex; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; margin: 10px 4px 18px; color: var(--muted); font-size: 12px; }
@@ -383,6 +393,8 @@ button[data-icon] { justify-content: center; }
 .rot-controls .select-wrap { flex: 1; order: -1; }
 .rot-controls[data-at=unit] .select-wrap { order: 1; }
 .rot-input { width: 104px; color-scheme: dark; }
+.rot-input:disabled { color: var(--text-2); opacity: 1; }
+.rot-city { flex: none; width: 280px; }
 .admin-controls { position: relative; display: flex; align-items: center; gap: 8px; }
 .info-btn { position: relative; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); font: 600 13px var(--font); }
 .info-btn::before { content: ""; position: absolute; left: 6px; top: 6px; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--muted); }
