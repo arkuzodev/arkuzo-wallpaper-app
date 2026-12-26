@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.14.0] - 2026-12-26 (Beta)
+- Same as 1.13.0 on Main; new features to try out arrive here first
+
 ## [1.13.0] - 2026-12-26
 - Four new Workshop themes. El Silbón: the Whistler of the Venezuelan plains walks a maize field at night, far away at first and closer with every whistle; the sound can be switched off
 - Slot Canyon: a narrow sandstone canyon with one beam of sun that crosses the sand like a sundial
