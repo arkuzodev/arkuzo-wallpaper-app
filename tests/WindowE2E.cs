@@ -180,7 +180,7 @@ namespace Arkuzo
             await Shows("  the date can be switched off", wall, "!" + overlay + ".querySelector('.cf-d')");
             using (FileStream f = File.Create(Path.Combine(root, "clock-desktop.png"))) await Wall().CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, f);
 
-            string workshop = (string)typeof(ManagerForm).GetMethod("LocalImageUrl", Private).Invoke(_manager, new object[] { Path.Combine(app, "workshop", "LiveWeather", "image.webp") });
+            string workshop = (string)typeof(ManagerForm).GetMethod("LocalImageUrl", Private).Invoke(_manager, new object[] { Path.Combine(app, "workshop", "AlpineLake", "image.webp") });
             await Page.ExecuteScriptAsync("window.probe=document.createElement('i');createAmbient(probe)('" + workshop + "')");
             await Shows("the colors of a theme picture from the Workshop can be read", page, "Number(probe.style.getPropertyValue('--tint'))>0");
 

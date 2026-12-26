@@ -41,6 +41,63 @@ namespace Arkuzo
             return done();
         }
 
+        // Ember Tide and Last Train used to be built in: an update leaves their files there, and the app turns them into Workshop themes.
+        private static void FormerThemes(string root)
+        {
+            string app = Path.Combine(root, "wallpapers"), shop = Path.Combine(root, "workshop");
+            Action<string, string> set = delegate(string id, string scripts)
+            {
+                Theme(Path.Combine(app, id), id);
+                File.WriteAllText(Path.Combine(app, id, "index.html"), scripts);
+                File.WriteAllText(Path.Combine(app, "atmosphere.js"), "air");
+                File.WriteAllText(Path.Combine(app, "weather.js"), "rain");
+            };
+            Func<WallpaperStore> start = delegate
+            {
+                WallpaperStore s = new WallpaperStore();
+                foreach (string[] f in new[] { new[] { "_builtInRoot", app }, new[] { "_workshopRoot", shop } })
+                    typeof(WallpaperStore).GetField(f[0], BindingFlags.NonPublic | BindingFlags.Instance).SetValue(s, f[1]);
+                return s;
+            };
+            Action<WallpaperStore> move = delegate(WallpaperStore s)
+            {
+                typeof(WallpaperStore).GetMethod("MoveFormerThemes", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(s, null);
+                s.RefreshWallpapers();
+            };
+            Theme(Path.Combine(app, "ArkuzoSpace"), "Arkuzo Space");
+            set("EmberTide", "<script src=\"scene.js\"></script><script src=\"../atmosphere.js\"></script>");
+            set("LastTrain", "<script src=\"../weather.js\"></script><script src=\"../atmosphere.js\"></script>");
+
+            WallpaperStore store = start();
+            store.SelectedId = "LastTrain";
+            move(store);
+            WallpaperItem train = store.GetSelected();
+            Check(store.Wallpapers.Count == 3 && train != null && train.Id == "LastTrain" && train.IsWorkshop && !train.IsBuiltIn, "a former built-in theme stays chosen, as a Workshop theme");
+            string page = File.ReadAllText(Path.Combine(shop, "LastTrain", "index.html"));
+            Check(!page.Contains("../") && File.ReadAllText(Path.Combine(shop, "LastTrain", "weather.js")) == "rain" && File.ReadAllText(Path.Combine(shop, "LastTrain", "atmosphere.js")) == "air", "  with the scripts it shared");
+            Check(!Directory.Exists(Path.Combine(app, "EmberTide")) && !Directory.Exists(Path.Combine(app, "LastTrain")) && !File.Exists(Path.Combine(app, "atmosphere.js")) && File.Exists(Path.Combine(app, "weather.js")), "  and nothing of it is left among the built-in ones");
+            move(store);
+            Check(store.Wallpapers.Count == 3, "  the next start changes nothing");
+
+            File.WriteAllText(Path.Combine(shop, "LastTrain", "index.html"), "newer");
+            set("LastTrain", "older");
+            move(start());
+            Check(File.ReadAllText(Path.Combine(shop, "LastTrain", "index.html")) == "newer" && !Directory.Exists(Path.Combine(app, "LastTrain")), "an installed copy is not overwritten");
+
+            Directory.Delete(Path.Combine(shop, "EmberTide"), true);
+            set("EmberTide", "deleted");
+            store = start();
+            store.HiddenThemes.Add("EmberTide");
+            move(store);
+            Check(!Directory.Exists(Path.Combine(shop, "EmberTide")) && !Directory.Exists(Path.Combine(app, "EmberTide")) && store.HiddenThemes.Count == 0, "a deleted built-in theme does not come back");
+
+            set("EmberTide", "<script src=\"../atmosphere.js\"></script>");
+            using (new FileStream(Path.Combine(app, "atmosphere.js"), FileMode.Open, FileAccess.Read, FileShare.None)) move(store);
+            Check(File.Exists(Path.Combine(app, "EmberTide", "index.html")) && store.Find("EmberTide") != null, "a locked file loses nothing");
+            move(store);
+            Check(store.Find("EmberTide").IsWorkshop && !Directory.Exists(Path.Combine(shop, ".EmberTide")), "  and the next start finishes the move");
+        }
+
         [STAThread]
         private static int Main()
         {
@@ -57,6 +114,8 @@ namespace Arkuzo
                 Check(ThemeImport.Find(one, read).Count == 1, "a theme folder is found");
                 Check(ThemeImport.Find(Path.Combine(root, "pack"), read).Count == 2, "a folder of themes gives each theme");
                 Check(ThemeImport.Find(Path.Combine(root, "pack", "notes"), read).Count == 0, "a folder without a theme gives nothing");
+
+                FormerThemes(Path.Combine(root, "former"));
 
                 string big = Theme(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "workshop", "BigPicture"), "Big Picture");
                 File.WriteAllBytes(Path.Combine(big, "image.png"), new byte[3000000]);
