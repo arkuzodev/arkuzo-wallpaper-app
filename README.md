@@ -172,6 +172,7 @@ These can be added from the Workshop page ([`workshop/`](workshop/) in this repo
 - [Drowned Village](workshop/DrownedVillage/) — An old bell tower stands in a still mountain lake, with the roofs of its village under the water. Fog drifts by, and every full hour the bell strikes and rings spread across the lake. The bell can be turned off.
 - [Storm Watch](workshop/StormWatch/) — A huge storm cloud turns slowly above the prairie, with lightning glowing inside it. The grass bends and the wind pump turns with the real wind at your place.
 - [El Silbón](workshop/ElSilbon/) — The Whistler of the Venezuelan plains walks a maize field at night. A loud whistle means he is far away. When it grows faint, he is close. The whistle can be switched off.
+- [Dead Oak](workshop/DeadOak/) — A storm lantern swings from a dead oak deep in the forest. Each time the flame ducks, Slender Man is somewhere else, and nearer. The forest sounds can be switched off.
 
 Themes that do not come from this repository can only load common fonts and libraries, unless you switch on **Allow internet access** for them.
 
@@ -240,7 +241,7 @@ arkuzo-wallpaper-app/
 ├── src/                    # C# 5.0 native engine (WallpaperHost, ManagerForm, LayoutOverlayForm, Telemetry, AudioCapture, AutoUpdater, WorkshopService, LocationService, Bootstrap)
 ├── ui/                     # Manager window (index.html, app.js, style.css) + Shadow DOM widget overlay (overlay.js)
 ├── wallpapers/             # Themes that come with the app (ArkuzoSpace, EmberTide, Glasshouse, LastTrain)
-├── workshop/               # Workshop themes (AlpineLake, DrownedVillage, ElSilbon, LiveWeather, RedField, Rhythm, SlotCanyon, StormWatch, ThreeAM)
+├── workshop/               # Workshop themes (AlpineLake, DeadOak, DrownedVillage, ElSilbon, LiveWeather, RedField, Rhythm, SlotCanyon, StormWatch, ThreeAM)
 ├── assets/                 # Silver Arkuzo icon & logo
 ├── build.ps1               # Compiles Arkuzo.exe via csc.exe
 ├── run-dev.bat             # Launches Arkuzo.exe --no-update
