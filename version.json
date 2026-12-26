@@ -1,13 +1,14 @@
 {
-    "version":  "1.12.0",
-    "date":  "2026-12-25",
-    "notes":  [
-                  "New widget: switch between your widget profiles with a click on the desktop",
-                  "Widgets snap into place in the preview of the Widgets page",
-                  "New setup window: choose the folder, and an installed Arkuzo is found",
-                  "Setup and update windows look like the app",
-                  "The panel on the right of the Widgets page scrolls again"
-              ],
-    "downloadUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
-    "releaseUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
+  "version": "1.13.0",
+  "date": "2026-12-26",
+  "notes": [
+    "Four new Workshop themes: El Silbón, Slot Canyon, Red Field and 3 AM",
+    "Pull widgets wider, narrower, taller or shorter; their contents rearrange",
+    "Switch between widget profiles on the desktop, and themes, favorites and profiles from the tray icon",
+    "Day and night themes can follow the real sunrise and sunset",
+    "Back up everything in one file, and remove Arkuzo through Windows Settings",
+    "New setup window, and the wallpaper returns on the desktop while a game stays open"
+  ],
+  "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
+  "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
 }

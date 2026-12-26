@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.13.0] - 2026-12-26
+- Four new Workshop themes. El Silbón: the Whistler of the Venezuelan plains walks a maize field at night, far away at first and closer with every whistle; the sound can be switched off
+- Slot Canyon: a narrow sandstone canyon with one beam of sun that crosses the sand like a sundial
+- Red Field: red spider lilies in dark mist that follow your day, and 3 AM: a sleeping city in the fog
+- Widgets can be pulled wider, narrower, taller and shorter, in the preview and on the desktop, and their contents rearrange to fit
+- New widget: the profile switcher shows your saved widget profiles as buttons on the desktop
+- Widgets snap to the rim, the middle of the screen and each other in the preview of the Widgets page
+- Day and night themes can follow the real sunrise and sunset in your city
+- The tray icon changes the theme, favorites, widget profile and rotation without opening the window
+- Backup: settings, favorites, widget profiles and your own themes in one file, also for moving to a new PC
+- Arkuzo can be removed in Windows Settings under Apps; your settings are kept unless you tick the box
+- Arkuzo.exe sets itself up: it asks for a folder, notices an Arkuzo that is already installed, and adds it to the Start menu
+- Setup, update and repair windows look like the app, and the update dialog shows the wallpaper
+- The wallpaper comes back when you go to the desktop while a game is still open
+- After a theme update the new version shows at once, not parts of the old one
+
 ## [1.12.0] - 2026-12-25 (Beta)
 - New widget: the profile switcher shows your saved widget profiles as buttons on the desktop, and a click changes to one
 - Widgets snap to the rim, the middle of the screen and each other in the preview of the Widgets page
