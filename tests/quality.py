@@ -32,7 +32,7 @@ PRESETS = {'high': (1, 0), 'balanced': (.75, 30), 'low': (.5, 24)}
 THEMES = {
     'wallpapers/ArkuzoSpace': (False, True), 'wallpapers/EmberTide': (True, True), 'wallpapers/LastTrain': (True, True),
     'wallpapers/Glasshouse': (True, True), 'workshop/Rhythm': (True, True), 'workshop/LiveWeather': (True, True), 'workshop/AlpineLake': (True, True), 'workshop/SlotCanyon': (True, True), 'workshop/RedField': (True, True), 'workshop/ThreeAM': (True, True), 'workshop/ElSilbon': (True, True),
-    'workshop/DrownedVillage': (True, True), 'workshop/StormWatch': (True, True)}
+    'workshop/DrownedVillage': (True, True), 'workshop/StormWatch': (True, True), 'workshop/DeadOak': (True, True)}
 OVERLAY = dict(showClock=True, clockX=.82, clockY=.04, showPc=True, pcX=.8, pcY=.19, showWeather=True, weatherX=.03, weatherY=.74,
                showAgents=True, agentsX=.03, agentsY=.04, showMusic=True, musicX=.39, musicY=.87)
 bad = []
