@@ -52,6 +52,51 @@ namespace Arkuzo
             return copies;
         }
 
+        // Ember Tide and Last Train came with the app until 1.14.2. Whoever has them keeps them as Workshop themes with the same id.
+        private void MoveFormerThemes()
+        {
+            string shared = Path.Combine(_builtInRoot, "atmosphere.js");
+            foreach (string id in new string[] { "EmberTide", "LastTrain" })
+            {
+                try
+                {
+                    string old = Path.Combine(_builtInRoot, id);
+                    if (Directory.Exists(old))
+                    {
+                        string target = Path.Combine(_workshopRoot, id);
+                        bool deleted = HiddenThemes.Exists(delegate(string h) { return Same(h, id); });
+                        if (!deleted && !Directory.Exists(target)) CopyFormerTheme(old, target);
+                        Directory.Delete(old, true);
+                    }
+                    HiddenThemes.RemoveAll(delegate(string h) { return Same(h, id); });
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("Moving " + id + " to the Workshop themes", ex);     // it stays where it is until the next start
+                    shared = null;
+                }
+            }
+            try { if (shared != null) File.Delete(shared); }
+            catch (Exception ex) { Log.Write("Deleting atmosphere.js", ex); }
+        }
+
+        private void CopyFormerTheme(string old, string target)
+        {
+            string part = Path.Combine(_workshopRoot, "." + Path.GetFileName(target));     // hidden from the library until it is complete
+            if (Directory.Exists(part)) Directory.Delete(part, true);
+            Directory.CreateDirectory(part);
+            foreach (string file in Directory.GetFiles(old)) File.Copy(file, Path.Combine(part, Path.GetFileName(file)));
+            string page = Path.Combine(part, "index.html"), html = File.ReadAllText(page);
+            foreach (string script in new string[] { "atmosphere.js", "weather.js" })
+            {
+                if (html.IndexOf("../" + script, StringComparison.Ordinal) < 0) continue;
+                File.Copy(Path.Combine(_builtInRoot, script), Path.Combine(part, script));
+                html = html.Replace("../" + script, script);
+            }
+            File.WriteAllText(page, html);
+            Directory.Move(part, target);
+        }
+
         public void RestoreThemes()
         {
             HiddenThemes.Clear();

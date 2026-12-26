@@ -30,8 +30,8 @@ for (const c of [WebGLRenderingContext, WebGL2RenderingContext]) for (const n of
 PRESETS = {'high': (1, 0), 'balanced': (.75, 30), 'low': (.5, 24)}
 # theme: (render resolution follows the preset, frame rate follows the preset)
 THEMES = {
-    'wallpapers/ArkuzoSpace': (False, True), 'wallpapers/EmberTide': (True, True), 'wallpapers/LastTrain': (True, True),
-    'wallpapers/Glasshouse': (True, True), 'workshop/Rhythm': (True, True), 'workshop/LiveWeather': (True, True), 'workshop/AlpineLake': (True, True), 'workshop/SlotCanyon': (True, True), 'workshop/RedField': (True, True), 'workshop/ThreeAM': (True, True), 'workshop/ElSilbon': (True, True),
+    'wallpapers/ArkuzoSpace': (False, True), 'workshop/EmberTide': (True, True), 'workshop/LastTrain': (True, True),
+    'wallpapers/Glasshouse': (True, True), 'workshop/Rhythm': (True, True), 'wallpapers/LiveWeather': (True, True), 'workshop/AlpineLake': (True, True), 'workshop/SlotCanyon': (True, True), 'workshop/RedField': (True, True), 'workshop/ThreeAM': (True, True), 'workshop/ElSilbon': (True, True),
     'workshop/DrownedVillage': (True, True), 'workshop/StormWatch': (True, True), 'workshop/DeadOak': (True, True)}
 OVERLAY = dict(showClock=True, clockX=.82, clockY=.04, showPc=True, pcX=.8, pcY=.19, showWeather=True, weatherX=.03, weatherY=.74,
                showAgents=True, agentsX=.03, agentsY=.04, showMusic=True, musicX=.39, musicY=.87)
@@ -59,7 +59,7 @@ def manager(browser):
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.add_init_script(mock)
     page.goto((root / 'ui/index.html').as_uri())
-    manifest = json.loads(read('wallpapers/EmberTide/octos.json'))
+    manifest = json.loads(read('workshop/EmberTide/octos.json'))
     item = dict(manifest, id='E', options=[dict(o, id=k, choices=o.get('options', [])) for k, o in manifest['options'].items()])
     perf = lambda **k: dict(dict(quality='high', batteryMode='run', hasBattery=False, fps=0, fpsBy=''), **k)
     page.evaluate("d => emit({type:'state',data:d})", dict(wallpapers=[item], selectedId='E', options={'fps': 60}, favorites=[], performance=perf()))

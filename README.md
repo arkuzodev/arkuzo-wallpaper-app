@@ -94,12 +94,12 @@ Install more themes from `workshop/` on GitHub, or add your own HTML, WebGL or O
   </tr>
   <tr>
     <td width="50%">
-      <img src="wallpapers/EmberTide/image.webp" alt="Ember Tide" />
-      <p align="center"><sub><b>Ember Tide</b> — built in</sub></p>
+      <img src="workshop/EmberTide/image.webp" alt="Ember Tide" />
+      <p align="center"><sub><b>Ember Tide</b> — Workshop</sub></p>
     </td>
     <td width="50%">
-      <img src="wallpapers/LastTrain/image.webp" alt="Last Train" />
-      <p align="center"><sub><b>Last Train</b> — built in</sub></p>
+      <img src="workshop/LastTrain/image.webp" alt="Last Train" />
+      <p align="center"><sub><b>Last Train</b> — Workshop</sub></p>
     </td>
   </tr>
   <tr>
@@ -108,8 +108,8 @@ Install more themes from `workshop/` on GitHub, or add your own HTML, WebGL or O
       <p align="center"><sub><b>Alpine Lake</b> — Workshop, follows your weather</sub></p>
     </td>
     <td width="50%">
-      <img src="workshop/LiveWeather/image.webp" alt="Live Weather" />
-      <p align="center"><sub><b>Live Weather</b> — Workshop, follows your weather</sub></p>
+      <img src="wallpapers/LiveWeather/image.webp" alt="Live Weather" />
+      <p align="center"><sub><b>Live Weather</b> — built in, follows your weather</sub></p>
     </td>
   </tr>
 </table>
@@ -158,13 +158,13 @@ These themes come with the app:
 
 - [Glasshouse](wallpapers/Glasshouse/) — An overgrown Victorian greenhouse above a flooded floor. Light follows the clock and rain, snow, fog and storms follow your local weather, or set both yourself. The fountain can be switched off.
 - [Arkuzo Space](wallpapers/ArkuzoSpace/) — A black hole bends the Milky Way behind its glowing disk. Four scenes, each with its own view and sky.
-- [Ember Tide](wallpapers/EmberTide/) — Breakers burst against sea stacks and waterfalls run down a basalt cliff in a rainstorm, at first light or under the moon. The glowing ring can beat with your music or be switched off.
-- [Last Train](wallpapers/LastTrain/) — A red train crosses a snowy alpine valley. Light and weather can follow your day, from blue hour to a moonlit night or a snowstorm.
+- [Live Weather](wallpapers/LiveWeather/) — Above a sea of clouds, with sunbeams, rain, snow and thunderstorms from your local weather.
 
 These can be added from the Workshop page ([`workshop/`](workshop/) in this repository):
 
 - [Alpine Lake](workshop/AlpineLake/) — A cabin on a mountain lake. Sky, light, rain, snow and storms follow your local weather, or set them yourself.
-- [Live Weather](workshop/LiveWeather/) — Above a sea of clouds, with sunbeams, rain, snow and thunderstorms from your local weather.
+- [Ember Tide](workshop/EmberTide/) — Breakers burst against sea stacks and waterfalls run down a basalt cliff in a rainstorm, at first light or under the moon. The glowing ring can beat with your music or be switched off.
+- [Last Train](workshop/LastTrain/) — A red train crosses a snowy alpine valley. Light and weather can follow your day, from blue hour to a moonlit night or a snowstorm.
 - [Rhythm](workshop/Rhythm/) — Bass, mids and highs shape a plasma ring or an aurora over a dark horizon, in any colors you like.
 - [Slot Canyon](workshop/SlotCanyon/) — A narrow sandstone canyon with one beam of sun that crosses the sand like a sundial. At night the moon takes over.
 - [Red Field](workshop/RedField/) — Red spider lilies in dark mist. Gusts run through the field, petals drift by, and the light follows your day: pale in the morning, almost black at night.
@@ -240,8 +240,8 @@ Requires Windows 10/11 with .NET Framework 4.8 (`csc.exe` built into Windows):
 arkuzo-wallpaper-app/
 ├── src/                    # C# 5.0 native engine (WallpaperHost, ManagerForm, LayoutOverlayForm, Telemetry, AudioCapture, AutoUpdater, WorkshopService, LocationService, Bootstrap)
 ├── ui/                     # Manager window (index.html, app.js, style.css) + Shadow DOM widget overlay (overlay.js)
-├── wallpapers/             # Themes that come with the app (ArkuzoSpace, EmberTide, Glasshouse, LastTrain)
-├── workshop/               # Workshop themes (AlpineLake, DeadOak, DrownedVillage, ElSilbon, LiveWeather, RedField, Rhythm, SlotCanyon, StormWatch, ThreeAM)
+├── wallpapers/             # Themes that come with the app (ArkuzoSpace, Glasshouse, LiveWeather)
+├── workshop/               # Workshop themes (AlpineLake, DeadOak, DrownedVillage, ElSilbon, EmberTide, LastTrain, RedField, Rhythm, SlotCanyon, StormWatch, ThreeAM)
 ├── assets/                 # Silver Arkuzo icon & logo
 ├── build.ps1               # Compiles Arkuzo.exe via csc.exe
 ├── run-dev.bat             # Launches Arkuzo.exe --no-update

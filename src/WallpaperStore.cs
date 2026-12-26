@@ -251,6 +251,7 @@ namespace Arkuzo
         {
             FinishRestore();
             LoadConfig();
+            MoveFormerThemes();
             RefreshWallpapers();
         }
 
