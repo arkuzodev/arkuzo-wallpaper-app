@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.13.1] - 2026-12-26
+- New Workshop theme Drowned Village: an old bell tower in a still mountain lake, with its village under the water. Every full hour the bell strikes and rings spread across the lake; the bell can be switched off
+- New Workshop theme Storm Watch: a huge storm cloud turns above the prairie, lightning glows inside it, and grass and wind pump move with the real wind at your place
+
 ## [1.13.0] - 2026-12-26
 - Four new Workshop themes. El Silbón: the Whistler of the Venezuelan plains walks a maize field at night, far away at first and closer with every whistle; the sound can be switched off
 - Slot Canyon: a narrow sandstone canyon with one beam of sun that crosses the sand like a sundial
