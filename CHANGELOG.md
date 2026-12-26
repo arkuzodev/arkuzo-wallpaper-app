@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.14.3] - 2026-12-26 (Beta)
+- Same as 1.13.3 on Main: three built-in themes, Ember Tide and Last Train in the Workshop, a smoother El Silbón
+
+## [1.13.3] - 2026-12-26
+- Arkuzo now comes with three themes: Arkuzo Space, Glasshouse and Live Weather
+- Ember Tide and Last Train are Workshop themes now. If you already have them, they stay in your library with your settings
+- El Silbón: he walks smoothly
+
 ## [1.14.2] - 2026-12-26 (Beta)
 - Same as 1.13.2 on Main: the Workshop theme Dead Oak
 
