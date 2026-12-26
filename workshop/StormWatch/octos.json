@@ -1,0 +1,16 @@
+{
+  "name": "Storm Watch",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "description": "A huge storm cloud turns slowly above the prairie, with lightning glowing inside it. The grass bends and the wind pump turns with the real wind at your place.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "location": {"type": "location", "label": "Location", "value": ""},
+    "time": {"type": "select", "label": "Light", "options": ["Dusk", "Night", "Auto (Clock)"], "value": "Dusk"},
+    "wind": {"type": "select", "label": "Wind", "options": ["Auto (Live)", "Breeze", "Strong", "Storm"], "value": "Auto (Live)"},
+    "lightning": {"type": "range", "label": "Lightning", "min": 0, "max": 150, "step": 5, "value": 100},
+    "rotation": {"type": "range", "label": "Cloud Speed", "min": 0, "max": 150, "step": 5, "value": 100},
+    "fps": {"type": "range", "label": "Frame Rate", "min": 24, "max": 120, "step": 6, "value": 48}
+  }
+}
