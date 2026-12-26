@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.13.2] - 2026-12-26
+- New Workshop theme Dead Oak: a storm lantern swings from a dead oak deep in the forest. Every time the flame ducks, Slender Man stands somewhere else, and nearer; the forest sounds can be switched off
+
 ## [1.13.1] - 2026-12-26
 - New Workshop theme Drowned Village: an old bell tower in a still mountain lake, with its village under the water. Every full hour the bell strikes and rings spread across the lake; the bell can be switched off
 - New Workshop theme Storm Watch: a huge storm cloud turns above the prairie, lightning glows inside it, and grass and wind pump move with the real wind at your place
