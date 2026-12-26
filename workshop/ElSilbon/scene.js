@@ -1,6 +1,6 @@
 /* El Silbón: the Whistler walks a maize field at night. Sky, moon and the nearest maize are painted; the field between them is made of
-   real plants with depth, and he stands among them. He is a painted, jointed puppet moved by a recorded limp (walk.bin, made from motion
-   capture of the CMU Graphics Lab, mocap.cs.cmu.edu). The clock alone tells where he is, counted from the start of the theme, so he keeps coming while nobody looks. */
+   real plants with depth, and he stands among them. He is a painted, jointed puppet; walk.bin holds his limp, joint by joint: a long step,
+   then the stiff leg drags after. The clock alone tells where he is, counted from the start of the theme, so he keeps coming while nobody looks. */
 (() => {
   const canvas = document.querySelector('canvas');
   const gl = canvas.getContext('webgl2', {alpha:false, antialias:true, depth:true, powerPreference:'default'});
@@ -184,12 +184,15 @@
     }`;
   // The puppet, in parts of his own height: the feet are at 0, the hips are the middle. He is painted walking to the left.
   const PART = {torso: [0.44531, 0.7125, 0.3375, 0.27917, 0.3757, 0.4078], headS: [0.01094, 0.69405, 0.4125, 0.29762, 0.4591, 0.4348], headT: [0.01094, 0.37976, 0.41172, 0.29881, 0.4583, 0.4365], legN: [0.82031, 0.60833, 0.175, 0.38333, 0.1948, 0.56], legF: [0.82031, 0.2119, 0.16797, 0.38333, 0.187, 0.56], armN: [0.44531, 0.34821, 0.07734, 0.34226, 0.0861, 0.5], armF: [0.5625, 0.34821, 0.07344, 0.34226, 0.0817, 0.5], stand: [0, 0.2, 1, 0.8, 0.4438, 1.0105], standEyes: [0.4563, 0.93806, 0.52296, 0.93806], near: [0, 0.2, 1, 0.8, 1.0057, 1.013], nearEyes: [0.50805, 0.87146, 0.57649, 0.85739], headTEyes: [0.18032, 0.60315, 0.21737, 0.60459]}, LEFT = 0.5192, RIGHT = 0.6667;      // cell in the picture, width, height
-  const HIP = .387, ANKLE = .053, THIGH = .185, SHIN = .302, CH = 22, PACE = .66;
-  // The recorded limp at picture f, 30 a second; it goes round
+  const HIP = .387, ANKLE = .053, THIGH = .185, SHIN = .302, CH = 22;
+  // His limp at picture f, 30 a second; it goes round. A curve through four pictures, so no joint ever changes its speed with a jerk
   const now_ = new Float32Array(CH), then_ = new Float32Array(CH);
   function pose(f, out) {
-    const n = steps.length / CH, round = Math.floor(f / n), a = f - round * n, i = Math.floor(a), k = a - i, j = (i + 1) % n, long = steps.way;
-    for (let c = 0; c < CH; c++) { const x = steps[i * CH + c] / 8192; let y = steps[j * CH + c] / 8192; if (c === 1 && j === 0) y += long; out[c] = x + (y - x) * k; }
+    const n = steps.length / CH, round = Math.floor(f / n), a = f - round * n, i = Math.floor(a), k = a - i, long = steps.way;
+    for (let c = 0; c < CH; c++) {
+      const at = j => steps[(j + n) % n * CH + c] / 8192 + (c === 1 ? Math.floor(j / n) * long : 0), p = at(i - 1), q = at(i), r = at(i + 1), s = at(i + 2);
+      out[c] = q + k / 2 * (r - p + k * (2 * p - 5 * q + 4 * r - s + k * (3 * (q - r) + s - p)));
+    }
     out[1] += round * long; return out;
   }
   function piece(s, name, joint, at, bend, o = {}) {
@@ -204,12 +207,12 @@
   function puppet(s) {
     shared(figure, s); gl.uniform1f(figure.u.flip, s.flip); gl.uniform4f(figure.u.wave, .25, -.05, .012, -.030); gl.uniform1f(figure.u.drop, s.sink * .60);
     const slow = time % 10000 * Math.PI * 2 / 10000, wave = (n, p = 0) => Math.sin(slow * n + p), sigh = wave(2100), g = s.gait, live = 1 - g;
-    const P = pose(s.step, now_), B = pose(s.step - 7, then_), late = c => (B[c] - P[c]) * g;           // hair, hat and sack follow a quarter of a second behind
+    const P = pose(s.step, now_), B = pose(s.step - 9, then_), late = c => (B[c] - P[c]) * g;           // hair, hat and sack follow a quarter of a second behind
     const sway = .012 * wave(500) + .006 * wave(1300, 1);
     if (s.pose === 'stand') {
       bind(0, 'stand'); gl.uniform4f(figure.u.wave, .25, -.05, .007, -.016);
-      const c = PART.stand, w = [P[15] * 1.5 * g + live * .010 * wave(420), (P[0] - .53) * g * .5, P[16] * .35 * g + live * .012 * wave(300), -P[16] * .25 * g + s.tilt + .020 * wave(700, 2), P[18] * 2.2 * g, P[19] * 2.2 * g, P[20] * 2.4 * g, P[21] * 2.4 * g,
-        .10 * g * (P[11] - .28) - .02 * live * wave(800), -.10 * g * (P[13] - .25) + .02 * live * wave(700, 1), P[21] * .25 * g, P[20] * .25 * g, .012 * s.nod + .004 * g * (P[0] - .5) * 20, 0, 0, 0];
+      const c = PART.stand, w = [P[15] * .6 * g + live * .010 * wave(420), (P[0] - .506) * g * .5, P[16] * .35 * g + live * .012 * wave(300), -P[16] * .25 * g + s.tilt + .020 * wave(700, 2), P[18] * 2.2 * g, P[19] * 2.2 * g, P[20] * 2.4 * g, P[21] * 2.4 * g,
+        .10 * g * (P[11] - .28) - .02 * live * wave(800), -.10 * g * (P[13] - .32) + .02 * live * wave(700, 1), P[21] * .25 * g, P[20] * .25 * g, .012 * s.nod + .004 * g * (P[0] - .5) * 20, 0, 0, 0];
       piece(s, 'stand', [c[4] * .47, .835, .62, .112], [0, 0], [0, 0], {warp:w, breath:sigh, eyes:PART.standEyes, loose:[.105, .8, late(15) * .9 + .02 * wave(900), late(15) * 2.2 + .10 * wave(1100)]});
     } else if (s.pose === 'near') {
       bind(0, 'near'); gl.uniform4f(figure.u.wave, .25, -.05, .006, -.012);
@@ -274,12 +277,13 @@
     s.there = smooth(.3, 1.5, Math.abs(change)); s.side = side; s.flip = -S.way * side || 1;
     if (S.pose === 'near') { s.look = since - 8; s.tilt = -.10 * smooth(0, part * .6, since); s.nod = smooth(part * .3, part * .7, since); return s; }
     // He comes out of the maize, walks, halts for his last whistle, looks at you, and goes down between the plants again
-    const last = S.calls[S.calls.length - 1] * part, walk = Math.min(24, last * .72), begin = last - walk, left = last - 1 - since, gap = left <= 0 ? 0 : left < 2.4 ? left * left / 4.8 : left - 1.2;
-    s.step = steps.rest - gap * 30 * PACE; s.gait = smooth(-.3, 1.8, left) * smooth(begin - 1.5, begin, since); s.look = since - last - 6.5; if (since < begin) s.step = steps.rest - (last - 1 - begin - 1.2) * 30 * PACE;
+    const last = S.calls[S.calls.length - 1] * part, walk = Math.min(24, last * .72), begin = last - walk, left = last - 1 - since, up = Math.max(0, since - begin), ramp = x => x > 2.4 ? x - 1.2 : x ** 3 * (1 - x / 4.8) / 5.76;      // he starts and stops softly
+    const gap = left < 2.4 ? ramp(Math.max(0, left)) : walk - 3.4 - ramp(up);
+    s.step = steps.rest - gap * 30; s.gait = smooth(-.3, 1.8, left) * smooth(begin - 1.5, begin, since); s.look = since - last - 6.5;
     s.gone = last + 6.5 + 9; s.tilt = -.16 * smooth(2.5, 7, s.look); s.nod = smooth(1, 5, s.look);
     const come = Math.min(5, begin * .8), way = (pose(s.step, now_)[1] - pose(steps.rest, now_)[1]) * TALL;
     const off = Math.sign(S.stop - MID) * Math.min(Math.abs(S.stop - MID), Math.max(.19, vw / 2 - .17));      // on a narrow screen he stays in the picture
-    if (S.pose === 'walk') { s.z = ZOOM * TALL / S.h; s.x = off * side * s.z / ZOOM + S.way * side * way; s.sink = Math.max(1 - smooth(begin - come, begin, since), smooth(s.gone, s.gone + 6, since)); }
+    if (S.pose === 'walk') { s.z = ZOOM * TALL / S.h; s.x = off * side * s.z / ZOOM + S.way * side * way; s.sink = Math.max(1 - smooth(begin - 1, begin + come, since), smooth(s.gone, s.gone + 6, since)); }
     else { s.z = ZOOM * TALL / S.h - way * .55; s.h = ZOOM * TALL / s.z; s.x = off * side * (ZOOM * TALL / S.h) / ZOOM; s.flip = side; s.there *= smooth(begin - come, begin + 3, since); if (S.stop !== MID) s.sink = smooth(s.gone, s.gone + 7, since); }
     if (s.sink >= 1) s.there = 0;
     return s;
@@ -473,8 +477,9 @@
     const before = time; time = Date.now() / 1000;
     if (rested && before) { const a = story(before), b = story(time); if (a.i !== b.i || a.round !== b.round) woke = time; }
     rested = false;
-    whistle(draw());
-    deadline = Math.max(at, (deadline || at) + 1000 / (idle ? 24 : cfg.fps));
+    const s = draw(), walks = s.there > 0 && s.gait > 0; whistle(s);
+    // Whoever sits there watching does not touch the mouse: his steps stay smooth even then
+    deadline = Math.max(at, (deadline || at) + 1000 / (idle && !walks ? Math.min(24, cfg.fps) : cfg.fps));
     timer = setTimeout(schedule, Math.max(0, deadline - performance.now() - 4));
   }
   function restart() { stop(); turn++; rested = true; listen(ready && !paused && !document.hidden); schedule(); }
