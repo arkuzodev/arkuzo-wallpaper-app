@@ -1,0 +1,18 @@
+{
+  "name": "Drowned Village",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "description": "An old bell tower stands in a still mountain lake, with the roofs of its village under the water. Fog drifts by, and every full hour the bell strikes and rings spread across the lake.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "location": {"type": "location", "label": "Location", "value": ""},
+    "time": {"type": "select", "label": "Light", "options": ["Before Dawn", "Morning", "Day", "Dusk", "Night", "Auto (Clock)"], "value": "Before Dawn"},
+    "weather": {"type": "select", "label": "Weather", "options": ["Auto (Live)", "Clear", "Rain", "Fog"], "value": "Auto (Live)"},
+    "fog": {"type": "range", "label": "Fog", "min": 0, "max": 150, "step": 5, "value": 100},
+    "lamps": {"type": "checkbox", "label": "Lights Under Water", "value": true},
+    "bell": {"type": "checkbox", "label": "Bell", "value": true},
+    "volume": {"type": "range", "label": "Volume", "min": 0, "max": 100, "step": 5, "value": 40},
+    "fps": {"type": "range", "label": "Frame Rate", "min": 24, "max": 120, "step": 6, "value": 48}
+  }
+}

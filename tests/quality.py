@@ -31,7 +31,8 @@ PRESETS = {'high': (1, 0), 'balanced': (.75, 30), 'low': (.5, 24)}
 # theme: (render resolution follows the preset, frame rate follows the preset)
 THEMES = {
     'wallpapers/ArkuzoSpace': (False, True), 'wallpapers/EmberTide': (True, True), 'wallpapers/LastTrain': (True, True),
-    'wallpapers/Glasshouse': (True, True), 'workshop/Rhythm': (True, True), 'workshop/LiveWeather': (True, True), 'workshop/AlpineLake': (True, True), 'workshop/SlotCanyon': (True, True), 'workshop/RedField': (True, True), 'workshop/ThreeAM': (True, True), 'workshop/ElSilbon': (True, True)}
+    'wallpapers/Glasshouse': (True, True), 'workshop/Rhythm': (True, True), 'workshop/LiveWeather': (True, True), 'workshop/AlpineLake': (True, True), 'workshop/SlotCanyon': (True, True), 'workshop/RedField': (True, True), 'workshop/ThreeAM': (True, True), 'workshop/ElSilbon': (True, True),
+    'workshop/DrownedVillage': (True, True), 'workshop/StormWatch': (True, True)}
 OVERLAY = dict(showClock=True, clockX=.82, clockY=.04, showPc=True, pcX=.8, pcY=.19, showWeather=True, weatherX=.03, weatherY=.74,
                showAgents=True, agentsX=.03, agentsY=.04, showMusic=True, musicX=.39, musicY=.87)
 bad = []
@@ -46,6 +47,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
+http.server.ThreadingHTTPServer.request_queue_size = 128            # a theme asks for more files at once than the usual five
 server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(root)))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f'http://127.0.0.1:{server.server_port}/'

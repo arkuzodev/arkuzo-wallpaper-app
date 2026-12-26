@@ -169,6 +169,8 @@ These can be added from the Workshop page ([`workshop/`](workshop/) in this repo
 - [Slot Canyon](workshop/SlotCanyon/) — A narrow sandstone canyon with one beam of sun that crosses the sand like a sundial. At night the moon takes over.
 - [Red Field](workshop/RedField/) — Red spider lilies in dark mist. Gusts run through the field, petals drift by, and the light follows your day: pale in the morning, almost black at night.
 - [3 AM](workshop/ThreeAM/) — A sleeping city in the fog, seen from a dark room high above it. A slow camera moves past the towers, and the fog rises and sinks along their walls. In the evening the windows light up, then go dark one after the other until only a few are left at three.
+- [Drowned Village](workshop/DrownedVillage/) — An old bell tower stands in a still mountain lake, with the roofs of its village under the water. Fog drifts by, and every full hour the bell strikes and rings spread across the lake. The bell can be turned off.
+- [Storm Watch](workshop/StormWatch/) — A huge storm cloud turns slowly above the prairie, with lightning glowing inside it. The grass bends and the wind pump turns with the real wind at your place.
 - [El Silbón](workshop/ElSilbon/) — The Whistler of the Venezuelan plains walks a maize field at night. A loud whistle means he is far away. When it grows faint, he is close. The whistle can be switched off.
 
 Themes that do not come from this repository can only load common fonts and libraries, unless you switch on **Allow internet access** for them.
@@ -238,7 +240,7 @@ arkuzo-wallpaper-app/
 ├── src/                    # C# 5.0 native engine (WallpaperHost, ManagerForm, LayoutOverlayForm, Telemetry, AudioCapture, AutoUpdater, WorkshopService, LocationService, Bootstrap)
 ├── ui/                     # Manager window (index.html, app.js, style.css) + Shadow DOM widget overlay (overlay.js)
 ├── wallpapers/             # Themes that come with the app (ArkuzoSpace, EmberTide, Glasshouse, LastTrain)
-├── workshop/               # Workshop themes (AlpineLake, ElSilbon, LiveWeather, RedField, Rhythm, SlotCanyon, ThreeAM)
+├── workshop/               # Workshop themes (AlpineLake, DrownedVillage, ElSilbon, LiveWeather, RedField, Rhythm, SlotCanyon, StormWatch, ThreeAM)
 ├── assets/                 # Silver Arkuzo icon & logo
 ├── build.ps1               # Compiles Arkuzo.exe via csc.exe
 ├── run-dev.bat             # Launches Arkuzo.exe --no-update
