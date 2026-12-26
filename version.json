@@ -1,8 +1,8 @@
 {
-    "version":  "1.14.0",
+    "version":  "1.14.1",
     "date":  "2026-12-26",
     "notes":  [
-                  "Same as 1.13.0 on Main; new features to try out arrive here first"
+                  "Same as 1.13.1 on Main: the Workshop themes Drowned Village and Storm Watch"
               ],
     "downloadUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
     "releaseUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

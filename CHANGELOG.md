@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.1] - 2026-12-26 (Beta)
+- Same as 1.13.1 on Main: the Workshop themes Drowned Village and Storm Watch
+
+## [1.13.1] - 2026-12-26
+- New Workshop theme Drowned Village: an old bell tower in a still mountain lake, with its village under the water. Every full hour the bell strikes and rings spread across the lake; the bell can be switched off
+- New Workshop theme Storm Watch: a huge storm cloud turns above the prairie, lightning glows inside it, and grass and wind pump move with the real wind at your place
+
 ## [1.14.0] - 2026-12-26 (Beta)
 - Same as 1.13.0 on Main; new features to try out arrive here first
 
