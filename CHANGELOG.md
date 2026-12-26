@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.14.2] - 2026-12-26 (Beta)
+- Same as 1.13.2 on Main: the Workshop theme Dead Oak
+
+## [1.13.2] - 2026-12-26
+- New Workshop theme Dead Oak: a storm lantern swings from a dead oak deep in the forest. Every time the flame ducks, Slender Man stands somewhere else, and nearer; the forest sounds can be switched off
+
 ## [1.14.1] - 2026-12-26 (Beta)
 - Same as 1.13.1 on Main: the Workshop themes Drowned Village and Storm Watch
 
