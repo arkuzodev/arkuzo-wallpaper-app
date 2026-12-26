@@ -1,0 +1,16 @@
+{
+  "name": "Red Field",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "description": "Red spider lilies in dark mist. Gusts run through the field, petals drift by, and the light follows your day: pale in the morning, almost black at night.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "location": {"type": "location", "label": "Location", "value": ""},
+    "time": {"type": "select", "label": "Light", "options": ["Auto (Clock)", "Morning", "Day", "Evening", "Night"], "value": "Auto (Clock)"},
+    "wind": {"type": "range", "label": "Wind", "min": 0, "max": 150, "step": 5, "value": 100},
+    "mist": {"type": "range", "label": "Mist", "min": 0, "max": 150, "step": 5, "value": 100},
+    "petals": {"type": "range", "label": "Petals", "min": 0, "max": 150, "step": 5, "value": 100},
+    "fps": {"type": "range", "label": "Frame Rate", "min": 24, "max": 120, "step": 6, "value": 48}
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "Slot Canyon",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "description": "A narrow sandstone canyon with one beam of sun. The beam crosses the sand like a sundial, dust drifts through it and sand trickles from a ledge. At night the moon takes over.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "location": {"type": "location", "label": "Location", "value": ""},
+    "time": {"type": "select", "label": "Light", "options": ["Auto (Clock)", "Morning", "Noon", "Evening", "Night"], "value": "Auto (Clock)"},
+    "beam": {"type": "range", "label": "Sunbeam", "min": 0, "max": 150, "step": 5, "value": 100},
+    "dust": {"type": "range", "label": "Dust", "min": 0, "max": 150, "step": 5, "value": 100},
+    "sand": {"type": "bool", "label": "Falling Sand", "value": true},
+    "fps": {"type": "range", "label": "Frame Rate", "min": 24, "max": 120, "step": 6, "value": 48}
+  }
+}

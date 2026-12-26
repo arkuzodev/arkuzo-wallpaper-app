@@ -1,0 +1,15 @@
+{
+  "name": "3 AM",
+  "author": "Arkuzo",
+  "version": "1.0.1",
+  "description": "A sleeping city in the fog, seen from a dark room high above it. A slow camera moves past the towers, and the fog rises and sinks along their walls. In the evening the windows light up, and one after the other they go dark until only a few are left at three.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "location": {"type": "location", "label": "Location", "value": ""},
+    "time": {"type": "select", "label": "Time", "options": ["Auto (Clock)", "Evening", "Midnight", "3 AM"], "value": "Auto (Clock)"},
+    "fog": {"type": "range", "label": "Fog", "min": 0, "max": 150, "step": 5, "value": 100},
+    "traffic": {"type": "bool", "label": "Traffic", "value": true},
+    "fps": {"type": "range", "label": "Frame Rate", "min": 24, "max": 120, "step": 6, "value": 48}
+  }
+}

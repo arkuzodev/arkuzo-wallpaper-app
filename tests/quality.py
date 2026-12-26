@@ -31,7 +31,7 @@ PRESETS = {'high': (1, 0), 'balanced': (.75, 30), 'low': (.5, 24)}
 # theme: (render resolution follows the preset, frame rate follows the preset)
 THEMES = {
     'wallpapers/ArkuzoSpace': (False, True), 'wallpapers/EmberTide': (True, True), 'wallpapers/LastTrain': (True, True),
-    'wallpapers/Glasshouse': (True, True), 'workshop/Rhythm': (True, True), 'workshop/LiveWeather': (True, True), 'workshop/AlpineLake': (True, True)}
+    'wallpapers/Glasshouse': (True, True), 'workshop/Rhythm': (True, True), 'workshop/LiveWeather': (True, True), 'workshop/AlpineLake': (True, True), 'workshop/SlotCanyon': (True, True), 'workshop/RedField': (True, True), 'workshop/ThreeAM': (True, True), 'workshop/ElSilbon': (True, True)}
 OVERLAY = dict(showClock=True, clockX=.82, clockY=.04, showPc=True, pcX=.8, pcY=.19, showWeather=True, weatherX=.03, weatherY=.74,
                showAgents=True, agentsX=.03, agentsY=.04, showMusic=True, musicX=.39, musicY=.87)
 bad = []
@@ -104,6 +104,7 @@ def start(ctx, name, preset='high', paused=False, plain=False):
     page = ctx.new_page()
     page.errors = []
     page.on('pageerror', lambda e: page.errors.append(str(e)))
+    page.clock.set_fixed_time('2026-12-26T12:22:00')      # a new minute changes the width of the clock
     page.add_init_script(mock + '{' + count + '}\n' + bridge + '\n' + ('' if plain else scaler) + '\n' + widgets)
     scale = PRESETS[preset][0]
     page.goto(f'{base}{name}/index.html?v=1' + ('' if scale == 1 else f'&arkuzoScale={scale}'))

@@ -1,0 +1,16 @@
+{
+  "name": "El Silbón",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "description": "The Whistler of the Venezuelan plains walks a maize field at night. A loud whistle means he is far away. When it grows faint, he is close.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "whistle": {"type": "checkbox", "label": "Whistle", "value": true},
+    "volume": {"type": "range", "label": "Volume", "min": 0, "max": 100, "step": 5, "value": 50},
+    "approach": {"type": "range", "label": "Minutes Until He Is Beside You", "min": 3, "max": 60, "step": 1, "value": 10},
+    "wind": {"type": "range", "label": "Wind", "min": 0, "max": 150, "step": 5, "value": 100},
+    "fog": {"type": "range", "label": "Fog", "min": 0, "max": 150, "step": 5, "value": 100},
+    "fps": {"type": "range", "label": "Frame Rate", "min": 24, "max": 120, "step": 6, "value": 48}
+  }
+}
