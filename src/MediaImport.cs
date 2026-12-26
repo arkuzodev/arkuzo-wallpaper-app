@@ -19,7 +19,7 @@ namespace Arkuzo
         // A folder with this file in it is half finished or half deleted, and is cleared away at the next start.
         private const string Marker = "unfinished.tmp";
         private const long SpareBytes = 200L * 1024 * 1024;
-        private const int CheckMs = 30000;
+        internal static int CheckMs = 30000;   // a field, so the tests can wait longer on slow machines
 
         // Holds nothing from the user: the file name is only written to octos.json.
         private const string Page =
