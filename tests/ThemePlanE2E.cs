@@ -56,7 +56,8 @@ namespace Arkuzo
         private static async Task<string> Shown(string device)
         {
             CoreWebView2 web = Wall(device);
-            return web == null ? "none" : (await web.ExecuteScriptAsync("window.ready ? document.title + '@' + performance.timeOrigin : ''")).Trim('"');
+            try { return web == null ? "none" : (await web.ExecuteScriptAsync("window.ready ? document.title + '@' + performance.timeOrigin : ''")).Trim('"'); }
+            catch (InvalidOperationException) { return "none"; }      // the browser died and is not back yet
         }
 
         private static async Task Shows(string what, string device, string theme)
