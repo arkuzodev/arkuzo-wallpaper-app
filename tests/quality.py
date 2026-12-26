@@ -66,7 +66,7 @@ def manager(browser):
     page.locator('#btn-settings').click()
     check('no battery, no battery setting', not page.locator('#battery-row').is_visible() and page.locator('#btn-quality').is_visible())
     page.locator('#btn-quality').focus()
-    page.keyboard.press('Enter'); page.wait_for_timeout(50); page.keyboard.press('ArrowDown'); page.keyboard.press('Enter')
+    page.keyboard.press('Enter'); page.wait_for_function("document.activeElement.matches('.select-item')"); page.keyboard.press('ArrowDown'); page.keyboard.press('Enter')
     check('preset can be chosen with the keyboard', page.evaluate('messages.at(-1)') == dict(type='setPerformance', quality='balanced', batteryMode='run'))
     page.evaluate("d => emit({type:'performance',data:d})", perf(quality='balanced', fps=30, fpsBy='Balanced', hasBattery=True))
     page.locator('[data-tab=library]').click()
