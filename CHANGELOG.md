@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.13.3] - 2026-12-26
+- Arkuzo now comes with three themes: Arkuzo Space, Glasshouse and Live Weather
+- Ember Tide and Last Train are Workshop themes now. If you already have them, they stay in your library with your settings
+- El Silbón: he walks smoothly
+
 ## [1.13.2] - 2026-12-26
 - New Workshop theme Dead Oak: a storm lantern swings from a dead oak deep in the forest. Every time the flame ducks, Slender Man stands somewhere else, and nearer; the forest sounds can be switched off
 

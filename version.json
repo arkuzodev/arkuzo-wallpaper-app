@@ -1,8 +1,10 @@
 {
-    "version":  "1.13.2",
+    "version":  "1.13.3",
     "date":  "2026-12-26",
     "notes":  [
-                  "New Workshop theme Dead Oak: a lantern in a dark forest, and Slender Man, nearer every time the flame ducks"
+                  "Arkuzo now comes with Arkuzo Space, Glasshouse and Live Weather",
+                  "Ember Tide and Last Train move to the Workshop; if you have them, they stay in your library",
+                  "El Silbon walks smoothly"
               ],
     "downloadUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/main.zip",
     "releaseUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
