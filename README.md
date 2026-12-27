@@ -122,7 +122,7 @@ Every theme has its own settings, and you see each change on the desktop while y
     <td width="33%" valign="top">
       <a href="wallpapers/LiveWeather/"><img src="wallpapers/LiveWeather/image.webp" alt="Live Weather" /></a>
       <b>Live Weather</b><br />
-      <sub>Above a sea of clouds, with the sunbeams, rain, snow and thunderstorms of your place.</sub>
+      <sub>Above a sea of clouds, with the sunbeams, rain, snow and thunderstorms of your place, and the Milky Way at night.</sub>
     </td>
   </tr>
 </table>
@@ -193,6 +193,18 @@ Every theme has its own settings, and you see each change on the desktop while y
       <sub>A lantern swings from a dead oak. Each time the flame ducks, Slender Man is somewhere else, and nearer.</sub>
     </td>
     <td valign="top">
+      <a href="workshop/DeadAir/"><img src="workshop/DeadAir/image.webp" alt="Dead Air" /></a>
+      <b>Dead Air</b><br />
+      <sub>Power lines at night, and one pylon too many. Siren Head comes nearer, step by thundering step.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <a href="workshop/ForlornHope/"><img src="workshop/ForlornHope/image.webp" alt="Forlorn Hope" /></a>
+      <b>Forlorn Hope</b><br />
+      <sub>A trench above a war torn beach, and a castle on a white cliff that nobody reaches.</sub>
+    </td>
+    <td valign="top">
       <a href="#make-your-own-theme"><img src="docs/icons/your-theme.svg" width="100%" alt="Your theme" /></a>
       <b>Yours</b><br />
       <sub>Any folder with an <code>index.html</code> works. <a href="#make-your-own-theme">See how</a></sub>
@@ -200,7 +212,7 @@ Every theme has its own settings, and you see each change on the desktop while y
   </tr>
 </table>
 
-Sounds in El Silbón, Dead Oak and Drowned Village can be switched off.
+Sounds in El Silbón, Dead Oak, Dead Air, Forlorn Hope and Drowned Village can be switched off.
 
 ## Widgets
 
@@ -214,7 +226,7 @@ Sounds in El Silbón, Dead Oak and Drowned Village can be switched off.
 | **PC statistics** | Processor, memory, graphics, network and drives, and the busiest programs if you like |
 | **Graphics card** | Load, memory, temperature, fan and power for AMD, Intel and NVIDIA |
 | **Weather** | Now and the next ten hours, with the chance of rain |
-| **Music player** | The current song with controls and lyrics |
+| **Music player** | The current song with controls and lyrics, on the desktop only while music plays |
 | **AI agents** | Coding assistants that are running on this PC |
 | **Profile switcher** | Your saved layouts as buttons on the desktop |
 

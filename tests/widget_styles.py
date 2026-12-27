@@ -36,7 +36,7 @@ with sync_playwright() as pw:
       window.sh=document.getElementById('arkuzo-global-overlay-host').shadowRoot;
       window.keys=['clock','pc','weather','agents','gpu','music','profiles'];
       window.check=(name,scale,edge,global)=>{
-        const cfg={widgetStyle:name,showMusic:true,showGpu:true,showProfiles:true,profiles:tele.empty?[]:[{name:'Work',current:true},{name:'A profile name of forty characters, wow',current:false},{name:'Play',current:false}],widgetScale:global};
+        const cfg={widgetStyle:name,showMusic:true,musicAlways:true,showGpu:true,showProfiles:true,profiles:tele.empty?[]:[{name:'Work',current:true},{name:'A profile name of forty characters, wow',current:false},{name:'Play',current:false}],widgetScale:global};
         for(const k of keys) {
           cfg[k+'X']=edge; cfg[k+'Y']=edge; cfg[k+'Scale']=scale;
         }

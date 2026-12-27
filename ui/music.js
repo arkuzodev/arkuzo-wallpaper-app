@@ -1,9 +1,10 @@
 // Adapted from Arkuzo Galaxy's panels.js. Each wallpaper owns its shadow DOM.
-window.createGalaxyMusic = function (shadow, slot) {
+window.createGalaxyMusic = function (shadow, slot, changed) {
   let german = false;
   const say = (en, de) => german ? de : en;
   const host = shadow.host, live = {};
   let enabled = false, paused = false, pollTimer, progressTimer;
+  let resting = true, restTimer = 0, fade = null, always = false, arranging = false;
   const style = document.createElement('style');
   style.textContent = `  #npf { position: fixed; inset: 0; z-index: 35; display: none; place-items: center; opacity: 0; background: #05060a; color: #fff; --ac: #f472b6; transition: opacity .38s ease; overflow: hidden; }
   #npf.show { display: grid; } #npf.vis { opacity: 1; }
@@ -683,7 +684,21 @@ window.createGalaxyMusic = function (shadow, slot) {
     else if (a === 'repeat' && m) { m.repeat = m.repeat === 'list' ? 'track' : m.repeat === 'track' ? 'none' : 'list'; bigSig = null; renderBig(); fullSig = null; renderFull(); }
     post({type:'musicCommand',action:a,seconds:arg || 0});
   }
+  // On the desktop the player is only there while music plays. After a stop it stays a moment, so it can be started again.
+  function rest() {
+    const m = live.media;
+    if (always || arranging || bigOpen || fullOpen || m && m.title && m.status === 'playing') {
+      clearTimeout(restTimer); restTimer = 0; fade?.cancel(); fade = null;
+      if (!resting) return;
+      resting = false; changed();
+      if (!REDUCED_M) npEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' });
+    } else if (!resting && !restTimer) restTimer = setTimeout(() => {
+      if (!REDUCED_M) fade = npEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, easing: 'ease-in', fill: 'forwards' });
+      restTimer = setTimeout(() => { restTimer = 0; resting = true; changed(); fade?.cancel(); fade = null; }, 400);
+    }, 8000);
+  }
   function renderMedia() {
+    rest();
     var m = live && live.media;
     var show = !!(m && m.title && m.status !== 'stopped');
     npEl.classList.toggle('show', show);
@@ -789,6 +804,7 @@ window.createGalaxyMusic = function (shadow, slot) {
 
   window.chrome?.webview?.addEventListener('message', e => {
     const m = e.data;
+    if (m?.type === 'arranging') { arranging = !!m.on; rest(); }
     if (!active() || !m) return;
     if (m.type === 'musicLeave') { hovered?.classList.remove('music-hover'); hovered = null; }
     if (m.type === 'musicCancel') { seeking = false; pressed = drag = null; }
@@ -818,7 +834,9 @@ window.createGalaxyMusic = function (shadow, slot) {
   document.addEventListener('visibilitychange', lifecycle);
   window.arkuzo?.onPause(value => { paused = value; lifecycle(); });
   renderMedia();
-  return {place, media: () => live.media, configure(cfg) {
+  return {place, media: () => live.media, resting: () => resting, configure(cfg) {
+    always = !!cfg.musicAlways;
+    rest();
     if (german !== (cfg.language === 'de')) {
       german = !german;
       npEl.setAttribute('aria-label', say('Now playing', 'Läuft gerade'));

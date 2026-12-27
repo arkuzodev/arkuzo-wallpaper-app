@@ -1,10 +1,10 @@
 {
-    "version":  "1.14.3",
-    "date":  "2026-12-26",
+    "version":  "1.14.4",
+    "date":  "2026-12-27",
     "notes":  [
-                  "Same as 1.13.3 on Main: Arkuzo comes with Arkuzo Space, Glasshouse and Live Weather",
-                  "Ember Tide and Last Train move to the Workshop; if you have them, they stay in your library",
-                  "El Silbon walks smoothly"
+                  "Live Weather: a real night sky with Milky Way, stars and tonight\u0027s moon, better storms and rain",
+                  "New Workshop themes: Dead Air and Forlorn Hope",
+                  "The music player is on the desktop only while music plays"
               ],
     "downloadUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
     "releaseUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

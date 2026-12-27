@@ -872,6 +872,12 @@ namespace Arkuzo
             catch { }
         }
 
+        /// <summary>Widgets that are away at the moment, like the player without music, show themselves while they are arranged.</summary>
+        public void SetArranging(bool on)
+        {
+            PostAll(new Dictionary<string, object> { { "type", "arranging" }, { "on", on } });
+        }
+
         public void RequestWidgetBounds()
         {
             PostAll(new Dictionary<string, object> { { "type", "requestBounds" } });

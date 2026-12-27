@@ -25,7 +25,7 @@ namespace Arkuzo
 
     internal static class AutoUpdater
     {
-        public const string CurrentVersion = "1.14.3";
+        public const string CurrentVersion = "1.14.4";
         public const string RepoOwner = "arkuzodev";
         public const string RepoName = "arkuzo-wallpaper-app";
 

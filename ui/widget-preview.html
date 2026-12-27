@@ -38,7 +38,7 @@
   addEventListener('message', function (e) {
     if (e.source !== parent || !e.data || !show) return;
     if (e.data.type === 'widgetContent') live = e.data;
-    else show(cfg = e.data.data);
+    else show(cfg = Object.assign({}, e.data.data, { musicAlways: true }));
     if (!cfg) return;
     if (!live.pc && !example) for (var i = 0; i < 50; i++) readings(pc(i));
     example = true;

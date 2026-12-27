@@ -9,6 +9,7 @@ vec2 project(vec3 d){ float f=max(d.y*CP+d.z*SP,.001); return vec2(d.x/TX, (d.z*
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 vec2 hash2(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
 float far(float a){ return 3.*exp2(a*12.4); }
+const float MOON=.0150; const vec3 MILKC=vec3(.27387,.95510,.11320), MILKT=vec3(-.73523,.13203,.66483), MILKN=vec3(.62001,-.26531,.73836);      // the Milky Way: a point in it, along it, across it
 `;
   const QUAD = `#version 300 es
 out vec2 v; void main(){ v=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.); gl_Position=vec4(v*2.-1.,0,1); }`;
@@ -34,15 +35,17 @@ void main(){ float e=1./512.; o=vec4(fbm(v,3.),fbm(v,57.),.5+(wave(v+vec2(e,0))-
 float crest(vec2 p){ float a=texture(uN,p/26000.).r, b=texture(uN,p/11500.+.37).g; return uSea.y+(a-.47)*uSea.z*3.2+smoothstep(.50,.78,b)*uSea.w; }
 // Billows push the surface itself in and out. They only take away, so the plain shape with "more" on top always holds the finished one.
 float gap;                                  // set by dens: how far the next cloud is at least, in metres
+float layer=1.;                             // how much of the closed upper layer counts
+float soft=0.;                              // widens the edge for the long steps towards the sun: one look then stands for the whole step, hard edges would leave bands in the shadow
 float dens(vec3 p,float H,bool fine,float more){
   float d=0.; gap=600.; vec3 q=vec3(p.xy,p.z*1.15);
-  if(p.z<H+520.){
+  if(p.z<H+520.+soft*1000.){
     float h=(p.z-H)/620.; float s=texture(uVol,q/4300.+uMorph).r*.68+texture(uVol,q/1750.+.31-uMorph).r*.32+more-mix(.62,.18,uSea.x)-max(h,-.30)*.62;
     if(fine&&s>0.&&s<.62) s-=(1.-texture(uVol,q/1700.+.11).g)*.27+(1.-texture(uVol,q/610.-uMorph).g)*.15+(1.-texture(uVol,q/190.+.4).g)*.06;
-    d=clamp(s/.10,0.,1.)*smoothstep(120.,420.,p.z); gap=max(-s,0.)*420.;
+    d=clamp((s+soft)/(.10+2.*soft),0.,1.)*smoothstep(120.,420.,p.z); gap=max(-s,0.)*420.;
   } else gap=(p.z-H-520.)*.55;
   if(uDeck.x>.02&&p.z<=uDeck.y) gap=min(gap,uDeck.y-p.z+20.);
-  if(uDeck.x>.02&&p.z>uDeck.y){ float h=(p.z-uDeck.y)/uDeck.z; if(h<1.){ float s=texture(uVol,q/6900.+.5+uMorph).r*.7+texture(uVol,q/1900.).r*.3; float g=s-mix(.80,.16,uDeck.x)+h*.10, k=clamp(g/.24,0.,1.)*smoothstep(0.,.16,h)*smoothstep(1.,.7,h); if(fine&&k>0.){ float e=texture(uVol,q/820.+.2).g*.6+texture(uVol,q/290.).g*.4; k=clamp((k-(1.-e)*mix(.55,.15,k))/.62,0.,1.); } d=max(d,k*.8); gap=min(gap,max(-g,0.)*700.); } }
+  if(uDeck.x>.02&&p.z>uDeck.y){ float h=(p.z-uDeck.y)/uDeck.z; if(h<1.){ float s=texture(uVol,q/6900.+.5+uMorph).r*.7+texture(uVol,q/1900.).r*.3; float g=s-mix(.80,.16,uDeck.x)+h*.10, k=clamp((g+soft)/(.24+2.*soft),0.,1.)*smoothstep(0.,.16,h)*smoothstep(1.,.7,h); if(fine&&k>0.){ float e=texture(uVol,q/820.+.2).g*.6+texture(uVol,q/290.).g*.4; k=clamp((k-(1.-e)*mix(.55,.15,k))/.62,0.,1.); } d=max(d,k*.8*layer); gap=min(gap,max(-g,0.)*700.); } }
   return d;
 }
 void main(){
@@ -56,9 +59,9 @@ void main(){
     if(k<=.006){ t+=clamp(gap,dt*.34,dt*3.); continue; }
     dt*=mix(.9,.32,T);
     if(k>.006){
-      float ext=k*.0135, a=1.-exp(-ext*dt), od=0., s=55.; vec3 q=p;
-      for(int j=0;j<5;j++){ q+=uSunDir*s; od+=dens(q,crest(q.xy),j<1,j<1?.21:0.)*s; s*=1.9; }
-      od*=.0135; float up=clamp((p.z-H+900.)/1300.,0.,1.); if(p.z>uDeck.y) up=.25+.5*(p.z-uDeck.y)/uDeck.z;
+      float ext=k*.0135, a=1.-exp(-ext*dt), od=0., s=55.; vec3 q=p; layer=uDeck.x>.02?smoothstep(uDeck.y-250.,uDeck.y+350.,p.z):1.;      // the shade of the closed layer is in the light already, only the layer itself counts it
+      for(int j=0;j<5;j++){ q+=uSunDir*s; soft=s*.0003; od+=dens(q,crest(q.xy),j<1,j<1?.21:0.)*s; s*=1.9; } soft=0.; layer=1.;
+      od*=.0105; float up=clamp((p.z-H+900.)/1300.,0.,1.); if(p.z>uDeck.y) up=.25+.5*(p.z-uDeck.y)/uDeck.z;
       S+=T*a*(exp(-od)*.62+exp(-od*.24)*.27+exp(-od*.05)*.11)*mix(1.,1.-exp(-(ext*270.+.10)*2.),.75); A+=T*a*mix(.16,1.,up*up*(3.-2.*up))*mix(1.,.62,k); B+=T*a*mix(1.,.45,k)*(1.-exp(-(ext*190.+.25)*2.)); dd+=T*a*t; dw+=T*a; T*=1.-a;
       if(T<.012){ T=0.; break; }
     }
@@ -90,21 +93,47 @@ vec3 heaven(vec3 d){ float e=max(d.z,0.), mu=max(dot(d,uSunDir),0.); vec3 c=mix(
   const RAYS = HEAD + `in vec2 v; out vec4 o; uniform sampler2D uA; uniform vec3 uSunDir;
 void main(){ vec2 s=project(uSunDir); float r=0.,w=1.,n=0.; vec2 st=(s-v)/26.*.92; vec2 p=v+st*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   for(int i=0;i<26;i++){ vec2 q=clamp(p,.001,.999); float h=normalize(ray(q)).z; r+=texture(uA,q).a*smoothstep(-.10,.02,h)*w; n+=w; w*=.965; p+=st; } o=vec4(r/n); }`;
-  const MAIN = HEAD + LIGHT + `in vec2 v; out vec4 o; uniform sampler2D uA,uZ,uN,uRays; uniform float uStars,uExpo,uDisc,uShafts;
+  // The moon with its real seas and today's phase; the band of the Milky Way with its dust; thin ice clouds far above everything.
+  const SKY = `uniform float uStars,uClearSky,uVeil,uPhase; uniform sampler2D uN;
+float sea(vec2 q,vec2 c,vec2 r,float a){ q-=c; q=vec2(q.x*cos(a)+q.y*sin(a),q.y*cos(a)-q.x*sin(a))/r; return smoothstep(1.25,.55,length(q)); }
+vec4 moon(vec3 d){
+  vec3 e=normalize(vec3(uSunDir.y,-uSunDir.x,0.)), u=cross(e,uSunDir); vec2 q=vec2(dot(d,e),dot(d,u))/MOON; float r=length(q); if(r>1.06||d.y<0.) return vec4(0.);
+  q=mat2(.940,-.342,.342,.940)*q; vec3 n=vec3(q,sqrt(max(0.,1.-r*r))); float a=6.28318*uPhase, lit=smoothstep(-.02,.22,dot(n,vec3(sin(a),0.,-cos(a))));
+  vec2 w=q+(texture(uN,q*.21+.3).rg-.47)*.34; float m=0.;                                       // Imbrium, Serenitatis, Tranquillitatis, Crisium, Fecunditatis, Nectaris, Nubium, Humorum, Procellarum, Frigoris
+  m=max(m,sea(w,vec2(-.26,.52),vec2(.33,.29),0.)); m=max(m,sea(w,vec2(.27,.44),vec2(.21,.19),0.)); m=max(m,sea(w,vec2(.44,.14),vec2(.27,.20),-.4)); m=max(m,sea(w,vec2(.80,.29),vec2(.10,.13),0.)); m=max(m,sea(w,vec2(.70,-.08),vec2(.13,.24),.2)); m=max(m,sea(w,vec2(.50,-.25),vec2(.11,.11),0.));
+  m=max(m,sea(w,vec2(-.18,-.33),vec2(.25,.22),0.)); m=max(m,sea(w,vec2(-.58,-.40),vec2(.13,.13),0.)); m=max(m,sea(w,vec2(-.62,.12),vec2(.24,.50),.15)); m=max(m,.6*sea(w,vec2(0.,.84),vec2(.55,.07),0.));
+  vec2 y=q-vec2(-.13,-.70); float ty=length(y), rays=exp(-ty*2.6)*(.5+.5*sin(atan(y.y,y.x)*9.+texture(uN,q*.3).r*9.));
+  float al=.98-.74*m*(.8+.5*texture(uN,q*.55).g)+(texture(uN,q*.9+.1).r-.47)*.42*(1.-.5*m)+.16*rays+.25*smoothstep(.07,.03,ty);
+  return vec4(vec3(1.,.965,.90)*al*(.86+.14*n.z)*(lit*1.15+.012),smoothstep(1.03,.97,r)); }
+vec3 milky(vec3 d){
+  float x=dot(d,MILKT), y=dot(d,MILKN); if(abs(y)>.34) return vec3(0.); float a=texture(uN,vec2(x,y)*.9+.13).r, b=texture(uN,vec2(x,y)*2.7+.41).g, c=texture(uN,vec2(x*4.4,y*7.6)+.77).r;
+  float w=y+(a-.47)*.10, core=exp(-(x+.10)*(x+.10)*9.), g=exp(-w*w*(210.-95.*core))*(.45+.95*core)*(.45+1.15*b)+exp(-y*y*34.)*.20;
+  float rift=exp(-pow((w-.012-(b-.47)*.085)*(30.-9.*core),2.))*smoothstep(.36,.60,a*.55+c*.45+.05*core); g*=1.-.86*rift; g*=.72+.6*c;
+  return mix(vec3(.50,.67,1.),vec3(1.,.78,.54),core*.8)*g; }
+float veil(vec3 d){
+  vec2 p=d.xy/(max(d.z,0.)+.11); p=vec2(p.x*.80+p.y*.6,p.y*.80-p.x*.6)*.085+uRun*.00035; vec2 b=(texture(uN,p*1.3+.2).rg-.47);
+  float s=texture(uN,p*.62+b*.10).r, f=texture(uN,vec2(p.x*1.5,p.y*4.6)+b*.55+.3).g, h=texture(uN,vec2(p.x*5.,p.y*13.)+b*1.3).r; return smoothstep(.40,.72,s)*smoothstep(.26,.78,f*.72+h*.28)*smoothstep(.0,.07,d.z); }
+`;
+  const MAIN = HEAD + LIGHT + `in vec2 v; out vec4 o; uniform sampler2D uA,uZ,uRays; uniform float uExpo,uDisc,uShafts;` + SKY + `
 void main(){
   vec2 uv=uCrop.xy+v*uCrop.zw; vec3 d=normalize(ray(uv)); vec4 k=texture(uA,uv); float D=texture(uZ,uv).r*1000., mu=max(dot(d,uSunDir),0.); vec3 P=vec3(0,0,EYE)+d*D;
   vec3 sky=heaven(d);
   if(k.a>.01&&d.z>-.03){
-    float dsc=smoothstep(.99988,.99994,mu); sky+=uSun*uDisc*(dsc*20.+pow(mu,1800.)*2.2);
-    if(uStars>.01){ vec2 g=vec2(atan(d.x,d.y),d.z)*150., i=floor(g), h=hash2(i); float b=hash(i+7.), l=length(g-i-.2-.6*h); sky+=mix(vec3(.75,.85,1.),vec3(1.,.88,.75),h.x)*smoothstep(.055+.08*b*b*b,.0,l)*pow(b,22.)*3.6*(.75+.25*sin(uTime*(1.+3.*h.y)+b*40.))*uStars*(1.-dsc)*smoothstep(0.,.05,d.z); }
+    float day=1.-uStars, dsc=smoothstep(.99988,.99994,mu); sky+=uSun*uDisc*(dsc*20.+pow(mu,1800.)*2.2)*day;
+    if(uStars>.01){
+      sky+=milky(d)*.090*uStars*uClearSky*smoothstep(-.01,.13,d.z); sky+=vec3(.0042,.0082,.0056)*uStars*exp(-pow((d.z-.045)*17.,2.))*(.6+.8*texture(uN,vec2(d.x*.5,d.z*1.4)).r);      // faint green air glow above the horizon
+      sky+=uSun*uDisc*uStars*(pow(mu,5200.)*.42+pow(mu,420.)*.13);
+    }
+    if(uVeil>.01){ float c=veil(d)*uVeil; sky=mix(sky,sky*.55+uSun*(.16+.10*day+.5*pow(mu,9.)+1.1*pow(mu,160.)*uStars)+uAmb*(.35+.35*day),c*.62); }
+    if(uStars>.01){ vec4 m=moon(d); sky+=m.rgb*m.a*.60*uDisc*uStars; }                                    // the dark part is as bright as the sky in front of it
   }
   // silver edges towards the sun, soft bodies elsewhere
   float ph=.50+.42*pow(mu,3.)+1.9*pow(mu,22.)+.10*pow(max(-dot(d,uSunDir),0.),2.);
-  vec3 cl=uSun*k.r*ph+uAmb*mix(k.g,k.g*k.g,.45);
+  vec3 cl=uSun*k.r*ph+uAmb*mix(k.g,k.g*k.g*(1.+.35*uGrey),.45+.45*uGrey);
   // lightning sits at a real place: clouds close to it glow from inside
-  vec3 L=P-uStrike.xyz; float r=length(L*vec3(1,1,.8)); cl+=uFlash*k.b*(exp(-r/700.)*4.2+exp(-r/2600.)*1.1+.09)*uStrike.w;
+  vec3 L=P-uStrike.xyz; float r=length(L*vec3(1,1,.8)); cl+=uFlash*k.b*(exp(-r/700.)*4.2+exp(-r/2600.)*1.1+.05)*uStrike.w;
   float a=1.-exp(-D*(.000030+.00016*uHaze)-pow(D*.000042,3.)); vec3 air=mix(uHor,uFogCol,.35+.5*uGrey)+uGlow*pow(mu,10.)*.28*(1.-uGrey);
-  cl=mix(cl,air*(1.-k.a),a); vec3 x=sky*k.a+cl;
+  cl=mix(cl,air*(1.-k.a),a); sky=mix(sky,air,uGrey*smoothstep(.40,.12,d.z)); vec3 x=sky*k.a+cl;      // under a closed sky the gaps far away are full of haze too
   x=mix(x,air,smoothstep(.09,.0,abs(d.z+.006))*(.20+.45*uHaze)*smoothstep(7000.,20000.,D+k.a*20000.));
   // rain and snow hanging from the upper layer, sheet behind sheet, hidden by nearer towers
   float fall=max(uRain,uSnowy*.8); if(fall>.02) for(int i=2;i>=0;i--){ float R=i==0?2100.:i==1?3900.:6800., h=EYE+d.z/max(d.y,.1)*R, c0=d.x/max(d.y,.1)*R; float lean=(h-1500.)*uWind.x*.10; vec2 q=vec2((c0+lean-uRun.x*9.)/5200.+float(i)*.37,.17+float(i)*.31);
@@ -114,6 +143,20 @@ void main(){
   x+=uFlash*.012;
   x*=uExpo*(1.-.38*dot(v-.5,v-.5)); x=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14); x=pow(clamp(x,0.,1.),vec3(1./2.2)); x=mix(x,x*x*(3.-2.*x),.35); x=max(mix(vec3(dot(x,vec3(.3,.6,.1))),x,1.12),0.); o=vec4(x+(hash(gl_FragCoord.xy+fract(uTime)*61.)-.5)/255.,1.);
 }`;
+  // ---- stars: many faint ones, few bright ones, crowded along the Milky Way; the air makes them flicker and redden near the horizon. The last one is a falling star
+  const STAR = HEAD + `uniform float uGain,uDisc; uniform vec3 uSunDir; uniform vec4 uFall; uniform sampler2D uA,uN; uniform int uCount; out vec2 k; out vec3 col; flat out float line;
+void main(){
+  float i=float(gl_InstanceID), u=hash(vec2(i,17.3)); vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1), h=hash2(vec2(i,3.7)), g=hash2(vec2(i,51.3)); k=q*2.-1.; line=0.; gl_Position=vec4(2,2,2,1); col=vec3(0); vec3 d;
+  if(gl_InstanceID==uCount){ if(uFall.w<=0.) return; line=1.; vec2 a=uFall.xy, b=a+vec2(.105,-.062)*uFall.z, c=mix(a,b,q.y), n=normalize((b-a)*vec2(uSize.x/uCrop.z,uSize.y/uCrop.w)); n=vec2(-n.y,n.x)*k.x*1.8*uSize.y/1080./uSize*uCrop.zw; col=vec3(1.5,1.6,1.7)*uFall.w*texture(uA,c).a*uGain; gl_Position=vec4(((c+n)*2.-1.-(uCrop.xy*2.+uCrop.zw-1.))/uCrop.zw,0,1); return; }
+  if(h.x<.46){ float r=sqrt(-2.*log(max(g.x,1e-4)))*cos(6.28318*g.y); d=normalize(MILKC+MILKT*(h.y*2.-1.)*.62+MILKN*r*.062); } else { float a=(g.x*2.-1.)*.70, e=g.y*.27; d=normalize(vec3(sin(a),cos(a),e)); }
+  vec2 p=project(d); if(d.z<.006||p.x<0.||p.x>1.||p.y>1.) return;
+  float f=min(.36*pow(max(u,.0004),-.76),13.), low=1.-smoothstep(0.,.17,d.z), mu=dot(d,uSunDir); if(uDisc>.3&&length(d-uSunDir)<MOON) return;
+  float c=texture(uA,p).a, t=hash(vec2(i,71.)), tw=1.+(.10+.38*low)*sin(uTime*(2.+5.*g.y)+i)*sin(uTime*(1.3+3.*g.x)+i*2.7);
+  vec3 tint=t<.20?vec3(.70,.82,1.):t<.62?vec3(.90,.95,1.):t<.86?vec3(1.,.95,.84):vec3(1.,.80,.60); tint=mix(tint,tint*vec3(1.,.80,.60),low*.7);
+  float big=pow(f,.42), s=uSize.y/1080./uCrop.w*(1.05+.62*big); col=tint*min(1.6,.20*pow(f,.80))*c*c*tw*(1.-.78*low)*(1.-.6*pow(max(mu,0.),60.)*uDisc)*uGain;
+  gl_Position=vec4((p*2.-1.-(uCrop.xy*2.+uCrop.zw-1.))/uCrop.zw+k*s*2./uSize,0,1);
+}`;
+  const STARF = HEAD + `in vec2 k; in vec3 col; flat in float line; out vec4 o; void main(){ float r=dot(k,k), a=line>.5?exp(-k.x*k.x*5.)*pow(.5-.5*k.y,2.2):exp(-r*7.)+.10*exp(-r*2.2)*max(0.,1.-r); o=vec4(col*a,0.); }`;
   // A bolt inside the scene: nearer clouds cover it.
   const BOLT = HEAD + `layout(location=0) in vec4 p; out vec2 k; out vec2 u; void main(){ k=p.zw; u=p.xy; gl_Position=vec4((p.xy*2.-1.-(uCrop.xy*2.+uCrop.zw-1.))/uCrop.zw,0,1); }`;
   const BOLTF = HEAD + `in vec2 k; in vec2 u; out vec4 o; uniform vec3 uCol; uniform float uFar; uniform sampler2D uA,uZ; void main(){ float a=abs(k.x), hid=mix(texture(uA,u).a,1.,smoothstep(-900.,500.,texture(uZ,u).r*1000.-uFar)); o=vec4(uCol*(smoothstep(.20,.05,a)*2.6+exp(-a*a*9.)*.34*(1.-a))*k.y*hid,0.); }`;
@@ -137,5 +180,5 @@ void main(){
 precision highp float; precision highp int; in vec2 k; in vec4 col; flat in float soft; out vec4 o; uniform float uExpo; uniform int uKind;
 void main(){ float a; if(uKind==0){ a=(1.-k.x*k.x)*smoothstep(1.,-.2,k.y)*smoothstep(-1.,-.5,k.y); } else if(uKind==1){ float r=length(k); a=mix(smoothstep(1.,.15,r),smoothstep(1.,.45,r)*.9,soft); }
   a*=col.a; vec3 x=col.rgb*uExpo; x=(x*(2.51*x+.03))/(x*(2.43*x+.59)+.14); x=pow(clamp(x,0.,1.),vec3(1./2.2)); float n=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)/255.; o=vec4(x*a+n*step(.0005,a),a+n*step(.0005,a)); }`;
-  window.GLSL = {QUAD, NOISE3, NOISE2, CLOUD, MERGE, RAYS, MAIN, BOLT, BOLTF, BIT, BITF};
+  window.GLSL = {QUAD, NOISE3, NOISE2, CLOUD, MERGE, RAYS, MAIN, STAR, STARF, BOLT, BOLTF, BIT, BITF};
 })();
