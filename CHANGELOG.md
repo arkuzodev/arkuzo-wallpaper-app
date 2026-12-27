@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.13.5] - 2026-12-27
+- New Workshop theme Cold Can: an energy drink can in 3D, floating in a frozen splash of its own drink with rock, ice or blueberries and coconut around it. Choose between four cans and five kinds of background. Made by a fan, not connected with the brands
+
 ## [1.13.4] - 2026-12-27
 - Live Weather has a real night sky: the Milky Way, twinkling stars, a falling star now and then, and the moon in its phase of tonight. Storms at night are no longer nearly black, rainy days have more depth, clear days get thin high clouds, and the shadows on the clouds are smooth
 - New Workshop theme Dead Air: a valley of power lines at night, and one pylon too many. Siren Head comes nearer, step by thundering step; choose a dry night, heavy rain or a thunderstorm. The sounds can be switched off

@@ -69,7 +69,7 @@
     <td valign="top">
       <img src="docs/icons/workshop.svg" width="56" alt="" /><br />
       <b>Free Workshop</b><br />
-      Eleven more themes to add with one click, and room for your own.
+      Fourteen more themes to add with one click, and room for your own.
     </td>
   </tr>
   <tr>
@@ -203,6 +203,11 @@ Every theme has its own settings, and you see each change on the desktop while y
       <a href="workshop/ForlornHope/"><img src="workshop/ForlornHope/image.webp" alt="Forlorn Hope" /></a>
       <b>Forlorn Hope</b><br />
       <sub>A trench above a war torn beach, and a castle on a white cliff that nobody reaches.</sub>
+    </td>
+    <td valign="top">
+      <a href="workshop/ColdCan/"><img src="workshop/ColdCan/image.webp" alt="Cold Can" /></a>
+      <b>Cold Can</b><br />
+      <sub>An ice-cold can in a frozen splash of its own drink. Four cans, five backgrounds. Fan-made.</sub>
     </td>
     <td valign="top">
       <a href="#make-your-own-theme"><img src="docs/icons/your-theme.svg" width="100%" alt="Your theme" /></a>

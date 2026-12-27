@@ -1,0 +1,80 @@
+{
+  "name": "Cold Can",
+  "author": "Arkuzo",
+  "version": "1.1.0",
+  "description": "One ice-cold can floats in a frozen splash of its own drink, with rock, ice or blueberries and coconut around it. Four cans to choose from, on a background you can change. Made by a fan; not connected with Kong Strong or Red Bull.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "can": {
+      "type": "select",
+      "label": "Can",
+      "options": [
+        "Kong Strong",
+        "Kong Strong Sugar Free",
+        "Red Bull",
+        "Red Bull White Edition"
+      ],
+      "value": "Kong Strong"
+    },
+    "effects": {
+      "type": "checkbox",
+      "label": "Splash and Ingredients",
+      "value": true
+    },
+    "style": {
+      "type": "select",
+      "label": "Background",
+      "options": [
+        "Studio",
+        "Plain Color",
+        "Gradient",
+        "Glow",
+        "Match the Can"
+      ],
+      "value": "Studio"
+    },
+    "background": {
+      "type": "color",
+      "label": "Background Color",
+      "value": "#d9d8d5"
+    },
+    "background2": {
+      "type": "color",
+      "label": "Second Color (Gradient and Glow)",
+      "value": "#8f979e"
+    },
+    "shadow": {
+      "type": "range",
+      "label": "Floor Shadow",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 100
+    },
+    "turn": {
+      "type": "range",
+      "label": "Turning Speed",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 35
+    },
+    "drops": {
+      "type": "range",
+      "label": "Water Drops",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 60
+    },
+    "fps": {
+      "type": "range",
+      "label": "Frame Rate",
+      "min": 24,
+      "max": 120,
+      "step": 6,
+      "value": 48
+    }
+  }
+}
