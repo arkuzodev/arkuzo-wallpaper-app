@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <defs>
+    <linearGradient id="games-tile" x1="48" y1="2" x2="48" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#26282d"/>
+      <stop offset="100%" stop-color="#0c0d0f"/>
+    </linearGradient>
+    <linearGradient id="games-rim" x1="48" y1="2" x2="48" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="games-silver" x1="48" y1="22" x2="48" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#aeb6c6"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="92" height="92" rx="22" fill="url(#games-tile)"/>
+  <rect x="2.5" y="2.5" width="91" height="91" rx="21.5" fill="none" stroke="url(#games-rim)" stroke-width="1"/>
+  <g fill="url(#games-silver)" fill-opacity="0.45">
+    <rect x="31" y="28" width="11" height="4" rx="2"/>
+    <rect x="54" y="28" width="11" height="4" rx="2"/>
+  </g>
+  <path fill="url(#games-silver)" fill-rule="evenodd" d="M 34 35 L 62 35 C 68 35 71.5 39.5 72.6 47 C 73.7 54.5 73.8 68 67.5 68 C 62.5 68 60.5 57 56 57 L 40 57 C 35.5 57 33.5 68 28.5 68 C 22.2 68 22.3 54.5 23.4 47 C 24.5 39.5 28 35 34 35 Z M 35.7 40 L 37.3 40 A 1.2 1.2 0 0 1 38.5 41.2 L 38.5 44 L 41.3 44 A 1.2 1.2 0 0 1 42.5 45.2 L 42.5 46.8 A 1.2 1.2 0 0 1 41.3 48 L 38.5 48 L 38.5 50.8 A 1.2 1.2 0 0 1 37.3 52 L 35.7 52 A 1.2 1.2 0 0 1 34.5 50.8 L 34.5 48 L 31.7 48 A 1.2 1.2 0 0 1 30.5 46.8 L 30.5 45.2 A 1.2 1.2 0 0 1 31.7 44 L 34.5 44 L 34.5 41.2 A 1.2 1.2 0 0 1 35.7 40 Z M 53.9 48.5 A 2.6 2.6 0 1 0 59.1 48.5 A 2.6 2.6 0 1 0 53.9 48.5 Z M 60.4 43.5 A 2.6 2.6 0 1 0 65.6 43.5 A 2.6 2.6 0 1 0 60.4 43.5 Z"/>
+</svg>

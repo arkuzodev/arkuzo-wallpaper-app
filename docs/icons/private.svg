@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <defs>
+    <linearGradient id="private-tile" x1="48" y1="2" x2="48" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#26282d"/>
+      <stop offset="100%" stop-color="#0c0d0f"/>
+    </linearGradient>
+    <linearGradient id="private-rim" x1="48" y1="2" x2="48" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="private-silver" x1="48" y1="22" x2="48" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#aeb6c6"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="92" height="92" rx="22" fill="url(#private-tile)"/>
+  <rect x="2.5" y="2.5" width="91" height="91" rx="21.5" fill="none" stroke="url(#private-rim)" stroke-width="1"/>
+  <path fill="url(#private-silver)" fill-rule="evenodd" d="M 48 23.5 C 55.5 23.5 63 26.5 67.5 28.5 Q 70 29.6 70 32.5 L 70 46.5 C 70 59.5 59.5 67.5 50.2 72.3 Q 48 73.4 45.8 72.3 C 36.5 67.5 26 59.5 26 46.5 L 26 32.5 Q 26 29.6 28.5 28.5 C 33 26.5 40.5 23.5 48 23.5 Z M 50.8 48.23 A 5.5 5.5 0 1 0 45.2 48.23 L 44.52 55.9 Q 44.4 57.5 46.2 57.5 L 49.8 57.5 Q 51.6 57.5 51.48 55.9 Z"/>
+</svg>

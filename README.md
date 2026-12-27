@@ -1,249 +1,347 @@
 <div align="center">
-  <img src="assets/logo.png" width="88" alt="Arkuzo Logo" />
-  <h1>Arkuzo</h1>
-  <p><strong>Lightweight native Windows wallpaper engine — one EXE of about 400 KB, shared WebView2, live desktop widgets, and ~0.02% GPU in games.</strong></p>
 
-  <p>
-    <img src="https://img.shields.io/github/v/release/arkuzodev/arkuzo-wallpaper-app?style=for-the-badge&label=version&color=38bdf8" alt="Latest version" />
-    <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0f172a?style=for-the-badge&logo=windows" alt="Windows 10/11" />
-    <img src="https://img.shields.io/badge/.NET%204.8-WebView2-0f172a?style=for-the-badge" alt=".NET 4.8 + WebView2" />
-    <img src="https://img.shields.io/badge/fullscreen%20GPU-~0.02%25-34d399?style=for-the-badge" alt="0.02% GPU when fullscreen" />
-  </p>
+<img src="docs/icons/arkuzo.webp" width="96" alt="Arkuzo logo" />
 
-  <p>
-    <a href="#highlights">Highlights</a> •
-    <a href="#showcase">Showcase</a> •
-    <a href="#quick-start">Quick Start</a> •
-    <a href="#desktop-widgets--adjust-mode">Desktop Widgets</a> •
-    <a href="#online-workshop">Online Workshop</a> •
-    <a href="#creating-custom-themes">Custom Themes</a> •
-    <a href="#building-from-source">Build</a>
-  </p>
+# Arkuzo
+
+**Living wallpapers and desktop widgets for Windows that go still when you play.**
+
+<a href="https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest/download/Arkuzo.exe"><img src="docs/icons/button-download.svg" height="48" alt="Download for Windows" /></a>&nbsp;&nbsp;<a href="https://arkuzo.lol/app/"><img src="docs/icons/button-try.svg" height="48" alt="Try it in your browser" /></a>
+
+<img src="https://img.shields.io/github/v/release/arkuzodev/arkuzo-wallpaper-app?style=flat-square&label=version&labelColor=17181b&color=5f6778" alt="Latest version" />
+<img src="https://img.shields.io/badge/Windows-10%20and%2011-5f6778?style=flat-square&labelColor=17181b" alt="Windows 10 and 11" />
+<img src="https://img.shields.io/badge/download-about%20550%20KB-5f6778?style=flat-square&labelColor=17181b" alt="Download of about 550 KB" />
+
+[Features](#features) &nbsp;|&nbsp; [Themes](#themes) &nbsp;|&nbsp; [Widgets](#widgets) &nbsp;|&nbsp; [Install](#install) &nbsp;|&nbsp; [Make your own theme](#make-your-own-theme) &nbsp;|&nbsp; [For developers](#for-developers)
+
+<a href="https://arkuzo.lol/app/"><img src="docs/hero.jpg" width="100%" alt="Arkuzo Space, a black hole in front of the Milky Way, with the clock, PC statistics, graphics card, weather and AI agents widgets" /></a>
+
 </div>
 
-<p align="center">
-  <img src="docs/hero.jpg" alt="Arkuzo Space, a black hole in front of the Milky Way, with the clock, PC statistics, graphics card, weather and AI agents widgets" width="100%" />
-</p>
-
----
-
-## Highlights
-
-| Feature | How Arkuzo Does It |
-|---|---|
-| **Single-EXE Setup** | `Arkuzo.exe` (about 500 KB) is its own installer: on a new PC it asks for a folder and downloads `WebView2Loader.dll`, `Microsoft.Web.WebView2.Core.dll`, and repo assets. If Arkuzo is already installed, it opens that one. |
-| **Zero-Lag Gaming** | Universal `requestAnimationFrame` freeze gate pauses animations when fullscreen games, borderless fullscreen apps, or maximized windows cover the screen (~0.02% 3D GPU) while keeping the static wallpaper visible. |
-| **Single Shared WebView2** | One shared `CoreWebView2Environment`; the Manager UI disposes its WebView2 controller when hidden to the system tray. |
-| **Desktop Widgets** | **Clock**, **PC statistics**, **Graphics card** (AMD, Intel, NVIDIA), **Weather** with the next hours, **AI agents** and **Music player** on *any* wallpaper, in ten styles, each freely resizable. The Widgets page shows them all with switches and a live preview. |
-| **A Theme per Display** | Give every monitor its own theme, or change themes by time, day and night, or shuffle. |
-| **Your Own Videos & Pictures** | Drop an mp4, webm, mov, mkv, jpg, png, webp, gif, avif or bmp file into the window and it becomes a wallpaper. |
-| **Quality & Battery** | High, Balanced or Low quality; on battery keep running, save power or pause. |
-| **English & German** | The window, the widgets and the tray menu follow the Windows language or your choice in Settings. |
-| **Widget Profiles** | Save whole layouts, switch between them, and share them as a small file. |
-| **Theme Rotation** | A new theme after a set time, or one for the day and one for the night, by the clock or by the real sunrise and sunset in your city. |
-| **Tray Controls** | Next theme, favorites, widget profiles, rotation and pause without opening the window. |
-| **Backup** | Settings, favorites, profiles and your own themes in one file, also for moving to a new PC. |
-| **Problem Reports** | Settings → Save report writes the log and PC details to a file, without your name, email address or location. Nothing is sent by itself. |
-| **Interactive Adjust Mode** | Drag widgets directly on your live desktop with snap guides and resize per widget: pull an edge for width or height, the corner or scroll wheel for the scale (`LayoutOverlayForm`). |
-| **Online Workshop** | One-click install/uninstall for optional themes (`Alpine Lake`, `Live Weather`, `Rhythm`, `Slot Canyon`, `Red Field`, `3 AM`, `El Silbón`) straight from GitHub `workshop/`, plus local HTML/WebGL/Octos folder import. |
-| **Real-Time Auto-Updater** | Low-resource 2-minute ETag polling (`If-None-Match` → `304 Not Modified`), top update banner, `CHANGELOG.md` modal, and tray notifications. |
-
----
-
-## Showcase
-
-### Library
-Switch themes with one click and change their options while you watch.
-
-<p align="center">
-  <img src="docs/library.jpg" alt="The library with the options of the chosen theme" width="92%" />
-</p>
-
-### Widgets
-Switch widgets on, pick one of ten looks and drag them into place in the preview.
-
-<p align="center">
-  <img src="docs/widgets.jpg" alt="The Widgets page with a live preview and the ten styles" width="92%" />
-</p>
-
-Obsidian Glass takes its tint from your wallpaper. The other nine looks bring their own material, from black gothic chrome to a Windows 95 window:
-
-<p align="center">
-  <img src="docs/looks.jpg" alt="Dark Gothic, Y2K Chrome, Kawaii Pastel, Cyberpunk HUD, CRT Terminal, Soft Cloud, Frutiger Aero, Neo-Brutalist and Retro 95" width="92%" />
-</p>
-
-### Workshop
-Install more themes from `workshop/` on GitHub, or add your own HTML, WebGL or Octos folder.
-
-<p align="center">
-  <img src="docs/workshop.jpg" alt="The Workshop page" width="92%" />
-</p>
-
-### Themes
+## Features
 
 <table>
   <tr>
-    <td width="50%">
-      <img src="wallpapers/Glasshouse/image.webp" alt="Glasshouse" />
-      <p align="center"><sub><b>Glasshouse</b> — built in</sub></p>
+    <td width="33%" valign="top">
+      <img src="docs/icons/games.svg" width="56" alt="" /><br />
+      <b>Still while you play</b><br />
+      Behind a game or a maximized window the wallpaper stops moving and uses 0% GPU.
     </td>
-    <td width="50%">
-      <img src="wallpapers/ArkuzoSpace/image.webp" alt="Arkuzo Space" />
-      <p align="center"><sub><b>Arkuzo Space</b> — built in</sub></p>
+    <td width="33%" valign="top">
+      <img src="docs/icons/widgets.svg" width="56" alt="" /><br />
+      <b>Seven widgets</b><br />
+      Clock, PC statistics, graphics card, weather, music, AI agents and a profile switcher, on every wallpaper.
     </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="workshop/EmberTide/image.webp" alt="Ember Tide" />
-      <p align="center"><sub><b>Ember Tide</b> — Workshop</sub></p>
-    </td>
-    <td width="50%">
-      <img src="workshop/LastTrain/image.webp" alt="Last Train" />
-      <p align="center"><sub><b>Last Train</b> — Workshop</sub></p>
+    <td width="33%" valign="top">
+      <img src="docs/icons/weather.svg" width="56" alt="" /><br />
+      <b>Your real weather</b><br />
+      Many themes follow the rain, snow, wind and daylight where you live.
     </td>
   </tr>
   <tr>
-    <td width="50%">
-      <img src="workshop/AlpineLake/image.webp" alt="Alpine Lake" />
-      <p align="center"><sub><b>Alpine Lake</b> — Workshop, follows your weather</sub></p>
+    <td valign="top">
+      <img src="docs/icons/displays.svg" width="56" alt="" /><br />
+      <b>A theme per display</b><br />
+      Give every monitor its own theme, or show one on all of them.
     </td>
-    <td width="50%">
-      <img src="wallpapers/LiveWeather/image.webp" alt="Live Weather" />
-      <p align="center"><sub><b>Live Weather</b> — built in, follows your weather</sub></p>
+    <td valign="top">
+      <img src="docs/icons/media.svg" width="56" alt="" /><br />
+      <b>Your videos and pictures</b><br />
+      Drop a file into the window and it becomes a wallpaper.
+    </td>
+    <td valign="top">
+      <img src="docs/icons/rotation.svg" width="56" alt="" /><br />
+      <b>Day and night</b><br />
+      Change themes after a set time, or at the sunrise and sunset in your city.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/icons/profiles.svg" width="56" alt="" /><br />
+      <b>Widget profiles</b><br />
+      Save whole layouts, switch with one click and share them as a small file.
+    </td>
+    <td valign="top">
+      <img src="docs/icons/battery.svg" width="56" alt="" /><br />
+      <b>Easy on the battery</b><br />
+      Choose the picture quality, and whether Arkuzo saves power or pauses on battery.
+    </td>
+    <td valign="top">
+      <img src="docs/icons/workshop.svg" width="56" alt="" /><br />
+      <b>Free Workshop</b><br />
+      Eleven more themes to add with one click, and room for your own.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/icons/install.svg" width="56" alt="" /><br />
+      <b>One small file</b><br />
+      <code>Arkuzo.exe</code> sets itself up, keeps itself up to date and can be removed in Windows Settings.
+    </td>
+    <td valign="top">
+      <img src="docs/icons/private.svg" width="56" alt="" /><br />
+      <b>No account</b><br />
+      Settings stay on your PC. A backup puts them and your own themes into one file.
+    </td>
+    <td valign="top">
+      <img src="docs/icons/build.svg" width="56" alt="" /><br />
+      <b>Made to be extended</b><br />
+      A theme is a folder with a web page in it: HTML, CSS, Canvas or WebGL.
     </td>
   </tr>
 </table>
 
----
+The app speaks English and German. The tray icon changes the theme, favorites and widget profile, or pauses everything, without opening the window.
 
-## Quick Start
+## Themes
 
-1. Download **`Arkuzo.exe`** from the [latest release](https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest).
-2. Double-click **`Arkuzo.exe`**.
-   - Choose a folder. The setup fetches the WebView2 runtime DLLs and the latest `ui/` + `wallpapers/` from `main`, copies `Arkuzo.exe` there and adds it to the Start menu. The downloaded file is no longer needed.
-   - To remove Arkuzo, open Windows Settings → Apps. Your settings and added wallpapers are kept unless you tick the box, and files that are not from Arkuzo are never touched.
-3. **Arkuzo Space** launches behind your desktop icons immediately, and Arkuzo sits quietly in your system tray.
+<p align="center">
+  <img src="docs/themes.webp" width="100%" alt="Ember Tide, Last Train, Storm Watch, Red Field, Slot Canyon and Arkuzo Space in motion" />
+</p>
 
-> **Requirements:** Windows 10/11, .NET Framework 4.8 (built into Windows), and Microsoft Edge WebView2 Runtime (pre-installed on Windows 11).
+Every theme has its own settings, and you see each change on the desktop while you make it.
 
----
+<p align="center">
+  <img src="docs/library.webp" width="100%" alt="The library with fourteen themes and the settings of Last Train" />
+</p>
 
-## Desktop Widgets & Adjust Mode
+### Built in
 
-Every wallpaper in Arkuzo—pre-installed, Workshop, or imported—supports optional **Desktop Widgets**:
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <a href="wallpapers/ArkuzoSpace/"><img src="wallpapers/ArkuzoSpace/image.webp" alt="Arkuzo Space" /></a>
+      <b>Arkuzo Space</b><br />
+      <sub>A black hole bends the Milky Way behind its glowing disk. Four scenes, each with its own view and sky.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <a href="wallpapers/Glasshouse/"><img src="wallpapers/Glasshouse/image.webp" alt="Glasshouse" /></a>
+      <b>Glasshouse</b><br />
+      <sub>An overgrown Victorian greenhouse above a flooded floor, in your light and your weather. The fountain can be switched off.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <a href="wallpapers/LiveWeather/"><img src="wallpapers/LiveWeather/image.webp" alt="Live Weather" /></a>
+      <b>Live Weather</b><br />
+      <sub>Above a sea of clouds, with the sunbeams, rain, snow and thunderstorms of your place.</sub>
+    </td>
+  </tr>
+</table>
 
-- **Clock**: Clean time & date typography with automatic left/center/right alignment based on screen position. Twenty clock styles, from thin and serif digits to a flip board, a dial and the time in words, with your color, 12 or 24 hours and an optional date.
-- **PC Statistics**: Native C# telemetry for CPU, RAM, GPU load & temperature, Network throughput, Disk free space, and optional Top Processes.
-- **Graphics card**: Load, memory, temperature, fan and power for AMD, Intel and NVIDIA. Values a card does not report are left out.
-- **AI agents**: Coding assistants that are running on this PC.
-- **Music player**: Current song with controls and lyrics.
-- **Profile switcher**: Your saved widget profiles as buttons on the desktop. A click changes to one, and the switcher stays where it is.
-- **Weather**: Current temperature, conditions, feels-like, wind, humidity, the day's high and low, and the next ten hours as a line with chance of rain, via Open-Meteo (30-min cache) with a built-in **City Search** and **Device Location** button.
+### In the Workshop
 
-Switch widgets on and off on the **Widgets** page and drag them into place in its preview, where they snap to the rim, the middle and each other, or click **Arrange on the desktop** to reveal your live desktop wallpaper with interactive drag bounds, snap guides, and resizing per widget. In both places, pull an edge to make a widget wider, narrower, taller or shorter; its contents rearrange to fit. The corner scales it, and a double-click on an edge brings back the usual shape. Click **Finish** to lock your layout.
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <a href="workshop/EmberTide/"><img src="workshop/EmberTide/image.webp" alt="Ember Tide" /></a>
+      <b>Ember Tide</b><br />
+      <sub>Breakers burst against sea stacks in a rainstorm. The glowing ring can beat with your music.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <a href="workshop/LastTrain/"><img src="workshop/LastTrain/image.webp" alt="Last Train" /></a>
+      <b>Last Train</b><br />
+      <sub>A red train crosses a snowy valley, from blue hour to a moonlit night or a snowstorm.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <a href="workshop/StormWatch/"><img src="workshop/StormWatch/image.webp" alt="Storm Watch" /></a>
+      <b>Storm Watch</b><br />
+      <sub>A huge storm cloud turns above the prairie. Grass and wind pump move with the real wind at your place.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <a href="workshop/AlpineLake/"><img src="workshop/AlpineLake/image.webp" alt="Alpine Lake" /></a>
+      <b>Alpine Lake</b><br />
+      <sub>A cabin on a mountain lake under your own sky, with rain, snow and storms.</sub>
+    </td>
+    <td valign="top">
+      <a href="workshop/SlotCanyon/"><img src="workshop/SlotCanyon/image.webp" alt="Slot Canyon" /></a>
+      <b>Slot Canyon</b><br />
+      <sub>One beam of sun crosses the sand like a sundial. At night the moon takes over.</sub>
+    </td>
+    <td valign="top">
+      <a href="workshop/RedField/"><img src="workshop/RedField/image.webp" alt="Red Field" /></a>
+      <b>Red Field</b><br />
+      <sub>Red spider lilies in dark mist, pale in the morning and almost black at night.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <a href="workshop/ThreeAM/"><img src="workshop/ThreeAM/image.webp" alt="3 AM" /></a>
+      <b>3 AM</b><br />
+      <sub>A sleeping city in the fog. One window after the other goes dark until only a few are left.</sub>
+    </td>
+    <td valign="top">
+      <a href="workshop/DrownedVillage/"><img src="workshop/DrownedVillage/image.webp" alt="Drowned Village" /></a>
+      <b>Drowned Village</b><br />
+      <sub>A bell tower stands in a still lake above its village. The bell strikes every full hour, if you let it.</sub>
+    </td>
+    <td valign="top">
+      <a href="workshop/Rhythm/"><img src="workshop/Rhythm/image.webp" alt="Rhythm" /></a>
+      <b>Rhythm</b><br />
+      <sub>Your music as light: a plasma ring or an aurora, in any colors you like.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <a href="workshop/ElSilbon/"><img src="workshop/ElSilbon/image.webp" alt="El Silbón" /></a>
+      <b>El Silbón</b><br />
+      <sub>The Whistler walks a maize field at night. A loud whistle means he is far away. When it grows faint, he is close.</sub>
+    </td>
+    <td valign="top">
+      <a href="workshop/DeadOak/"><img src="workshop/DeadOak/image.webp" alt="Dead Oak" /></a>
+      <b>Dead Oak</b><br />
+      <sub>A lantern swings from a dead oak. Each time the flame ducks, Slender Man is somewhere else, and nearer.</sub>
+    </td>
+    <td valign="top">
+      <a href="#make-your-own-theme"><img src="docs/icons/your-theme.svg" width="100%" alt="Your theme" /></a>
+      <b>Yours</b><br />
+      <sub>Any folder with an <code>index.html</code> works. <a href="#make-your-own-theme">See how</a></sub>
+    </td>
+  </tr>
+</table>
 
----
+Sounds in El Silbón, Dead Oak and Drowned Village can be switched off.
 
-## Real-Time Auto-Updater & Dev Mode
+## Widgets
 
-- **Background Checks**: Checks `VERSION` / `version.json` on GitHub every 2 minutes using HTTP `ETag` (`304 Not Modified` costs virtually zero bandwidth).
-- **Update UI**: Shows a persistent top update bar and a modal with `CHANGELOG.md` notes. Dismissing the modal hides it for the current session and re-surfaces it on restart.
-- **Local Development**: Launch with `.\run-dev.bat` (passes `--no-update`) so local edits and unpushed builds are never overwritten by an older GitHub release.
+<p align="center">
+  <img src="docs/widgets.webp" width="100%" alt="The Widgets page with a live preview, ten looks and the clock styles" />
+</p>
 
----
+| Widget | What it shows |
+|---|---|
+| **Clock** | Time and date in twenty styles, from thin digits to a flip board, a dial or the time in words |
+| **PC statistics** | Processor, memory, graphics, network and drives, and the busiest programs if you like |
+| **Graphics card** | Load, memory, temperature, fan and power for AMD, Intel and NVIDIA |
+| **Weather** | Now and the next ten hours, with the chance of rain |
+| **Music player** | The current song with controls and lyrics |
+| **AI agents** | Coding assistants that are running on this PC |
+| **Profile switcher** | Your saved layouts as buttons on the desktop |
 
-## Online Workshop
+Drag widgets into place in the preview, or choose **Arrange** to do it on the desktop itself. They snap to the edges, the middle and each other. Pull an edge to change the shape, or the corner to change the size.
 
-These themes come with the app:
+### Ten looks
 
-- [Glasshouse](wallpapers/Glasshouse/) — An overgrown Victorian greenhouse above a flooded floor. Light follows the clock and rain, snow, fog and storms follow your local weather, or set both yourself. The fountain can be switched off.
-- [Arkuzo Space](wallpapers/ArkuzoSpace/) — A black hole bends the Milky Way behind its glowing disk. Four scenes, each with its own view and sky.
-- [Live Weather](wallpapers/LiveWeather/) — Above a sea of clouds, with sunbeams, rain, snow and thunderstorms from your local weather.
+Obsidian Glass takes its tint from your wallpaper. The other nine bring their own material, from black gothic metal to a Windows 95 window.
 
-These can be added from the Workshop page ([`workshop/`](workshop/) in this repository):
+<p align="center">
+  <img src="docs/looks.jpg" width="100%" alt="Dark Gothic, Y2K Chrome, Kawaii Pastel, Cyberpunk HUD, CRT Terminal, Soft Cloud, Frutiger Aero, Neo-Brutalist and Retro 95" />
+</p>
 
-- [Alpine Lake](workshop/AlpineLake/) — A cabin on a mountain lake. Sky, light, rain, snow and storms follow your local weather, or set them yourself.
-- [Ember Tide](workshop/EmberTide/) — Breakers burst against sea stacks and waterfalls run down a basalt cliff in a rainstorm, at first light or under the moon. The glowing ring can beat with your music or be switched off.
-- [Last Train](workshop/LastTrain/) — A red train crosses a snowy alpine valley. Light and weather can follow your day, from blue hour to a moonlit night or a snowstorm.
-- [Rhythm](workshop/Rhythm/) — Bass, mids and highs shape a plasma ring or an aurora over a dark horizon, in any colors you like.
-- [Slot Canyon](workshop/SlotCanyon/) — A narrow sandstone canyon with one beam of sun that crosses the sand like a sundial. At night the moon takes over.
-- [Red Field](workshop/RedField/) — Red spider lilies in dark mist. Gusts run through the field, petals drift by, and the light follows your day: pale in the morning, almost black at night.
-- [3 AM](workshop/ThreeAM/) — A sleeping city in the fog, seen from a dark room high above it. A slow camera moves past the towers, and the fog rises and sinks along their walls. In the evening the windows light up, then go dark one after the other until only a few are left at three.
-- [Drowned Village](workshop/DrownedVillage/) — An old bell tower stands in a still mountain lake, with the roofs of its village under the water. Fog drifts by, and every full hour the bell strikes and rings spread across the lake. The bell can be turned off.
-- [Storm Watch](workshop/StormWatch/) — A huge storm cloud turns slowly above the prairie, with lightning glowing inside it. The grass bends and the wind pump turns with the real wind at your place.
-- [El Silbón](workshop/ElSilbon/) — The Whistler of the Venezuelan plains walks a maize field at night. A loud whistle means he is far away. When it grows faint, he is close. The whistle can be switched off.
-- [Dead Oak](workshop/DeadOak/) — A storm lantern swings from a dead oak deep in the forest. Each time the flame ducks, Slender Man is somewhere else, and nearer. The forest sounds can be switched off.
+## Install
 
-Themes that do not come from this repository can only load common fonts and libraries, unless you switch on **Allow internet access** for them.
+1. Download [**Arkuzo.exe**](https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest/download/Arkuzo.exe) and open it.
+2. Choose a folder. Arkuzo downloads what it needs, adds itself to the Start menu and starts. You can delete the downloaded file afterwards.
+3. Pick a theme. When you close the window, Arkuzo stays in the tray.
 
-To add a new theme to the Workshop, drop a folder containing `index.html`, `octos.json`, and a preview (`image.webp` or `image.png`) into `workshop/` and push to `main`.
+> [!NOTE]
+> Arkuzo is not signed yet, so Windows may show a warning on the first start. **More info**, then **Run anyway** opens it.
 
----
+**You need** Windows 10 or 11, .NET Framework 4.8 and the Microsoft Edge WebView2 Runtime. Windows 11 already has both.
 
-## Creating Custom Themes
+**Updates** arrive by themselves, and you decide when to install them. Under **Settings**, choose the channel: **Main** is stable, **Beta** gets new features first.
 
-Any HTML, CSS, Canvas, or WebGL folder with an `index.html` and optional `octos.json` can be added by dropping the folder or a `.zip` of it onto the Arkuzo window, or via **Workshop → Add folder**. The library follows changes on disk, so no restart is needed. Windows blocks drag and drop while Arkuzo runs as administrator.
+**To remove it**, open Windows Settings, then Apps. Your settings and added wallpapers stay unless you tick the box.
 
-### `octos.json` Example
+**What goes online:** Arkuzo asks GitHub for updates and Workshop themes. Weather comes from Open-Meteo, for the city you enter or an approximate place found through your internet address. The music player looks up covers and lyrics by song title.
+
+## Workshop
+
+<p align="center">
+  <img src="docs/workshop.webp" width="100%" alt="The Workshop page with themes to install" />
+</p>
+
+Install a theme with one click, or add your own files:
+
+- **Videos:** mp4, mov, webm, mkv
+- **Pictures:** jpg, png, webp, gif, avif, bmp
+- **Theme folders:** HTML, WebGL or Octos, as a folder or a `.zip`
+
+Themes from elsewhere can only load common fonts and libraries, unless you switch on **Allow internet access** for them.
+
+## Make your own theme
+
+1. Make a folder with an `index.html`. Canvas, WebGL and plain CSS all work.
+2. Drop the folder into the Arkuzo window. While you edit the files, the library follows.
+3. Add an `octos.json` for a name, a preview picture and settings. Arkuzo turns every option into a control.
 
 ```json
 {
   "name": "My Theme",
-  "author": "YourName",
+  "author": "Your name",
   "version": "1.0.0",
-  "audio": true,
-  "description": "Custom WebGL or Canvas wallpaper.",
+  "description": "What moves, and what it reacts to.",
   "entry": "index.html",
   "image": "image.png",
+  "audio": true,
   "options": {
-    "accent": { "type": "color", "label": "Accent Color", "value": "#38bdf8" },
+    "accent": { "type": "color", "label": "Accent color", "value": "#c3cad8" },
     "speed": { "type": "range", "label": "Speed", "min": 0, "max": 100, "step": 5, "value": 50 }
   }
 }
 ```
 
-### `window.arkuzo` JS Bridge API
+> [!TIP]
+> Windows blocks drag and drop while Arkuzo runs as administrator. Use **Workshop**, then **Add folder** instead.
 
-| Method | Payload |
+To share a theme with everyone, open a pull request that adds its folder to [`workshop/`](workshop/), with a preview named `image.webp` or `image.png`.
+
+<details>
+<summary><b>What a theme can read: <code>window.arkuzo</code></b></summary>
+
+<br />
+
+| Call | What your function gets |
 |---|---|
-| `window.arkuzo.onTelemetry(fn)` | `{ host, cpuName, cpu, memUsed, memTotal, gpu: { name, load, temp, memUsed, memTotal }, disks, down, up, uptime, top }` |
-| `window.arkuzo.onAudio(fn)` | `{ active, bass, mid, treble, peak, bands }` (64 FFT bands, enabled when `"audio": true` in `octos.json`, or while a checkbox is on when it names that option, as in `"audio": "pulse"`) |
-| `window.arkuzo.onOverlay(fn)` | Universal widget visibility, normalized positions, scales, glass opacity, and weather location |
-| `window.arkuzo.onPause(fn)` | `boolean` — `true` when paused for fullscreen/maximized apps |
-| `window.arkuzo.onIdle(fn)` | `boolean` — `true` during user idle state |
-| `window.arkuzo.getOptions()` | Current `octos.json` option values |
-| `window.octos.UserOptions` | Octos compatibility shim (`on('load' \| 'change', fn)`, `requestOptions()`) |
+| `arkuzo.onAudio(fn)` | `{ active, level, bass, mid, treble, beat, bands, wave }` with 16 frequency bands. Needs `"audio": true`, or the name of a checkbox option that turns it on, as in `"audio": "pulse"` |
+| `arkuzo.onTelemetry(fn)` | `{ cpuName, cpu, memUsed, memTotal, gpu, disks, down, up, uptime, top, agents }`, where `gpu` is `{ name, load, memUsed, memTotal, temp, power, fan, clock }` |
+| `arkuzo.onPause(fn)` | `true` while the wallpaper is covered or paused |
+| `arkuzo.onIdle(fn)` | `true` while nobody uses the PC |
+| `arkuzo.onOverlay(fn)` | Which widgets are on, and where |
+| `arkuzo.getOptions()` | Returns the current values from `octos.json` |
 
----
+Themes made for Octos work too: `new octos.UserOptions()` with `on('load', fn)`, `on('change', fn)` and `requestOptions()`.
 
-## Building from Source
+</details>
 
-Requires Windows 10/11 with .NET Framework 4.8 (`csc.exe` built into Windows):
+## For developers
 
-```powershell
-# Fetch WebView2 NuGet dependencies (if missing) and compile Arkuzo.exe
-.\build.ps1
-
-# Run locally without auto-updater overwriting dev builds
-.\run-dev.bat
-```
-
-### Publishing a Release
+Arkuzo is a small C# program on .NET Framework 4.8 that draws web pages behind the desktop icons with WebView2. All wallpapers share one browser environment, and the app window gives its memory back when it closes to the tray.
 
 ```powershell
-.\release.ps1 -Version "1.8.1" -Notes @("New feature or fix", "Another improvement")
+.\build.ps1      # builds Arkuzo.exe with the compiler that comes with Windows
+.\run-dev.bat    # starts it without updates, so your changes stay
+.\tests\run.ps1  # runs the tests
 ```
 
-### Project Structure
+<details>
+<summary><b>Folders</b></summary>
 
-```text
-arkuzo-wallpaper-app/
-├── src/                    # C# 5.0 native engine (WallpaperHost, ManagerForm, LayoutOverlayForm, Telemetry, AudioCapture, AutoUpdater, WorkshopService, LocationService, Bootstrap)
-├── ui/                     # Manager window (index.html, app.js, style.css) + Shadow DOM widget overlay (overlay.js)
-├── wallpapers/             # Themes that come with the app (ArkuzoSpace, Glasshouse, LiveWeather)
-├── workshop/               # Workshop themes (AlpineLake, DeadOak, DrownedVillage, ElSilbon, EmberTide, LastTrain, RedField, Rhythm, SlotCanyon, StormWatch, ThreeAM)
-├── assets/                 # Silver Arkuzo icon & logo
-├── build.ps1               # Compiles Arkuzo.exe via csc.exe
-├── run-dev.bat             # Launches Arkuzo.exe --no-update
-└── release.ps1             # Bumps VERSION/version.json, builds Arkuzo.exe, packages dist/Arkuzo-win-x64.zip
+<br />
+
+| Path | What is in it |
+|---|---|
+| `src/` | The Windows program |
+| `ui/` | The app window and the widgets |
+| `wallpapers/` | The three built-in themes |
+| `workshop/` | Themes to install from the Workshop page |
+| `assets/` | Icon and logo |
+| `tests/` | Tests for the program and the themes |
+| `docs/` | Pictures for this page |
+
+</details>
+
+<details>
+<summary><b>Publish a version</b></summary>
+
+<br />
+
+```powershell
+.\release.ps1 -Version x.y.z -Channel beta -Notes "What is new", "What is fixed"
 ```
+
+This sets the version, builds `Arkuzo.exe` and packs the zip. Add the notes to `CHANGELOG.md`, commit and push. Installed copies compare version numbers, so every release needs a higher one. The full rules are in [AGENTS.md](AGENTS.md).
+
+</details>
+
+Found a problem? **Settings**, then **Save report** writes a file without your name or location. Attach it to a [new issue](https://github.com/arkuzodev/arkuzo-wallpaper-app/issues/new). What changed in each version is in the [changelog](CHANGELOG.md).
