@@ -7,8 +7,8 @@
     'Clear': {cover:.40, top:620, relief:620, tower:500, deck:0, grey:0, rain:0, snow:0, fog:.04, storm:0, wind:.5},
     'Partly cloudy': {cover:.62, top:760, relief:800, tower:1300, deck:.12, grey:.08, rain:0, snow:0, fog:.08, storm:0, wind:.8},
     'Cloudy': {cover:.95, top:1050, relief:760, tower:900, deck:.62, grey:.62, rain:0, snow:0, fog:.16, storm:0, wind:.8},
-    'Rain': {cover:.98, top:760, relief:900, tower:1100, deck:.95, grey:.90, rain:.85, snow:0, fog:.32, storm:0, wind:1.05},
-    'Thunderstorm': {cover:.94, top:640, relief:1050, tower:2100, deck:.86, grey:.94, rain:1.1, snow:0, fog:.24, storm:1, wind:1.8},
+    'Rain': {cover:.98, top:760, relief:900, tower:1100, deck:.95, grey:.90, rain:.85, snow:0, fog:.20, storm:0, wind:1.05},
+    'Thunderstorm': {cover:.94, top:640, relief:1050, tower:2100, deck:.86, grey:.94, rain:1.1, snow:0, fog:.13, storm:1, wind:1.8},
     'Snow': {cover:1, top:1120, relief:720, tower:700, deck:.72, grey:.72, rain:0, snow:.85, fog:.34, storm:0, wind:.6},
     'Fog': {cover:1, top:1600, relief:560, tower:420, deck:.30, grey:.72, rain:0, snow:0, fog:1, storm:0, wind:.35}
   };

@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.13.4] - 2026-12-27
+- Live Weather has a real night sky: the Milky Way, twinkling stars, a falling star now and then, and the moon in its phase of tonight. Storms at night are no longer nearly black, rainy days have more depth, clear days get thin high clouds, and the shadows on the clouds are smooth
+- New Workshop theme Dead Air: a valley of power lines at night, and one pylon too many. Siren Head comes nearer, step by thundering step; choose a dry night, heavy rain or a thunderstorm. The sounds can be switched off
+- New Workshop theme Forlorn Hope: a trench above a war torn beach, and a castle on a white cliff that nobody reaches. The trench and the war can be switched off
+- The music player is on the desktop only while music plays
+
 ## [1.13.3] - 2026-12-26
 - Arkuzo now comes with three themes: Arkuzo Space, Glasshouse and Live Weather
 - Ember Tide and Last Train are Workshop themes now. If you already have them, they stay in your library with your settings

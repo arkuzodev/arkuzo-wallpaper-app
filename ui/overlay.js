@@ -776,9 +776,9 @@
     clockSlot.hidden = !ovCfg.showClock;
     pcSlot.hidden = !ovCfg.showPc;
     weatherSlot.hidden = !ovCfg.showWeather;
-    musicSlot.hidden = !ovCfg.showMusic;
-    if (ovCfg.showMusic && !music && window.createGalaxyMusic) music = window.createGalaxyMusic(shadow, musicSlot);
+    if (ovCfg.showMusic && !music && window.createGalaxyMusic) music = window.createGalaxyMusic(shadow, musicSlot, applyLayout);
     if (music) music.configure(ovCfg);
+    musicSlot.hidden = !ovCfg.showMusic || !music || music.resting();
     agentsSlot.hidden = !ovCfg.showAgents;
     gpuSlot.hidden = !ovCfg.showGpu;
     profilesSlot.hidden = !ovCfg.showProfiles;

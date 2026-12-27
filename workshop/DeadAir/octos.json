@@ -1,0 +1,17 @@
+{
+  "name": "Dead Air",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "description": "A valley of power lines at night, and one pylon too many. He takes about ten minutes to reach you, step by thundering step, and repeats what he has heard on the way. Choose a dry night, heavy rain or a thunderstorm. No jump scares.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "weather": { "type": "select", "label": "Weather", "options": ["Normal", "Heavy Rain", "Heavy Thunderstorm"], "value": "Normal" },
+    "sound": { "type": "checkbox", "label": "Siren, Footsteps & Weather Sounds", "value": true },
+    "volume": { "type": "range", "label": "Sound Volume", "min": 0, "max": 100, "step": 5, "value": 50 },
+    "approach": { "type": "range", "label": "Minutes Until He Is Beside You", "min": 6, "max": 60, "step": 1, "value": 10 },
+    "wind": { "type": "range", "label": "Wind", "min": 0, "max": 100, "step": 5, "value": 45 },
+    "fog": { "type": "range", "label": "Fog", "min": 0, "max": 100, "step": 5, "value": 45 },
+    "fps": { "type": "range", "label": "Frame Rate", "min": 24, "max": 120, "step": 6, "value": 48 }
+  }
+}

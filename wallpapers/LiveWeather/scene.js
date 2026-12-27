@@ -10,14 +10,15 @@
   // zenith, horizon, glow around the sun, light on the clouds, light of the open sky, colour far below
   const LIGHTS = {
     morning: {zen:[.16,.34,.74], hor:[.95,.74,.62], glow:[1.7,.95,.55], sun:[2.5,1.65,1.02], amb:[.24,.31,.54], ground:[.34,.36,.48], stars:0, expo:.70, disc:1, rays:.7, at:dir(-21,8.5)},
-    midday:  {zen:[.09,.28,.74], hor:[.58,.78,1.0], glow:[.80,.82,.80], sun:[2.15,2.04,1.84], amb:[.25,.38,.66], ground:[.16,.30,.46], stars:0, expo:.64, disc:0, rays:.15, at:dir(-48,42)},
+    midday:  {zen:[.050,.190,.62], hor:[.44,.67,.96], glow:[.80,.82,.80], sun:[2.42,2.22,1.90], amb:[.135,.235,.47], ground:[.16,.30,.46], stars:0, expo:.60, disc:0, rays:.15, at:dir(-62,27)},
     evening: {zen:[.10,.14,.40], hor:[.92,.40,.24], glow:[2.0,.72,.24], sun:[2.7,1.02,.40], amb:[.20,.19,.38], ground:[.22,.14,.24], stars:0, expo:.80, disc:1, rays:1, at:dir(11,4.6)},
-    night:   {zen:[.006,.012,.036], hor:[.026,.048,.095], glow:[.075,.105,.17], sun:[.23,.31,.48], amb:[.028,.045,.095], ground:[.010,.018,.036], stars:1, expo:1.45, disc:1, rays:.4, at:dir(-15,8.8)}};
+    night:   {zen:[.0022,.0038,.0098], hor:[.0098,.0168,.0300], glow:[.040,.054,.078], sun:[.27,.32,.42], amb:[.022,.033,.062], ground:[.007,.012,.022], stars:1, expo:1.45, disc:1, rays:.4, at:dir(-15,8.8)}};
   const VEC = ['zen','hor','glow','sun','amb','ground','at'], NUM = ['stars','expo','disc','rays'];
   const canvas = document.querySelector('canvas'), gl = canvas.getContext('webgl2', {alpha:false, antialias:false, depth:false, stencil:false, powerPreference:'default'});
   let ready = false, paused = false, idle = false, epoch = 0, timer = 0, frame = 0, previous = 0, deadline = 0, clock = 0, time = 0;
   let P = {}, noise2, noise3, few, seas = [], rays, crop = [0,0,1,1], cell = 0, turn = 0, moved = [0,0], boltBuf, boltVao, boltCount = 0;
-  let goal = null, W = null, sun = null, run = [0,0], drift = [0,0], strikes = [], wait = 3, flash = 0, strike = [0,8000,1500,1], bolts = false;
+  let goal = null, W = null, sun = null, run = [0,0], drift = [0,0], strikes = [], wait = 3, flash = 0, strike = [0,8000,1500,1], bolts = false, fall = 25, fallAt = .5;
+  const STARS = 9000;
 
   const fallback = () => { canvas.style.display = 'none'; };
   function program(name, fragment, vertex = G.QUAD) {
@@ -123,19 +124,23 @@
     blend(1 - Math.exp(-dt / 2.5));
     const w = wind(); for (let i = 0; i < 2; i++) { const d = W.wind * w[i] * dt; run[i] += d; drift[i] += d * DRIFT; moved[i] += d * DRIFT; }
     thunder(dt); clouds();
+    if (sun.stars > .9 && (fall -= dt) < -.8) { fall = 25 + Math.random() * 60; fallAt = .2 + .55 * Math.random(); }      // seconds to the next falling star
     if ((clock += dt) > 30) { clock = 0; plan(); }
   }
 
   function draw() {
-    const g = W.grey, dark = 1 - .42 * Math.min(1, W.storm) - .34 * Math.min(1, W.rain), lum = c => c[0] * .25 + c[1] * .6 + c[2] * .15, grey = (c, t, k) => mixed(c, times(t, lum(c) * k), g);
-    const nightly = sun.stars, tint = mixed([.80,1,1.26], [.70,.97,1.55], nightly), amb = times(grey(sun.amb, tint, 1.15), dark), zen = times(grey(sun.zen, tint, 1.1), dark), hor = times(grey(sun.hor, tint, .72), dark), direct = (1 - .86 * g) * (1 - .55 * Math.min(1, W.storm));
-    const fogCol = mixed(hor, times(amb, 1.1), .45 + .3 * g), F = times([.78,.88,1.18], flash * (1.6 - .5 * nightly)), sd = norm(sun.at), shafts = sun.rays * (1 - g) * (.6 + W.fog);
-    const all = {uTime:time, uWind:times(wind(), W.wind), uRun:run, uSize:[canvas.width, canvas.height], uCrop:crop, uAmb:amb, uSun:times(sun.sun, direct), uFlash:F, uFogCol:fogCol, uGlow:times(sun.glow, 1 - .8 * g), uSunDir:sd, uHaze:Math.min(1.2, W.fog), uGrey:g, uZen:zen, uHor:hor, uGround:times(grey(sun.ground, tint, .9), dark), uRain:Math.min(1.3, W.rain), uSnowy:Math.min(1.3, W.snow), uStars:nightly * (1 - g), uStrike:strike, uExpo:sun.expo, uDisc:sun.disc * (1 - g), uShafts:shafts};
+    const g = W.grey, nightly = sun.stars, dark = 1 - (.26 * Math.min(1, W.storm) + .20 * Math.min(1, W.rain)) * (1 - .8 * nightly), lum = c => c[0] * .25 + c[1] * .6 + c[2] * .15, grey = (c, t, k) => mixed(c, times(t, lum(c) * k), g);
+    const tint = mixed([.80,1,1.26], [.70,.97,1.55], nightly), amb = times(grey(sun.amb, tint, 1.15), dark), zen = times(grey(sun.zen, tint, 1.1), dark), hor = times(grey(sun.hor, tint, .72), dark), direct = (1 - .76 * g) * (1 - .25 * Math.min(1, W.storm));
+    // the moon as it stands tonight, "Starry Night" always has a thin one. Without moonlight the stars take over.
+    const phase = cfg.weatherMode === 'Starry Night' ? .115 : ((Date.now() / 864e5 - 10962.76) / 29.530588) % 1, full = .5 - .5 * Math.cos(2 * Math.PI * phase), moonlight = 1 - nightly * .48 * (1 - full);
+    const fogCol = mixed(hor, times(amb, 1.1), .45 + .3 * g), F = times([.78,.88,1.18], flash * (1.6 - 1.05 * nightly)), sd = norm(sun.at), shafts = sun.rays * (1 - g) * (.6 + W.fog);
+    const all = {uTime:time, uWind:times(wind(), W.wind), uRun:run, uSize:[canvas.width, canvas.height], uCrop:crop, uAmb:amb, uSun:times(sun.sun, direct * moonlight), uFlash:F, uFogCol:fogCol, uGlow:times(sun.glow, (1 - .8 * g) * (1 - nightly * .7 * (1 - full))), uSunDir:sd, uHaze:Math.min(1.2, W.fog), uGrey:g, uZen:zen, uHor:hor, uGround:times(grey(sun.ground, tint, .9), dark), uRain:Math.min(1.3, W.rain), uSnowy:Math.min(1.3, W.snow), uStars:nightly * (1 - g), uStrike:strike, uExpo:sun.expo * (1 + .55 * g * nightly) * (1 - .8 * Math.min(1, W.rain) * sd[2] * (1 - nightly)), uDisc:sun.disc * (1 - g), uShafts:shafts, uPhase:phase, uClearSky:1 - .62 * full, uVeil:Math.max(0, 1 - 1.5 * g) * (.55 - .33 * nightly), uGain:nightly * (1 - g) * (1.2 - .45 * full), uFall:[fallAt, .95, Math.min(1, -fall * 2.4), fall < 0 ? Math.max(0, 1 + fall * 1.3) : 0]};
     const sea = seas[0];
     gl.disable(gl.BLEND);
     if (shafts > .01) { into(rays); use('rays', all, {uA:sea}); quad(); }
     into(null); use('main', all, {uA:sea, uZ:sea.z, uN:noise2, uRays:rays}); quad();
     gl.enable(gl.BLEND);
+    if (all.uGain > .02) { gl.blendFunc(gl.ONE, gl.ONE); const loc = use('star', all, {uA:sea, uN:noise2}); gl.uniform1i(loc('uCount'), STARS); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, STARS + 1); }
     if (bolts && flash > .02) { gl.blendFunc(gl.ONE, gl.ONE); use('bolt', {uCrop:crop, uCol:times([.86,.90,1.25], Math.min(1.5, flash)), uFar:strike[1]}, {uA:sea, uZ:sea.z}); gl.bindVertexArray(boltVao); gl.drawArrays(gl.TRIANGLES, 0, boltCount); gl.bindVertexArray(null); }
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const bits = (kind, count, amount) => { if (amount < .02) return; const loc = use('bit', {...all, uAmount:Math.min(1, amount)}, {uN:noise2}); gl.uniform1i(loc('uKind'), kind); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count); };
@@ -188,7 +193,7 @@
     epoch++;
     try {
       if (!gl.getExtension('EXT_color_buffer_float')) throw Error('no float pictures'); P = {}; few = rays = null; seas = [];
-      program('n2', G.NOISE2); program('n3', G.NOISE3); program('cloud', G.CLOUD); program('merge', G.MERGE); program('rays', G.RAYS); program('main', G.MAIN); program('bolt', G.BOLTF, G.BOLT); program('bit', G.BITF, G.BIT); check();
+      program('n2', G.NOISE2); program('n3', G.NOISE3); program('cloud', G.CLOUD); program('merge', G.MERGE); program('rays', G.RAYS); program('main', G.MAIN); program('star', G.STARF, G.STAR); program('bolt', G.BOLTF, G.BOLT); program('bit', G.BITF, G.BIT); check();
       gl.disable(gl.DITHER); sizeCanvas();
       noise2 = target(512, 512, gl.RGBA8, true, true); into(noise2); use('n2'); quad(); gl.bindTexture(gl.TEXTURE_2D, noise2.id); gl.generateMipmap(gl.TEXTURE_2D);
       const N = 80; noise3 = {id:gl.createTexture(), kind:gl.TEXTURE_3D}; gl.bindTexture(gl.TEXTURE_3D, noise3.id); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RG8, N, N, N);

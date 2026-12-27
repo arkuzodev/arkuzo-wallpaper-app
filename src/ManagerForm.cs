@@ -957,6 +957,7 @@ namespace Arkuzo
             if (_adjusting != null) return;
             _watcher.SuppressPause = true;
             _watcher.CheckNow();
+            _host.SetArranging(true);
             _host.RequestWidgetBounds();
             Hide();
             _winWidgets.BindRunningPinnedWindows();
@@ -1108,6 +1109,7 @@ namespace Arkuzo
             layoutForm.FormClosed += delegate
             {
                 _adjusting = null;
+                _host.SetArranging(false);
                 _host.WidgetBoundsUpdated -= boundsHandler;
                 _winWidgets.ExternalWindowDropped -= extDropHandler;
                 _winWidgets.PinnedWindowClosed -= extClosedHandler;

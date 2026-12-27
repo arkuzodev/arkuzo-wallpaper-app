@@ -68,5 +68,20 @@ with sync_playwright() as pw:
  p.wait_for_timeout(1200)
  assert p.evaluate('out.length') == 0
  assert not errors, errors
+ # Without music there is no player on the desktop, only while widgets are arranged and in the preview of the app.
+ shown = lambda: p.evaluate("document.querySelector('#np') ? 1 : [...document.querySelectorAll('*')].some(e => e.shadowRoot?.querySelector('#np')?.offsetWidth > 0)")
+ p.evaluate('track.media.status="paused";configure({showMusic:true});emit(track)')
+ p.evaluate('track.media.status="playing";emit(track)'); assert shown()
+ p.evaluate('track.media.status="paused";emit(track)'); p.wait_for_timeout(4000); assert shown(), 'a short pause keeps it'
+ p.evaluate('track.media.status="playing";emit(track)'); p.wait_for_timeout(6000); assert shown(), 'music again keeps it'
+ p.evaluate('track.media.status="paused";emit(track);out=[]'); p.wait_for_timeout(9200); assert not shown(), 'gone after a stop'
+ assert p.evaluate("out.filter(m => m.type === 'widgetBounds').at(-1).bounds.music.visible") is False
+ p.evaluate('emit({type:"arranging",on:true})'); assert shown(), 'there while arranging'
+ p.evaluate('emit({type:"arranging",on:false})'); p.wait_for_timeout(9200); assert not shown()
+ p.evaluate('emit(track);emit({type:"musicState",media:null})'); assert not shown(), 'paused music does not bring it back'
+ p.evaluate('track.media.status="playing";emit(track)'); assert shown(), 'back with the music'
+ p.evaluate('configure({showMusic:false})'); assert not shown()
+ p.evaluate('emit({type:"musicState",media:null});configure({showMusic:true,musicAlways:true})'); assert shown(), 'the preview always has it'
+ assert not errors, errors
  print("Galaxy Music passed")
  b.close()

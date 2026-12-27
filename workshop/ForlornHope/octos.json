@@ -1,0 +1,79 @@
+{
+  "name": "Forlorn Hope",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "description": "A trench above a war torn beach, and a castle on a white cliff that nobody reaches. Breakers roll in, fires smoke in the real wind, light falls through the clouds. The war can be switched off.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "war": {
+      "type": "checkbox",
+      "label": "Trench & War Details",
+      "value": true
+    },
+    "time": {
+      "type": "select",
+      "label": "Light",
+      "options": [
+        "Day",
+        "Dusk",
+        "Night",
+        "Auto (Clock)"
+      ],
+      "value": "Day"
+    },
+    "wind": {
+      "type": "select",
+      "label": "Wind",
+      "options": [
+        "Auto (Live)",
+        "Breeze",
+        "Strong",
+        "Storm"
+      ],
+      "value": "Auto (Live)"
+    },
+    "location": {
+      "type": "location",
+      "label": "Location",
+      "value": ""
+    },
+    "waves": {
+      "type": "range",
+      "label": "Waves",
+      "min": 20,
+      "max": 150,
+      "step": 10,
+      "value": 100
+    },
+    "camera": {
+      "type": "range",
+      "label": "Camera Movement",
+      "min": 0,
+      "max": 150,
+      "step": 10,
+      "value": 100
+    },
+    "sound": {
+      "type": "checkbox",
+      "label": "Sound",
+      "value": false
+    },
+    "volume": {
+      "type": "range",
+      "label": "Volume",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 50
+    },
+    "fps": {
+      "type": "range",
+      "label": "Frame Rate",
+      "min": 24,
+      "max": 120,
+      "step": 6,
+      "value": 48
+    }
+  }
+}
