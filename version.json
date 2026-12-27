@@ -1,11 +1,9 @@
 {
-    "version":  "1.14.4",
-    "date":  "2026-12-27",
-    "notes":  [
-                  "Live Weather: a real night sky with Milky Way, stars and tonight\u0027s moon, better storms and rain",
-                  "New Workshop themes: Dead Air and Forlorn Hope",
-                  "The music player is on the desktop only while music plays"
-              ],
-    "downloadUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
-    "releaseUrl":  "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
+  "version": "1.14.5",
+  "date": "2026-12-27",
+  "notes": [
+    "New Workshop theme: Cold Can, a 3D energy drink can in a splash of its own drink. Four cans, five kinds of background"
+  ],
+  "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
+  "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
 }

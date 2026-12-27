@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.14.5] - 2026-12-27 (Beta)
+- Same as 1.13.5 on Main: the Workshop theme Cold Can
+
+## [1.13.5] - 2026-12-27
+- New Workshop theme Cold Can: an energy drink can in 3D, floating in a frozen splash of its own drink with rock, ice or blueberries and coconut around it. Choose between four cans and five kinds of background. Made by a fan, not connected with the brands
+
 ## [1.14.4] - 2026-12-27 (Beta)
 - Same as 1.13.4 on Main: a real night sky for Live Weather, the Workshop themes Dead Air and Forlorn Hope, the music player only while music plays
 
