@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <defs>
+    <linearGradient id="install-tile" x1="48" y1="2" x2="48" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#26282d"/>
+      <stop offset="100%" stop-color="#0c0d0f"/>
+    </linearGradient>
+    <linearGradient id="install-rim" x1="48" y1="2" x2="48" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="install-silver" x1="48" y1="22" x2="48" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#aeb6c6"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="92" height="92" rx="22" fill="url(#install-tile)"/>
+  <rect x="2.5" y="2.5" width="91" height="91" rx="21.5" fill="none" stroke="url(#install-rim)" stroke-width="1"/>
+  <path fill="url(#install-silver)" fill-opacity="0.45" d="M 24 58 A 3.5 3.5 0 0 1 31 58 L 31 62.4 A 2 2 0 0 0 33 64.4 L 63 64.4 A 2 2 0 0 0 65 62.4 L 65 58 A 3.5 3.5 0 0 1 72 58 L 72 67.5 A 4 4 0 0 1 68 71.5 L 28 71.5 A 4 4 0 0 1 24 67.5 Z"/>
+  <path fill="url(#install-silver)" d="M 43 27 A 2.5 2.5 0 0 1 45.5 24.5 L 50.5 24.5 A 2.5 2.5 0 0 1 53 27 L 53 43.5 L 61.5 43.5 A 2.2 2.2 0 0 1 63.06 47.26 L 49.56 60.76 A 2.2 2.2 0 0 1 46.44 60.76 L 32.94 47.26 A 2.2 2.2 0 0 1 34.5 43.5 L 43 43.5 Z"/>
+</svg>

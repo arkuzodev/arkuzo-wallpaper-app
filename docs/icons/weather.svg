@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <defs>
+    <linearGradient id="weather-tile" x1="48" y1="2" x2="48" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#26282d"/>
+      <stop offset="100%" stop-color="#0c0d0f"/>
+    </linearGradient>
+    <linearGradient id="weather-rim" x1="48" y1="2" x2="48" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="weather-silver" x1="48" y1="22" x2="48" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#aeb6c6"/>
+    </linearGradient>
+    <mask id="weather-sun-mask">
+      <rect x="0" y="0" width="96" height="96" fill="#ffffff"/>
+      <path d="M 32 70.5 A 9 9 0 0 1 30.03 52.73 A 13 13 0 0 1 55.97 52.55 A 9 9 0 0 1 55 70.5 Z" fill="#000000" stroke="#000000" stroke-width="6" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect x="2" y="2" width="92" height="92" rx="22" fill="url(#weather-tile)"/>
+  <rect x="2.5" y="2.5" width="91" height="91" rx="21.5" fill="none" stroke="url(#weather-rim)" stroke-width="1"/>
+  <g fill="url(#weather-silver)" fill-opacity="0.45" mask="url(#weather-sun-mask)">
+    <circle cx="57.5" cy="41.5" r="8.5"/>
+    <rect x="55.9" y="25.5" width="3.2" height="4.5" rx="1.6"/>
+    <rect x="55.9" y="25.5" width="3.2" height="4.5" rx="1.6" transform="rotate(45 57.5 41.5)"/>
+    <rect x="55.9" y="25.5" width="3.2" height="4.5" rx="1.6" transform="rotate(90 57.5 41.5)"/>
+    <rect x="55.9" y="25.5" width="3.2" height="4.5" rx="1.6" transform="rotate(135 57.5 41.5)"/>
+    <rect x="55.9" y="25.5" width="3.2" height="4.5" rx="1.6" transform="rotate(-45 57.5 41.5)"/>
+  </g>
+  <path fill="url(#weather-silver)" d="M 32 70.5 A 9 9 0 0 1 30.03 52.73 A 13 13 0 0 1 55.97 52.55 A 9 9 0 0 1 55 70.5 Z"/>
+</svg>

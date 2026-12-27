@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="226" height="48" viewBox="0 0 226 48" role="img" aria-label="Try it in your browser">
+  <defs>
+    <linearGradient id="f" x2="0" y2="1"><stop stop-color="#26282d"/><stop offset="1" stop-color="#121316"/></linearGradient>
+  </defs>
+  <rect x=".5" y=".5" width="225" height="47" rx="12" fill="url(#f)" stroke="#565c69"/>
+  <text x="113.0" y="30" font-family="'Segoe UI Variable Text','Segoe UI',-apple-system,'Helvetica Neue',Arial,sans-serif" font-size="17" font-weight="600" text-anchor="middle" fill="#f3f5f9">Try it in your browser</text>
+</svg>

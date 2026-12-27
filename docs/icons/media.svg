@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <defs>
+    <linearGradient id="media-tile" x1="48" y1="2" x2="48" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#26282d"/>
+      <stop offset="100%" stop-color="#0c0d0f"/>
+    </linearGradient>
+    <linearGradient id="media-rim" x1="48" y1="2" x2="48" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.05"/>
+    </linearGradient>
+    <linearGradient id="media-silver" x1="48" y1="22" x2="48" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#aeb6c6"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="92" height="92" rx="22" fill="url(#media-tile)"/>
+  <rect x="2.5" y="2.5" width="91" height="91" rx="21.5" fill="none" stroke="url(#media-rim)" stroke-width="1"/>
+  <path fill="url(#media-silver)" fill-rule="evenodd" d="M 28 29 L 68 29 A 4 4 0 0 1 72 33 L 72 63 A 4 4 0 0 1 68 67 L 28 67 A 4 4 0 0 1 24 63 L 24 33 A 4 4 0 0 1 28 29 Z M 43 41.5 Q 43 39 45.14 40.29 L 55.86 46.71 Q 58 48 55.86 49.29 L 45.14 55.71 Q 43 57 43 54.5 Z"/>
+</svg>
