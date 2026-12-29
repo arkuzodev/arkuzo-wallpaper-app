@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.14.6] - 2026-12-29 (Beta)
+- Same as 1.13.6 on Main: the Workshop theme Last Field
+
+## [1.13.6] - 2026-12-29
+- New Workshop theme Last Field: a quiet hill by moonlight with soft silver grass, blood on white flowers and a sword nobody will come back for. In the valley two samurai armies fight while a castle burns. The battle, the blood, the wind and the petals can be changed, and wind, crickets and distant war drums can be switched on
+
 ## [1.14.5] - 2026-12-27 (Beta)
 - Same as 1.13.5 on Main: the Workshop theme Cold Can
 

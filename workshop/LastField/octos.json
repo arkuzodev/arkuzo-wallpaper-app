@@ -1,0 +1,20 @@
+{
+  "name": "Last Field",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "category": "Landscapes",
+  "tags": ["WebGL 2", "120 FPS"],
+  "description": "A quiet hill at night, white flowers full of blood and a sword nobody will come back for. Far below in the valley two samurai armies fight while the castle burns. You are safe up here, for now.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "battle": { "type": "checkbox", "label": "Battle", "value": true },
+    "blood": { "type": "range", "label": "Blood", "min": 0, "max": 100, "step": 10, "value": 100 },
+    "wind": { "type": "range", "label": "Wind", "min": 0, "max": 150, "step": 10, "value": 80 },
+    "petals": { "type": "range", "label": "Petals", "min": 0, "max": 100, "step": 10, "value": 60 },
+    "camera": { "type": "range", "label": "Camera Movement", "min": 0, "max": 150, "step": 10, "value": 100 },
+    "sound": { "type": "checkbox", "label": "Sound", "value": false },
+    "volume": { "type": "range", "label": "Volume", "min": 0, "max": 100, "step": 5, "value": 50 },
+    "fps": { "type": "range", "label": "Frame Rate", "min": 24, "max": 120, "step": 6, "value": 48 }
+  }
+}

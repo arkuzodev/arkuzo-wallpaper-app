@@ -69,7 +69,7 @@
     <td valign="top">
       <img src="docs/icons/workshop.svg" width="56" alt="" /><br />
       <b>Free Workshop</b><br />
-      Fourteen more themes to add with one click, and room for your own.
+      Fifteen more themes to add with one click, and room for your own.
     </td>
   </tr>
   <tr>
@@ -210,6 +210,13 @@ Every theme has its own settings, and you see each change on the desktop while y
       <sub>An ice-cold can in a frozen splash of its own drink. Four cans, five backgrounds. Fan-made.</sub>
     </td>
     <td valign="top">
+      <a href="workshop/LastField/"><img src="workshop/LastField/image.webp" alt="Last Field" /></a>
+      <b>Last Field</b><br />
+      <sub>A quiet hill by moonlight, blood on white flowers, and two samurai armies fighting in the valley.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
       <a href="#make-your-own-theme"><img src="docs/icons/your-theme.svg" width="100%" alt="Your theme" /></a>
       <b>Yours</b><br />
       <sub>Any folder with an <code>index.html</code> works. <a href="#make-your-own-theme">See how</a></sub>
@@ -217,7 +224,7 @@ Every theme has its own settings, and you see each change on the desktop while y
   </tr>
 </table>
 
-Sounds in El Silbón, Dead Oak, Dead Air, Forlorn Hope and Drowned Village can be switched off.
+Sounds in El Silbón, Dead Oak, Dead Air, Forlorn Hope, Last Field and Drowned Village can be switched off.
 
 ## Widgets
 
