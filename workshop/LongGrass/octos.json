@@ -1,0 +1,84 @@
+{
+  "name": "Long Grass",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "category": "Landscapes",
+  "tags": [
+    "WebGL 2",
+    "120 FPS"
+  ],
+  "description": "Nothing but a wide field of long, soft grass, and the wind that runs through it in waves. It follows your real weather and time of day, with snow on the field in winter weather and the Milky Way on clear nights.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "location": {
+      "type": "location",
+      "label": "Location",
+      "value": ""
+    },
+    "weather": {
+      "type": "select",
+      "label": "Weather",
+      "options": [
+        "Auto (Live)",
+        "Clear",
+        "Partly Cloudy",
+        "Cloudy",
+        "Rain",
+        "Thunderstorm",
+        "Snowfall",
+        "Fog"
+      ],
+      "value": "Auto (Live)"
+    },
+    "intensity": {
+      "type": "range",
+      "label": "Weather Intensity",
+      "min": 30,
+      "max": 150,
+      "step": 5,
+      "value": 100
+    },
+    "time": {
+      "type": "select",
+      "label": "Time of Day",
+      "options": [
+        "Automatic",
+        "Morning",
+        "Midday",
+        "Evening",
+        "Night"
+      ],
+      "value": "Automatic"
+    },
+    "breeze": {
+      "type": "range",
+      "label": "Wind in the Grass",
+      "min": 30,
+      "max": 150,
+      "step": 5,
+      "value": 100
+    },
+    "sound": {
+      "type": "checkbox",
+      "label": "Sound",
+      "value": false
+    },
+    "volume": {
+      "type": "range",
+      "label": "Volume",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 50
+    },
+    "fps": {
+      "type": "range",
+      "label": "Frame Rate",
+      "min": 24,
+      "max": 120,
+      "step": 6,
+      "value": 48
+    }
+  }
+}

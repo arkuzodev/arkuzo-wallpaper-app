@@ -69,7 +69,7 @@
     <td valign="top">
       <img src="docs/icons/workshop.svg" width="56" alt="" /><br />
       <b>Free Workshop</b><br />
-      Sixteen more themes to add with one click, and room for your own.
+      Nineteen more themes to add with one click, and room for your own.
     </td>
   </tr>
   <tr>
@@ -222,6 +222,23 @@ Every theme has its own settings, and you see each change on the desktop while y
       <sub>An axe and a shield left in the snow, your own weather, and northern lights over black water.</sub>
     </td>
     <td valign="top">
+      <a href="workshop/LongGrass/"><img src="workshop/LongGrass/image.webp" alt="Long Grass" /></a>
+      <b>Long Grass</b><br />
+      <sub>Nothing but a wide field of long, soft grass, and the wind running through it under your own sky.</sub>
+    </td>
+    <td valign="top">
+      <a href="workshop/BlackFalls/"><img src="workshop/BlackFalls/image.webp" alt="Black Falls" /></a>
+      <b>Black Falls</b><br />
+      <sub>A waterfall over black basalt, with spray in the wind and northern lights on clear nights.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <a href="workshop/PineHollow/"><img src="workshop/PineHollow/image.webp" alt="Pine Hollow" /></a>
+      <b>Pine Hollow</b><br />
+      <sub>A lone cabin in a mountain forest. When it gets dark, somebody lights the lamps.</sub>
+    </td>
+    <td valign="top">
       <a href="#make-your-own-theme"><img src="docs/icons/your-theme.svg" width="100%" alt="Your theme" /></a>
       <b>Yours</b><br />
       <sub>Any folder with an <code>index.html</code> works. <a href="#make-your-own-theme">See how</a></sub>
@@ -229,7 +246,7 @@ Every theme has its own settings, and you see each change on the desktop while y
   </tr>
 </table>
 
-Sounds in El Silbón, Dead Oak, Dead Air, Forlorn Hope, Last Field, Fjord and Drowned Village can be switched off.
+Sounds in El Silbón, Dead Oak, Dead Air, Forlorn Hope, Last Field, Fjord, Long Grass, Black Falls, Pine Hollow and Drowned Village can be switched off.
 
 ## Widgets
 

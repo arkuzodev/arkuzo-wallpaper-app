@@ -1,0 +1,86 @@
+{
+  "name": "Pine Hollow",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "category": "Landscapes",
+  "tags": [
+    "WebGL 2",
+    "120 FPS"
+  ],
+  "description": "A lone log cabin in a mountain forest, with smoke from the chimney and mist between the trees. It follows your real weather and time of day, and when it gets dark somebody lights the lamps.",
+  "entry": "index.html",
+  "image": "image.webp",
+  "options": {
+    "location": {
+      "type": "location",
+      "label": "Location",
+      "value": ""
+    },
+    "weather": {
+      "type": "select",
+      "label": "Weather",
+      "options": [
+        "Auto (Live)",
+        "Clear",
+        "Partly Cloudy",
+        "Cloudy",
+        "Rain",
+        "Thunderstorm",
+        "Snowfall",
+        "Fog"
+      ],
+      "value": "Auto (Live)"
+    },
+    "intensity": {
+      "type": "range",
+      "label": "Weather Intensity",
+      "min": 30,
+      "max": 150,
+      "step": 5,
+      "value": 100
+    },
+    "time": {
+      "type": "select",
+      "label": "Time of Day",
+      "options": [
+        "Automatic",
+        "Morning",
+        "Midday",
+        "Evening",
+        "Night"
+      ],
+      "value": "Automatic"
+    },
+    "lamps": {
+      "type": "checkbox",
+      "label": "Lamps in the Cabin",
+      "value": true
+    },
+    "smoke": {
+      "type": "checkbox",
+      "label": "Chimney Smoke",
+      "value": true
+    },
+    "sound": {
+      "type": "checkbox",
+      "label": "Sound",
+      "value": false
+    },
+    "volume": {
+      "type": "range",
+      "label": "Volume",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "value": 50
+    },
+    "fps": {
+      "type": "range",
+      "label": "Frame Rate",
+      "min": 24,
+      "max": 120,
+      "step": 6,
+      "value": 48
+    }
+  }
+}
