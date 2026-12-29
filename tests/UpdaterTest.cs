@@ -348,6 +348,8 @@ namespace Arkuzo
             Check("no news, no API call for the version", false, Requested("/api/contents"));
             Check("the other channel is still read", "99.0.0", AutoUpdater.CheckForUpdatesAsync(false, "beta", "beta").Result.LatestVersion);
             Check("with an API call", true, Requested("/api/contents"));
+            _repo["version.json"] = Text("{\"version\":\"" + AutoUpdater.CurrentVersion + "\"}");
+            Check("a push without a higher version, like a new Workshop theme, is no update", null, AutoUpdater.CheckForUpdatesAsync(true, "main", "main").Result);
             File.Delete(state);
 
             string link = AutoUpdater.ParseVersionJson("{\"version\":\"1.0.0\",\"downloadUrl\":\"https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip\"}", "main").DownloadUrl;

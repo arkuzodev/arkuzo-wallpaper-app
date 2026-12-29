@@ -10,6 +10,13 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $Channel) { $Channel = if ((git -C $root rev-parse --abbrev-ref HEAD) -eq 'beta') { 'beta' } else { 'main' } }
 
+# A new Workshop theme is no release: every app reads the Workshop from GitHub, a higher version would only show everybody an update notice.
+$last = git -C $root log -1 --format=%H -- version.json
+$notApp = ':!workshop', ':!tests', ':!*.md', ':!release.ps1'
+if (-not (git -C $root diff --name-only $last -- . $notApp) -and -not (git -C $root ls-files --others --exclude-standard -- . $notApp)) {
+  throw "Nothing in the app has changed since the last version. Workshop themes only need a commit and a push."
+}
+
 # 1. Update VERSION
 [IO.File]::WriteAllText((Join-Path $root "VERSION"), "$Version`n", (New-Object Text.UTF8Encoding($false)))
 
