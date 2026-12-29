@@ -1,7 +1,7 @@
 {
   "name": "Fjord",
   "author": "Arkuzo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "category": "Landscapes",
   "tags": ["WebGL 2", "120 FPS"],
   "description": "A winter fjord with an axe and a shield left in the snow. It follows your real weather and time of day, and on dark nights the northern lights move over the mountains and the black water.",

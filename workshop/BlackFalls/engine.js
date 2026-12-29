@@ -1,8 +1,9 @@
-/* Fjord: one place, painted in four lights that line up to the pixel. This file decides the light and the weather; shaders.js draws them. */
-(() => {
+/* Arkuzo weather engine: one painted place, any light, any weather. Every theme has its own copy of these four files (weather, sound, shaders, engine);
+   its place.js says what is special about it and calls Engine(place). Change it in WeatherEngine and copy it with tools/share.py. */
+function Engine(place) {
   const canvas = document.querySelector('canvas');
   const gl = canvas.getContext('webgl2', {alpha:false, antialias:false, depth:false, powerPreference:'default'});
-  const cfg = {weather:'Auto (Live)', intensity:100, time:'Automatic', aurora:true, strength:100, sound:false, volume:50, fps:48};
+  const cfg = {weather:'Auto (Live)', intensity:100, time:'Automatic', sound:false, volume:50, fps:48, ...place.options}, RANGE = {fps:[24, 120], volume:[0, 100]};
   // cloud: how closed; grey: how far cloud takes the sun; dark: light left under the clouds
   const WEATHER = {
     'Clear':{cloud:0, grey:0, dark:1, rain:0, snow:0, fog:.05, wind:.14, storm:0},
@@ -15,14 +16,15 @@
   };
   const TIMES = {Morning:'morning', Midday:'midday', Evening:'evening', Night:'night'}, HOURS = ['midday', 'evening', 'morning', 'night'];
   // Light on the clouds and colour of the mist, for midday, evening, morning, night: under a clear sky and under cloud (linear light)
-  const CLOUD = [[[2.15, 2.2, 2.25], [1.30, .86, .80], [1.15, .95, 1.00], [.085, .125, .200]], [[1.0, 1.0, 1.0], [.50, .47, .52], [.50, .52, .60], [.095, .130, .192]]];
-  const FOG = [[[.46, .56, .68], [.42, .29, .29], [.42, .38, .45], [.026, .050, .092]], [[.41, .45, .49], [.215, .215, .250], [.225, .245, .285], [.0260, .0385, .0590]]];
-  const GLOW = [[.05, .05, .045], [.95, .43, .16], [.52, .30, .26], [.004, .010, .018]];      // under a closed sky, linear light
-  const LAND = {W:2688, H:1512}, SKY = {W:2048, H:585}, LIGHTS = {W:896, H:384}, WATER = {W:1280, H:640};
-  const state = {midday:0, evening:0, morning:0, night:1, cloud:0, grey:0, dark:1, rain:0, snow:0, fog:0, wind:.2, aurora:1}, goal = {...state};
+  const CLOUD = place.cloud || [[[2.15, 2.2, 2.25], [1.30, .86, .80], [1.15, .95, 1.00], [.085, .125, .200]], [[1.0, 1.0, 1.0], [.50, .47, .52], [.50, .52, .60], [.095, .130, .192]]];
+  const FOG = place.fog || [[[.46, .56, .68], [.42, .32, .29], [.42, .42, .46], [.026, .050, .092]], [[.41, .45, .49], [.225, .220, .240], [.225, .245, .275], [.0260, .0385, .0590]]];
+  const GLOW = place.glow || [[.05, .05, .045], [.95, .43, .16], [.52, .30, .26], [.004, .010, .018]];      // light that comes in under a closed sky
+  const LAND = {W:2688, H:1512}, SKY = {W:2048, H:place.sky || 585}, LIGHTS = {W:896, H:384}, WATER = {W:1280, H:640}, always = place.snow === 'always';
+  const state = {midday:0, evening:0, morning:0, night:1, cloud:0, grey:0, dark:1, rain:0, snow:0, cover:always ? 1 : 0, fog:0, wind:.2, aurora:place.aurora ? 1 : 0}, goal = {...state};
   let ready = false, paused = false, idle = false, time = 40, frame = 0, timer = 0, previous = 0, deadline = 0, epoch = 0, checked = 0, storm = 0, turn = 0, hurry = 0, blown = 0, gale = 0, mixed = '';
   let bolt = {x:.5, seed:0, age:99, power:0}, nextBolt = 3;
   let P = {}, T = {}, F = {};
+  Ear.place(place.name.toLowerCase().replaceAll(' ', '-'), place.sound);
 
   function fallback() { canvas.style.visibility = 'hidden'; document.body.style.backgroundImage = ''; }
   function program(f, units) {
@@ -53,8 +55,8 @@
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('No buffer');
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); return {f, id, unit, ...size};
   }
-  const UNITS = {noise:0, land:1, mask:2, clear:3, cloud:4, aurora:5, mirror:13}, MIXING = {day:6, sunset:7, grey:8, night:9}, ABOVE = {day:10, sunset:11, grey:12, night:12};
-  const FILES = {mask:2, 'sky-grey':4, day:6, sunset:7, grey:8, night:9, 'sky-day':10, 'sky-sunset':11, 'sky-night':12};
+  const UNITS = {noise:0, land:1, mask:2, clear:3, cloud:4, aurora:5, mirror:13, extra:15}, MIXING = {day:6, sunset:7, grey:8, night:9, snow:14}, ABOVE = {day:10, sunset:11, grey:12, night:12};
+  const FILES = {mask:2, 'sky-grey':4, day:6, sunset:7, grey:8, night:9, 'sky-day':10, 'sky-sunset':11, 'sky-night':12, ...(place.snow === true && {snow:14}), ...(place.extra && {[place.extra]:15})};
   function load(name) {
     const born = epoch;
     return fetch(name + '.webp', {cache:'no-cache'}).then(r => { if (!r.ok) throw Error(name + ' ' + r.status); return r.blob(); })
@@ -73,7 +75,7 @@
     const live = Sky.now(), auto = cfg.weather === 'Auto (Live)', sky = auto && live ? Sky.fromCode(live.code) : null, name = auto ? sky ? kind(sky) : 'Clear' : cfg.weather, w = WEATHER[name], much = cfg.intensity / 100;
     const l = cfg.time === 'Automatic' ? Sky.light(Date.now(), live?.rise, live?.set) : {morning:0, midday:0, evening:0, night:0, [TIMES[cfg.time]]:1};
     for (const h of HOURS) goal[h] = l[h];
-    Object.assign(goal, {cloud:w.cloud, grey:w.grey, dark:w.dark, rain:w.rain && Math.min(1.5, (sky ? sky.rain : w.rain) * much), snow:w.snow > .1 ? Math.min(1.3, (sky ? sky.snow : w.snow) * much) : w.snow, fog:Math.min(1, w.fog * (w.fog > .2 ? .35 + .65 * much : 1)), aurora:cfg.aurora ? cfg.strength / 100 : 0,
+    Object.assign(goal, {cloud:w.cloud, grey:w.grey, dark:w.dark, rain:w.rain && Math.min(1.5, (sky ? sky.rain : w.rain) * much), snow:w.snow > .1 ? Math.min(1.3, (sky ? sky.snow : w.snow) * much) : w.snow, cover:always || place.snow && w.snow ? 1 : 0, fog:Math.max(Math.min(1, w.fog * (w.fog > .2 ? .35 + .65 * much : 1)), HOURS.reduce((v, h, n) => v + l[h] * (place.haze?.[n] || 0), 0)), aurora:cfg.aurora ? cfg.strength / 100 : 0,
       wind:Math.min(1.2, (sky && Number.isFinite(live.wind) ? Math.max(.08, live.wind / 45) : w.wind) * (w.storm ? Math.max(1, much) : 1))});
     storm = w.storm * much;
   }
@@ -92,22 +94,23 @@
   function pass(p, to) { gl.useProgram(p.id); gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.f : null); gl.viewport(0, 0, to ? to.W : canvas.width, to ? to.H : canvas.height); gl.drawArrays(gl.TRIANGLES, 0, 3); if (to) { gl.activeTexture(gl.TEXTURE0 + to.unit); gl.generateMipmap(gl.TEXTURE_2D); } }
   const blend = (table, s) => [0, 1, 2].map(i => { let v = 0; HOURS.forEach((h, n) => { v += s[h] * (table[0][n][i] * (1 - s.grey) + table[1][n][i] * s.grey * s.dark); }); return v; });
   function draw(flash) {
-    const s = state, key = [...HOURS.map(h => s[h]), s.grey, s.dark].map(v => Math.round(v * 400)).join();
+    const s = state, key = [...HOURS.map(h => s[h]), s.grey, s.dark, s.cover].map(v => Math.round(v * 400)).join();
     if (key !== mixed) {
       mixed = key;
       for (const [p, to, above] of [[P.mix, F.land, 0], [P.above, F.clear, 1]]) {
-        gl.useProgram(p.id); gl.uniform4f(p.u.part, s.midday, s.evening, s.morning, s.night); gl.uniform3f(p.u.dull, s.grey, s.dark, .54 + .32 * s.dark); gl.uniform1i(p.u.above, above); pass(p, to);
+        gl.useProgram(p.id); gl.uniform4f(p.u.part, s.midday, s.evening, s.morning, s.night); gl.uniform3f(p.u.dull, s.grey, s.dark, .54 + .32 * s.dark); gl.uniform1f(p.u.cover, s.cover); gl.uniform1i(p.u.above, above); pass(p, to);
       }
     }
     const power = s.aurora * s.night, all = paused || !ready || idle || ++turn % 2;      // lights and reflections move slowly: every second picture is enough
-    if (power > .002 && all) { gl.useProgram(P.aurora.id); gl.uniform1f(P.aurora.u.t, time % 10000); pass(P.aurora, F.aurora); }
+    if (P.aurora && power > .002 && all) { gl.useProgram(P.aurora.id); gl.uniform1f(P.aurora.u.t, time % 10000); pass(P.aurora, F.aurora); }
     const shape = canvas.width / canvas.height / (16 / 9), w = Math.min(1, shape), h = 1 / Math.max(1, shape), low = 1 - h, cloud = blend(CLOUD, s), fog = blend(FOG, s), glow = blend([[[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], GLOW], s).map(v => v * (1 - .5 * s.fog)), air = s.snow > .1 ? 2.1 : 1.8;
-    for (const [p, to] of all ? [[P.mirror, F.mirror], [P.main]] : [[P.main]]) {
+    for (const [p, to] of P.mirror && all ? [[P.mirror, F.mirror], [P.main]] : [[P.main]]) {
       const u = p.u;
       gl.useProgram(p.id); gl.uniform1f(u.t, time % 10000); gl.uniform2f(u.blown, blown, gale); gl.uniform2f(u.view, w, h); gl.uniform2f(u.size, canvas.width, canvas.height);
-      gl.uniform2f(u.mid, Math.max(w / 2, Math.min(1 - w / 2, .5 - .20 * Math.min(1, (1 - w) * 2))), .5 - Math.min(low / 2 - Math.min(low, .03), Math.max(0, (.5 - low) * .44)));     // every shape keeps axe and shield, the very widest the horizon
+      gl.uniform2f(u.mid, ...place.mid(w, h, low));                              // what stays in view on narrow and on very wide screens
       gl.uniform4f(u.lights, power, s.night, s.cloud, 1 - s.grey); gl.uniform3fv(u.cloudCol, cloud); gl.uniform3fv(u.glow, glow); gl.uniform3fv(u.fogCol, fog); gl.uniform3fv(u.fall, fog.map(v => v * air + .055));
-      gl.uniform4f(u.live, s.wind, s.rain, s.snow, s.fog); gl.uniform4f(u.bolt, bolt.x, bolt.seed, flash[0], flash[1]);
+      gl.uniform4f(u.live, s.wind, s.rain, s.snow, s.fog); gl.uniform4f(u.bolt, bolt.x, bolt.seed, flash[0], flash[1]); gl.uniform1f(u.cover, s.cover);
+      if (u.own) gl.uniform4f(u.own, ...place.own(s, cfg));
       pass(p, to);
     }
   }
@@ -136,8 +139,8 @@
     else if (!Object.hasOwn(cfg, id)) return;
     else if (id === 'weather') cfg.weather = Object.hasOwn(WEATHER, value) ? value : 'Auto (Live)';
     else if (id === 'time') cfg.time = Object.hasOwn(TIMES, value) ? value : 'Automatic';
-    else if (id === 'aurora' || id === 'sound') cfg[id] = value === true || value === 'true';
-    else if (value !== '' && value !== null && Number.isFinite(+value)) { const [a, b] = {fps:[24, 120], volume:[0, 100]}[id] || [30, 150]; cfg[id] = Math.max(a, Math.min(b, +value)); }
+    else if (typeof cfg[id] === 'boolean') cfg[id] = value === true || value === 'true';
+    else if (value !== '' && value !== null && Number.isFinite(+value)) { const [a, b] = RANGE[id] || [30, 150]; cfg[id] = Math.max(a, Math.min(b, +value)); }
     if (!ready) return;
     if (paused) settle(); else { hurry = 1; plan(); Sky.run(!document.hidden && asks()); Ear.listen(!document.hidden && cfg.sound, cfg.volume); }
   }
@@ -168,9 +171,9 @@
         }
       }
       texture(0, gl.REPEAT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, Uint8Array.from(sum, v => Math.max(0, Math.min(255, (v - .506) * 330 + 128)))); gl.generateMipmap(gl.TEXTURE_2D);
-      const float = gl.getExtension('EXT_color_buffer_float') && gl.getExtension('OES_texture_float_linear') !== undefined;
-      F = {land:target(1, LAND, gl.RGBA8), clear:target(3, SKY, gl.RGBA8), aurora:target(5, LIGHTS, float ? gl.R11F_G11F_B10F : gl.RGBA8), mirror:target(13, WATER, float ? gl.R11F_G11F_B10F : gl.RGBA8)};
-      P = {mix:program(MIX, MIXING), above:program(MIX, ABOVE), aurora:program(AURORA, UNITS), mirror:program(MIRROR, UNITS), main:program(MAIN, UNITS)};
+      const light = gl.getExtension('EXT_color_buffer_float') && gl.getExtension('OES_texture_float_linear') !== undefined ? gl.R11F_G11F_B10F : gl.RGBA8, main = MAIN(place);
+      F = {land:target(1, LAND, gl.RGBA8), clear:target(3, SKY, gl.RGBA8), ...(place.aurora && {aurora:target(5, LIGHTS, light)}), ...(place.lake && {mirror:target(13, WATER, light)})};
+      P = {mix:program(place.snow === true ? MIX.replace('\n', '\n#define SNOW\n') : MIX, MIXING), above:program(MIX, ABOVE), ...(place.aurora && {aurora:program(AURORA, UNITS)}), ...(place.lake && {mirror:program(main.replace('\n', '\n#define MIRROR\n'), UNITS)}), main:program(main, UNITS)};
       await Promise.all(Object.keys(FILES).map(load));
       if (born !== epoch || gl.isContextLost()) return;
       [canvas.width, canvas.height] = screen();
@@ -183,4 +186,4 @@
   canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); epoch++; ready = false; stop(); Ear.listen(false, 0); Sky.run(false); fallback(); });
   canvas.addEventListener('webglcontextrestored', init);
   init();
-})();
+}
