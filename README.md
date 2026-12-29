@@ -69,7 +69,7 @@
     <td valign="top">
       <img src="docs/icons/workshop.svg" width="56" alt="" /><br />
       <b>Free Workshop</b><br />
-      Fifteen more themes to add with one click, and room for your own.
+      Sixteen more themes to add with one click, and room for your own.
     </td>
   </tr>
   <tr>
@@ -217,6 +217,11 @@ Every theme has its own settings, and you see each change on the desktop while y
   </tr>
   <tr>
     <td valign="top">
+      <a href="workshop/Fjord/"><img src="workshop/Fjord/image.webp" alt="Fjord" /></a>
+      <b>Fjord</b><br />
+      <sub>An axe and a shield left in the snow, your own weather, and northern lights over black water.</sub>
+    </td>
+    <td valign="top">
       <a href="#make-your-own-theme"><img src="docs/icons/your-theme.svg" width="100%" alt="Your theme" /></a>
       <b>Yours</b><br />
       <sub>Any folder with an <code>index.html</code> works. <a href="#make-your-own-theme">See how</a></sub>
@@ -224,7 +229,7 @@ Every theme has its own settings, and you see each change on the desktop while y
   </tr>
 </table>
 
-Sounds in El Silbón, Dead Oak, Dead Air, Forlorn Hope, Last Field and Drowned Village can be switched off.
+Sounds in El Silbón, Dead Oak, Dead Air, Forlorn Hope, Last Field, Fjord and Drowned Village can be switched off.
 
 ## Widgets
 

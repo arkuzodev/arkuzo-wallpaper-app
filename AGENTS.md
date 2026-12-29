@@ -35,7 +35,8 @@ Before releasing any new wallpaper, shader, widget, or engine change:
 The app updates itself from a GitHub branch: it downloads only the files that changed, checks them, and compares version numbers only. Users pick the branch under Settings → Update Branch.
 - **`main` (default)**: stable. Only fixes and features the owner has confirmed working. Every push reaches new installs immediately.
 - **`beta`**: testing and early features. Anything new or not yet tested on real hardware goes here first.
-- **Bump the version on every publish** with `release.ps1 -Version x.y.z -Notes ...`, and add a `CHANGELOG.md` entry. Without a higher number, nobody is offered the update.
+- **Bump the version when the app itself changes** with `release.ps1 -Version x.y.z -Notes ...`, and add a `CHANGELOG.md` entry. Without a higher number, nobody is offered the update.
+- **Never bump it for Workshop themes**: every app reads the Workshop straight from `main` on GitHub, so a pushed theme (new or changed) is there at once. Commit it to `main`, merge into `beta`, leave `VERSION`, `version.json`, `CHANGELOG.md` and `Arkuzo.exe` alone. A changed theme gets a higher `version` in its own `octos.json`.
 - **Beta is always higher than main**: main takes the next patch (1.5.2), beta the next minor (1.6.0). If main catches up, raise beta too.
 - **Plain `x.y.z` only**: the updater ignores suffixes such as `-beta`.
 - **After each main release, merge `main` into `beta`**. To promote a tested beta, merge `beta` into `main` and keep its version number.
