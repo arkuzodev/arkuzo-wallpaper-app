@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.13.6] - 2026-12-29
+- New Workshop theme Last Field: a quiet hill by moonlight with soft silver grass, blood on white flowers and a sword nobody will come back for. In the valley two samurai armies fight while a castle burns. The battle, the blood, the wind and the petals can be changed, and wind, crickets and distant war drums can be switched on
+
 ## [1.13.5] - 2026-12-27
 - New Workshop theme Cold Can: an energy drink can in 3D, floating in a frozen splash of its own drink with rock, ice or blueberries and coconut around it. Choose between four cans and five kinds of background. Made by a fan, not connected with the brands
 
