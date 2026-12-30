@@ -86,9 +86,10 @@ vec3 lake(vec2 s,float px){
   vec4 f=mist(min(.0022/d,5.),0.,s.x);return mix(c,f.rgb,f.a);
 }
 `;
-const MAIN = place => { const own = {line:'return HOR;', bend:'vec2 bend(vec2 p){return p;}', slit:'vec2(.5,HOR+.07),vec2(2.6,7.5)', earth:'vec3 earth(vec2 p,vec4 m,float blur){return lin(blur<.01?texture(land,p).rgb:textureLod(land,p,blur).rgb);}', air:'vec3 air(vec2 p,float blur){return vec3(0);}', whole:'vec3 whole(vec2 s,vec4 m,float px){return scene(s,0.);}', ...place.glsl}, n = v => v.toFixed(5); return `#version 300 es
+// part: nothing for the picture itself, 'vertex' or 'fragment' for things that stand in front of it (place.front)
+const MAIN = (place, part) => { const own = {line:'return HOR;', bend:'vec2 bend(vec2 p){return p;}', slit:'vec2(.5,HOR+.07),vec2(2.6,7.5)', earth:'vec3 earth(vec2 p,vec4 m,float blur){return lin(blur<.01?texture(land,p).rgb:textureLod(land,p,blur).rgb);}', air:'vec3 air(vec2 p,float blur){return vec3(0);}', whole:'vec3 whole(vec2 s,vec4 m,float px){return scene(s,0.);}', ...place.glsl}, n = v => v.toFixed(5), text = `#version 300 es
 precision highp float;precision highp int;
-in vec2 uv;out vec4 o;
+${part ? '' : 'in vec2 uv;out vec4 o;'}
 uniform float t;uniform vec2 view,mid,size;
 uniform vec2 blown;                         // how far the wind has carried things so far, so a change of wind never makes them jump
 uniform sampler2D noise,land,mask,clear,cloud,aurora,mirror;
@@ -179,6 +180,12 @@ vec4 mist(float km,float up,float x){
   return vec4(fogCol*(.80+.40*n+.22*veil)+slit(vec2(x,HOR+up))*.55*min(1.,f*2.5),min(a,.985));
 }
 ${own.bend}
+// shadows of the clouds, where there are gaps between them
+vec3 shadows(vec2 p,float km){
+  float gaps=lights.z*(1.-lights.z)*4.*(1.-lights.y);if(gaps<=.02)return vec3(1);
+  vec2 P=vec2((p.x-.5)*(.7+km),km*.8+(p.y-HOR)*3.)*.115;return mix(vec3(1.),vec3(.50,.54,.62),smoothstep(.40,.62,texture(noise,P+vec2(t*.0014,t*.0004)).r)*gaps*.85);
+}
+//END-OF-SHARED
 ${own.earth}
 ${own.air}
 vec3 ground(vec2 p,float blur,out float solid,out float km){
@@ -186,8 +193,7 @@ vec3 ground(vec2 p,float blur,out float solid,out float km){
   vec4 m=blur<.01?texture(mask,p):textureLod(mask,p,blur);solid=m.r;km=m.a*m.a*8.;
   vec3 c=earth(p,m,blur);
   if(lights.x>.001)c+=c*textureLod(aurora,vec2(p.x*.5+.25,.55),6.).rgb*lights.x*(p.y>HOR?.9:1.3);
-  float gaps=lights.z*(1.-lights.z)*4.*(1.-lights.y);
-  if(gaps>.02){vec2 P=vec2((p.x-.5)*(.7+km),km*.8+(p.y-HOR)*3.)*.115;c*=mix(vec3(1.),vec3(.50,.54,.62),smoothstep(.40,.62,texture(noise,P+vec2(t*.0014,t*.0004)).r)*gaps*.85);}
+  c*=shadows(p,km);
   if(blur<.01&&cover>.5&&p.y<CRUST&&live.y<.1){                                              // the crust of the snow glitters
     vec2 r=p*vec2(WIDE,1.)*430.,i=floor(r),e=fract(r)-.5;float k=h1(i),l=dot(c,vec3(.33));
     if(k>.965)c+=(l*2.2+.05)*smoothstep(.10,.34,l/(lights.w*(1.-lights.y)*1.2+.25))*exp(-dot(e,e)*26.)*pow(max(sin(t*W*floor(500.+1700.*fract(k*91.))+k*400.),0.),14.)*mix(.5,1.6,lights.w);
@@ -204,17 +210,12 @@ vec3 scene(vec2 p,float blur){
 }
 ${place.lake ? LAKE : ''}${own.whole}
 float turns(float v){return floor(v*39.0625+.5)/39.0625;}                       // cells per second, so that the 256 cells come round exactly when the clock starts over
-#ifdef MIRROR
-void main(){o=vec4(sqrt(max(scene(vec2(uv.x,.49+.51*uv.y),1.05),0.)),1);}      // what the water sees, drawn once and small
-#else
-void main(){
-  vec2 s=(uv-.5)*view+mid;vec3 c=whole(s,texture(mask,s),view.y/size.y);
-  if(live.y>.01){                                                               // rain, three distances
+float drops(vec2 s){                                                            // rain, three distances
     float r=0.;for(int j=0;j<3;j++){float f=float(j),k=44.+38.*f;vec2 q=vec2((s.x*WIDE+s.y*(.045+.10*live.x))*k+f*9.,s.y*(3.4+1.5*f)+t*turns(5.2-.7*f));vec2 i=vec2(floor(q.x),0.);q.y+=h1(i+f)*7.;i.y=mod(floor(q.y),256.);
       float on=step(h1(i+f*3.),live.y*.42),e=abs(fract(q.x)-.5),v=fract(q.y);r+=on*smoothstep(.085+.03*f,.0,e)*smoothstep(.12,.40,v)*smoothstep(.66,.42,v)*(.066-.012*f)*(.4+.6*h1(i+9.));}
-    c+=fall*r*1.5*(1.+3.*bolt.w);
-  }
-  if(live.z>.005){                                                              // snow: far flakes small and slow, near ones large and out of focus
+    return r;
+}
+float flakes(vec2 s){                                                           // snow: far flakes small and slow, near ones large and out of focus
     float a=0.;for(int j=0;j<7;j++){
       float f=float(j),k=j<5?118.-22.*f:j==5?13.:6.;
       vec2 q=vec2(s.x*WIDE,s.y);q.x+=.012*sin(t*W*floor(700.+130.*f)+s.y*(5.+f));
@@ -224,9 +225,27 @@ void main(){
       float r4=h1(i+4.4),big=j<5?mix(.07,.185,r4*r4):mix(.10,.17,r4),e=length((b-at)*vec2(1.,.86+.2*r));
       a+=smoothstep(big,big*(j<5?.10:.0),e)*(j<5?.40+.09*f:.15)*(.35+.65*h1(i+2.2));
     }
-    vec3 lit=fall*(1.+2.*bolt.w);c=mix(c,max(lit,c+lit*.35),min(a,.9));
-  }
+    return min(a,.9);
+}
+#ifdef MIRROR
+void main(){o=vec4(sqrt(max(scene(vec2(uv.x,.49+.51*uv.y),1.05),0.)),1);}      // what the water sees, drawn once and small
+#else
+#ifdef FALLING
+void main(){                                                                    // rain and snow alone, for places with things in front of the picture
+  vec2 s=(uv-.5)*view+mid;float a=0.;vec3 c=vec3(0);
+  if(live.y>.01){a=min(1.,drops(s)*2.);c=sqrt(fall*1.5*(1.+3.*bolt.w)+.08)*a;}
+  if(live.z>.005){float k=flakes(s);c=mix(c,sqrt(fall*(1.+2.*bolt.w)),k);a+=k*(1.-a);}
+  o=vec4(c,a);
+}
+#else
+void main(){
+  vec2 s=(uv-.5)*view+mid;vec3 c=whole(s,texture(mask,s),view.y/size.y);
+#ifndef DRY
+  if(live.y>.01)c+=fall*drops(s)*1.5*(1.+3.*bolt.w);
+  if(live.z>.005){vec3 lit=fall*(1.+2.*bolt.w);c=mix(c,max(lit,c+lit*.35),flakes(s));}
+#endif
   c=sqrt(max(c,0.));
   o=vec4(c+(h1(gl_FragCoord.xy*.0137+fract(t))-.5)/200.,1);
 }
-#endif`; };
+#endif
+#endif`; return part ? text.split('//END-OF-SHARED')[0] + place.front[part] : text; };

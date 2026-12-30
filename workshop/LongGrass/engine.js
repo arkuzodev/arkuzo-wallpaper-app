@@ -27,9 +27,9 @@ function Engine(place) {
   Ear.place(place.name.toLowerCase().replaceAll(' ', '-'), place.sound);
 
   function fallback() { canvas.style.visibility = 'hidden'; document.body.style.backgroundImage = ''; }
-  function program(f, units) {
+  function program(f, units, v = VERT) {
     const id = gl.createProgram();
-    for (const [type, text] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, f]]) {
+    for (const [type, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
       const s = gl.createShader(type);
       gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(id, s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
@@ -62,7 +62,7 @@ function Engine(place) {
     return fetch(name + '.webp', {cache:'no-cache'}).then(r => { if (!r.ok) throw Error(name + ' ' + r.status); return r.blob(); })
       .then(blob => createImageBitmap(blob, {colorSpaceConversion:'none', premultiplyAlpha:'none', imageOrientation:'flipY'})).then(image => {
         if (born === epoch && !gl.isContextLost()) {
-          const plain = FILES[name] > 4, rgba = name === 'mask'; T[name] = texture(FILES[name], 0, plain);
+          const front = place.front && name === place.extra, plain = FILES[name] > 4 && !front, rgba = front || name === 'mask'; T[name] = texture(FILES[name], 0, plain);
           gl.texImage2D(gl.TEXTURE_2D, 0, rgba ? gl.RGBA8 : gl.RGB8, rgba ? gl.RGBA : gl.RGB, gl.UNSIGNED_BYTE, image); if (!plain) gl.generateMipmap(gl.TEXTURE_2D);
         }
         image.close();
@@ -104,15 +104,25 @@ function Engine(place) {
     const power = s.aurora * s.night, all = paused || !ready || idle || ++turn % 2;      // lights and reflections move slowly: every second picture is enough
     if (P.aurora && power > .002 && all) { gl.useProgram(P.aurora.id); gl.uniform1f(P.aurora.u.t, time % 10000); pass(P.aurora, F.aurora); }
     const shape = canvas.width / canvas.height / (16 / 9), w = Math.min(1, shape), h = 1 / Math.max(1, shape), low = 1 - h, cloud = blend(CLOUD, s), fog = blend(FOG, s), glow = blend([[[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], GLOW], s).map(v => v * (1 - .5 * s.fog)), air = s.snow > .1 ? 2.1 : 1.8;
-    for (const [p, to] of P.mirror && all ? [[P.mirror, F.mirror], [P.main]] : [[P.main]]) {
+    for (const [p, to] of [...(P.mirror && all ? [[P.mirror, F.mirror]] : []), [P.main], ...(P.front ? [[P.front], ...(s.rain > .01 || s.snow > .005 ? [[P.falling]] : [])] : [])]) {
       const u = p.u;
       gl.useProgram(p.id); gl.uniform1f(u.t, time % 10000); gl.uniform2f(u.blown, blown, gale); gl.uniform2f(u.view, w, h); gl.uniform2f(u.size, canvas.width, canvas.height);
       gl.uniform2f(u.mid, ...place.mid(w, h, low));                              // what stays in view on narrow and on very wide screens
       gl.uniform4f(u.lights, power, s.night, s.cloud, 1 - s.grey); gl.uniform3fv(u.cloudCol, cloud); gl.uniform3fv(u.glow, glow); gl.uniform3fv(u.fogCol, fog); gl.uniform3fv(u.fall, fog.map(v => v * air + .055));
       gl.uniform4f(u.live, s.wind, s.rain, s.snow, s.fog); gl.uniform4f(u.bolt, bolt.x, bolt.seed, flash[0], flash[1]); gl.uniform1f(u.cover, s.cover);
       if (u.own) gl.uniform4f(u.own, ...place.own(s, cfg));
-      pass(p, to);
+      if (p !== P.front && p !== P.falling) { pass(p, to); continue; }
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (p === P.falling) pass(p); else { gl.bindVertexArray(p.list); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, place.front.corners, p.count); gl.bindVertexArray(null); }
+      gl.disable(gl.BLEND);
     }
+  }
+  // Things that stand in front of the picture, back to front: eight numbers each, from place.front.list(random)
+  function front(random) {
+    const p = program(MAIN(place, 'fragment'), UNITS, MAIN(place, 'vertex')), data = Float32Array.from(place.front.list(random)); p.count = data.length / 8; p.list = gl.createVertexArray();
+    gl.bindVertexArray(p.list); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
+    gl.bindVertexArray(null); return p;
   }
   function stop() { clearTimeout(timer); cancelAnimationFrame(frame); timer = frame = previous = deadline = 0; }
   function schedule() { timer = 0; if (ready && !paused && !document.hidden) frame = requestAnimationFrame(animate); }
@@ -173,7 +183,7 @@ function Engine(place) {
       texture(0, gl.REPEAT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, Uint8Array.from(sum, v => Math.max(0, Math.min(255, (v - .506) * 330 + 128)))); gl.generateMipmap(gl.TEXTURE_2D);
       const light = gl.getExtension('EXT_color_buffer_float') && gl.getExtension('OES_texture_float_linear') !== undefined ? gl.R11F_G11F_B10F : gl.RGBA8, main = MAIN(place);
       F = {land:target(1, LAND, gl.RGBA8), clear:target(3, SKY, gl.RGBA8), ...(place.aurora && {aurora:target(5, LIGHTS, light)}), ...(place.lake && {mirror:target(13, WATER, light)})};
-      P = {mix:program(place.snow === true ? MIX.replace('\n', '\n#define SNOW\n') : MIX, MIXING), above:program(MIX, ABOVE), ...(place.aurora && {aurora:program(AURORA, UNITS)}), ...(place.lake && {mirror:program(main.replace('\n', '\n#define MIRROR\n'), UNITS)}), main:program(main, UNITS)};
+      P = {mix:program(place.snow === true ? MIX.replace('\n', '\n#define SNOW\n') : MIX, MIXING), above:program(MIX, ABOVE), ...(place.aurora && {aurora:program(AURORA, UNITS)}), ...(place.lake && {mirror:program(main.replace('\n', '\n#define MIRROR\n'), UNITS)}), main:program(place.front ? main.replace('\n', '\n#define DRY\n') : main, UNITS), ...(place.front && {front:front(random), falling:program(main.replace('\n', '\n#define FALLING\n'), UNITS)})};
       await Promise.all(Object.keys(FILES).map(load));
       if (born !== epoch || gl.isContextLost()) return;
       [canvas.width, canvas.height] = screen();

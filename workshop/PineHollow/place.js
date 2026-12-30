@@ -10,14 +10,16 @@ Engine({
   }},
   glsl:{
     slit:'vec2(.42,.690),vec2(2.6,8.)',
-    // the two near spruces: the whole tree leans a little, every branch nods for itself; the meadow trembles
+    // m.b says how far the wind may move a spot: needles more towards the tips, free grass; trunks, fence, path, stones and cabin not at all
     bend:`vec2 bend(vec2 p){
-  vec4 m=textureLod(mask,p,4.5);float go=t*.0100+blown.x*.0600,k=.35+1.1*min(live.x,1.1);vec2 o=vec2(0);
-  if(m.g>.01){float up=smoothstep(.15,1.,p.y),side=p.x<.5?0.:.37;float lean=textureLod(noise,vec2(go*.55+side,.21),0.).r-.5;
-    vec2 n=textureLod(noise,vec2(p.x*.80-go*1.5+side,p.y*1.5+.3),0.).rg-.5,f=textureLod(noise,vec2(p.x*3.3-go*4.,p.y*4.6+go),0.).ba-.5;
-    o+=(vec2(lean*.0130*up*up,0.)+vec2(n.x*.0052,n.y*.0090)+f*vec2(.0016,.0026))*m.g;}
-  if(m.b>.01){float d=max(.44-p.y,0.);vec2 P=vec2((p.x-.5)*WIDE,1.)/(d+.06);float n=textureLod(noise,vec2(P.x*.16-go*2.,P.y*.24),0.).r*.6+textureLod(noise,vec2(P.x*.70-go*5.,P.y*1.1),0.).g*.4;o+=vec2(1.,-.4)*(n-.5)*.0170*smoothstep(.0,.42,d)*m.b;}
-  return p-o*k;
+  float w=textureLod(mask,p,1.).b;if(w<.004)return p;
+  float go=t*.0100+blown.x*.0600,k=.40+1.1*min(live.x,1.1);
+  if(p.y>.345&&(p.x<.24||p.x>.75)){float side=p.x<.5?0.:.37;                       // every branch nods for itself around the trunk, the needles tremble
+    vec2 n=textureLod(noise,vec2(go*1.3+side,p.y*.85+go*.2),0.).rg-.5,f=textureLod(noise,vec2(p.x*3.3-go*4.,p.y*4.6+go),0.).ba-.5;
+    return p-(vec2(n.g*.0022,n.r*.0120)+f*vec2(.0014,.0024))*w*k;}
+  float d=max(.44-p.y,0.);vec2 P=vec2((p.x-.5)*WIDE,1.)/(d+.06);
+  float n=textureLod(noise,vec2(P.x*.16-go*2.,P.y*.24),0.).r*.55+textureLod(noise,vec2(P.x*.90-go*5.,P.y*1.5),0.).g*.45;
+  return p-vec2(1.,-.3)*(n-.5)*.0085*smoothstep(.0,.40,d)*w*k;
 }`,
     earth:`vec3 earth(vec2 p,vec4 m,float blur){
   vec3 c=lin(blur<.01?texture(land,p).rgb:textureLod(land,p,blur).rgb);
