@@ -67,6 +67,7 @@ namespace Arkuzo
             public CoreWebView2Controller Controller;
             public CoreWebView2 WebView;
             public WallpaperItem Item;      // the theme loaded into it
+            public double PixelRatio = 1;  // screen pixels in one of the page's
             public bool Paused;
             public bool Ready;
             public bool Disposed;
@@ -76,7 +77,7 @@ namespace Arkuzo
         }
 
         private readonly WallpaperStore _store;
-        private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };      // what widgets saved can be long
         private readonly Form _marshalForm;
         private readonly System.Windows.Forms.Timer _repaintTimer;
         private int _repaintBurstLeft;
@@ -1030,6 +1031,7 @@ namespace Arkuzo
                 PostToSurface(s, new Dictionary<string, object> { { "type", "overlay" }, { "data", OverlayFor(s, overlay) } });
             }
             SyncProfileInput();
+            SyncWidgetInput();
         }
 
         private MonitorSurface GetPrimarySurface()
@@ -1065,6 +1067,11 @@ namespace Arkuzo
                     PickProfile(surf, Convert.ToString(msg["name"]));
                     return;
                 }
+                if (msgType == "ownWidgetSave")
+                {
+                    SaveOwnWidget(surf, msg);
+                    return;
+                }
                 if (msgType == "widgetContent" || msgType == "widgetPicture")
                 {
                     if (!surf.Ready || surf.ContentAsked == 0 || unchecked(Environment.TickCount - surf.ContentAsked) > 3000 || WidgetContent == null) return;
@@ -1080,6 +1087,7 @@ namespace Arkuzo
 
                 // The page reports CSS pixels relative to its own monitor; everything native works in screen pixels.
                 double dpr = msg.ContainsKey("dpr") ? Convert.ToDouble(msg["dpr"]) : 1.0;
+                if (dpr > 0) surf.PixelRatio = dpr;
                 Dictionary<string, Rectangle> parsed = new Dictionary<string, Rectangle>(LatestWidgetBounds, StringComparer.OrdinalIgnoreCase);
                 foreach (string k in _store.WidgetKeys())
                 {
@@ -1100,10 +1108,15 @@ namespace Arkuzo
                         parsed[k] = new Rectangle(
                             surf.Bounds.X + (int)Math.Round(x * dpr), surf.Bounds.Y + (int)Math.Round(y * dpr),
                             (int)Math.Round(w * dpr), (int)Math.Round(h * dpr));
+                        object[] page = r.ContainsKey("page") ? ((System.Collections.ArrayList)r["page"]).ToArray() : null;
+                        if (page != null && page.Length == 4)
+                            _widgetPages[k] = new Rectangle(surf.Bounds.X + (int)Math.Round(Convert.ToDouble(page[0]) * dpr), surf.Bounds.Y + (int)Math.Round(Convert.ToDouble(page[1]) * dpr),
+                                (int)Math.Round(Convert.ToDouble(page[2]) * dpr), (int)Math.Round(Convert.ToDouble(page[3]) * dpr));
                     }
                 }
 
                 LatestWidgetBounds = parsed;
+                SyncWidgetInput();      // the page is there now, also after a change of theme
                 if (WidgetBoundsUpdated != null) WidgetBoundsUpdated(parsed);
             }
             catch (Exception ex) { Log.Write("Message from a theme", ex); }
@@ -1225,6 +1238,8 @@ namespace Arkuzo
             _disposed = true;
             _musicInput.Dispose();
             _profileInput.Dispose();
+            _widgetInput.Dispose();
+            if (_catcher != null) _catcher.Dispose();
             try { SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged; } catch { }
             try { SystemEvents.PowerModeChanged -= OnPowerModeChanged; } catch { }
             _repaintTimer.Stop();

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.0] - 2026-12-30 (Beta)
+- Custom widgets can be interactive: click, drag, scroll and hover right on the desktop, for those that ask for it with "interactive": true
+- Widgets can save something for the next start, such as what you ticked off. It survives updates, profile changes and a new version of the widget, and is part of a backup
+- Every custom widget can get its own font, opacity, accent and text color, and be put in a card or taken out of one
+- More kinds of options for people who make widgets: several lines, date, time, headings, hints, units, and options that only show when another one is set
+- Make your own now starts from a list you can tick off and sort on the desktop
+
 ## [1.15.0] - 2026-12-30 (Beta)
 - Custom widgets: add your own from a .zip file or folder, or start from a working example with Make your own. They have a list of their own, take on the look you chose, and load from the internet only if you allow it. Updates never change them. How to make one: docs/widgets.md
 - AI access: AI apps such as Claude Code or Cursor can control Arkuzo over MCP, from themes and widgets to displays and settings. Off until you switch it on under Settings, where you choose the address and copy one prompt that connects any AI app

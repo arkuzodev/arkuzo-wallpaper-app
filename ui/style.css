@@ -191,6 +191,12 @@ button[data-icon] { justify-content: center; }
 .insp-text { color: var(--muted); font-size: 12px; margin: 8px 0 12px; }
 .insp-options { display: grid; gap: 10px; }
 .opt-block { display: grid; gap: 4px; }
+.opt-own { display: contents; }
+.opt-own[hidden], .opt-title[hidden] { display: none; }
+.opt-own .opt-note { margin: -4px 0 2px; }
+.opt-title { margin: 8px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font: 600 13px/18px var(--font-display); }
+.loc-input:is([type=date], [type=time]) { color-scheme: dark; }
+textarea.loc-input { height: 104px; padding: 8px 12px; resize: vertical; line-height: 1.5; }
 .opt-label { min-width: 0; overflow-wrap: anywhere; }
 .opt-block:has(> .select-wrap) { grid-template-columns: minmax(0, 1fr) minmax(0, 164px); align-items: center; gap: 12px; }
 .opt-block.long:has(> .select-wrap) { grid-template-columns: minmax(0, 1fr); gap: 4px; }

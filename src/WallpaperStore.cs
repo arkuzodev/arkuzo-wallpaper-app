@@ -17,6 +17,8 @@ namespace Arkuzo
         public double Max;
         public double Step;
         public List<string> Choices = new List<string>();
+        // Only for the options of added widgets.
+        public string Hint = "", ShowIf = "", Unit = "";
     }
 
     internal sealed class PinnedWindowConfig
@@ -58,7 +60,7 @@ namespace Arkuzo
 
     internal sealed partial class WallpaperStore
     {
-        private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         private System.Windows.Forms.Timer _saveTimer;
         private readonly string _appDir;
         private readonly string _builtInRoot;
@@ -528,6 +530,9 @@ namespace Arkuzo
                 def.Min = od.ContainsKey("min") ? ToDouble(od["min"], 0) : 0;
                 def.Max = od.ContainsKey("max") ? ToDouble(od["max"], 100) : 100;
                 def.Step = od.ContainsKey("step") ? ToDouble(od["step"], 1) : 1;
+                def.Hint = Text(od, "hint", "");
+                def.ShowIf = Text(od, "showIf", "");
+                def.Unit = Text(od, "unit", "");
                 if (od.ContainsKey("options") && od["options"] is ArrayList)
                 {
                     foreach (object c in (ArrayList)od["options"])
@@ -770,6 +775,7 @@ namespace Arkuzo
         public void SavePending()
         {
             if (_unsaved) SaveConfig();
+            WriteWidgetData();
         }
 
         public void SaveConfig()
@@ -814,15 +820,20 @@ namespace Arkuzo
         private void WriteConfig(Dictionary<string, object> root)
         {
             // A crash or power cut while writing must never leave a half-written file behind.
-            string temp = _configPath + ".new";
-            byte[] bytes = Encoding.UTF8.GetBytes(_json.Serialize(root));
+            WriteWhole(_configPath, _json.Serialize(root), _configPath + ".bak");
+        }
+
+        private static void WriteWhole(string path, string text, string old)
+        {
+            string temp = path + ".new";
+            byte[] bytes = Encoding.UTF8.GetBytes(text);
             using (FileStream f = new FileStream(temp, FileMode.Create, FileAccess.Write))
             {
                 f.Write(bytes, 0, bytes.Length);
                 f.Flush(true);
             }
-            if (File.Exists(_configPath)) File.Replace(temp, _configPath, _configPath + ".bak");
-            else File.Move(temp, _configPath);
+            if (File.Exists(path)) File.Replace(temp, path, old);
+            else File.Move(temp, path);
         }
     }
 }

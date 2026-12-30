@@ -169,6 +169,7 @@
     '.ov-ownslot .ov-card-surface { height: calc(var(--by) * 1px * var(--s)); }',
     '.own-body { position: relative; flex: 1 1 auto; min-height: 0; }',
     '.ov-own.bare { position: relative; width: calc(var(--bx) * 1px * var(--s)); height: calc(var(--by) * 1px * var(--s)); }',
+    '.ov-own.clicks iframe { pointer-events: auto; }',      // otherwise the mouse goes past it to the theme
     '.ov-ownslot iframe { position: absolute; top: 0; left: 0; width: calc(100% / var(--s)); height: calc(100% / var(--s)); border: 0; transform: scale(var(--s)); transform-origin: 0 0; }',
     '.ov-slot.sized:is(.wide, .xwide) {',
     '  .pc-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: calc(26px * var(--s)); align-content: stretch; }',
@@ -760,10 +761,24 @@
   function tell(w, data) { if (w.ready) w.frame.contentWindow.postMessage(data, '*'); }
   function tellAll(data) { for (var key in own) tell(own[key], data); }
 
+  // What the user changed about one widget: LookOptions in src/OwnWidgets.cs.
+  var OWN_FONTS = { Jakarta: '"Plus Jakarta Sans"', Grotesk: '"Arkuzo Grotesk"', Chrome: '"Arkuzo Chrome"', Fraktur: '"Arkuzo Fraktur"', 'Segoe UI': '"Segoe UI"', Georgia: 'Georgia', Consolas: 'Consolas' };
+  function hexColor(value) { return /^#[0-9a-f]{6}$/i.test(value) ? value : ''; }
+  function hasCard(def) {
+    var card = ovCfg[def.key + 'Card'];
+    return card === 'With card' || (card !== 'Without card' && def.frame);
+  }
+
   function sendLook(w) {
     var s = getComputedStyle(w.slot.querySelector('.ov-card-surface') || w.slot), at = getComputedStyle(hostEl), slug = hostEl.dataset.style;
     var look = { style: slug, text: s.color, muted: at.getPropertyValue('--soft').trim() || 'rgba(218,230,248,.72)',
       accent: at.getPropertyValue('--accent').trim() || '#7dd3fc', font: s.fontFamily, language: german ? 'de' : 'en' };
+    var key = w.def.key, own = OWN_FONTS[ovCfg[key + 'Font']], text = hexColor(ovCfg[key + 'Text']);
+    if (own) look.font = own + ',' + s.fontFamily;
+    if (ovCfg[key + 'Colors']) {
+      look.accent = hexColor(ovCfg[key + 'Accent']) || look.accent;
+      if (text) { look.text = text; look.muted = text + 'b8'; }
+    }
     var json = JSON.stringify(look);
     if (!w.ready || w.look === json) return;
     w.look = json;
@@ -777,6 +792,7 @@
     w.frame.dataset.ready = '';      // a screenshot for an AI waits for it
     w.look = '';
     sendLook(w);
+    tell(w, { type: 'saved', json: w.def.saved || '' });
     tell(w, { type: 'options', data: values });
     if (w.def.pc && lastPcData) tell(w, { type: 'pc', data: lastPcData });
     tell(w, { type: 'idle', idle: overlayIdle });
@@ -784,17 +800,23 @@
   }
 
   window.addEventListener('message', function (e) {
-    if (!e.data || e.data.type !== 'ownWidgetReady') return;
-    for (var key in own) if (e.source === own[key].frame.contentWindow) greet(own[key]);
+    if (!e.data || (e.data.type !== 'ownWidgetReady' && e.data.type !== 'ownWidgetSave')) return;
+    for (var key in own) {
+      if (e.source !== own[key].frame.contentWindow) continue;
+      if (e.data.type === 'ownWidgetReady') { greet(own[key]); continue; }
+      own[key].def.saved = String(e.data.json);       // for the next time its page loads
+      window.chrome.webview.postMessage({ type: 'ownWidgetSave', key: key, json: own[key].def.saved });
+    }
   });
 
   function syncOwn(list) {
     var gone = Object.assign({}, own);
     list.forEach(function (def) {
-      var w = own[def.key], shape = [def.url, def.frame, def.name].join('|');
+      var w = own[def.key], framed = hasCard(def), shape = [def.url, framed, def.name, def.interactive].join('|');
       delete gone[def.key];
       if (w && w.shape === shape) {
         for (var id in def.values) if (JSON.stringify(def.values[id]) !== JSON.stringify(w.def.values[id])) tell(w, { type: 'option', id: id, value: def.values[id] });
+        if (def.saved === undefined) def.saved = w.def.saved;
         w.def = def;
         return;
       }
@@ -802,8 +824,8 @@
       w = own[def.key] = { def: def, shape: shape, slot: document.createElement('div'), frame: document.createElement('iframe') };
       w.slot.className = 'ov-slot sized ov-ownslot';
       var card = document.createElement('div');
-      card.className = def.frame ? 'ov-card ov-agents ov-own' : 'ov-own bare';
-      if (def.frame) card.innerHTML = wrapCard(def.name + '.exe', '<div class="own-body"></div>');
+      card.className = (framed ? 'ov-card ov-agents ov-own' : 'ov-own bare') + (def.interactive ? ' clicks' : '');
+      if (framed) card.innerHTML = wrapCard(def.name + '.exe', '<div class="own-body"></div>');
       w.frame.title = def.name;
       w.frame.tabIndex = -1;
       w.frame.src = def.url;
@@ -828,6 +850,7 @@
     slot.style.setProperty('--bx', bw);
     slot.style.setProperty('--by', bh);
     slot.__unit = unit * scale;
+    slot.firstChild.style.opacity = clampNum(ovCfg[key + 'Opacity'], 20, 100, 100) / 100;
     moveSlot(slot, clampNum(ovCfg[key + 'X'], 0, 1, 0.4), clampNum(ovCfg[key + 'Y'], 0, 1, 0.4), slot.offsetWidth, slot.offsetHeight, vw, vh, pad);
     sendLook(w);
   }
@@ -932,6 +955,10 @@
             h: Math.round(rc.height),
             unit: el.__unit || 0          // the usual width at this size: what <key>W and <key>H count in
           };
+          if (own[k] && own[k].def.interactive) {
+            var pg = own[k].frame.getBoundingClientRect();
+            res[k].page = [Math.round(pg.left), Math.round(pg.top), Math.round(pg.width), Math.round(pg.height)];      // where it takes the mouse
+          }
         }
       }
       var dpr = (window.arkuzo && window.arkuzo.pixelRatio ? window.arkuzo.pixelRatio() : window.devicePixelRatio) || 1;
@@ -1379,6 +1406,7 @@
         if (m && m.type === 'requestBounds') reportWidgetBounds(true);
         if (m && m.type === 'requestContent') sendContent(m);
         if (m && m.type === 'profilePointer') profilePointer(m);
+        if (m && m.type === 'ownPointerLeft') for (var key in own) if (own[key].def.interactive) tell(own[key], { type: 'pointerLeft' });
         if (m && m.type === 'widgetContent') showContent(m);
       });
     }

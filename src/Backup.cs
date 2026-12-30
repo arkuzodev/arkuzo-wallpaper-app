@@ -85,6 +85,9 @@ namespace Arkuzo
             d["saved"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
             d["themes"] = themes;
             d["config"] = ToConfig();
+            Dictionary<string, object> saved = new Dictionary<string, object>();
+            foreach (OwnWidget w in OwnWidgets) if (WidgetData(w.Id).Length > 0) saved[w.Id] = WidgetData(w.Id);
+            d["widgetData"] = saved;
             plan.Json = _json.Serialize(d);
             return plan;
         }
@@ -240,6 +243,12 @@ namespace Arkuzo
                     string target = Path.Combine(kind[1], Path.GetFileName(folder));
                     if (!Directory.Exists(target)) Directory.Move(folder, target);      // the installed one may be newer
                 }
+            }
+
+            if (backup.TryGetValue("widgetData", out value) && value is Dictionary<string, object>)
+            {
+                foreach (KeyValuePair<string, object> kv in (Dictionary<string, object>)value) KeepWidgetData(kv.Key, kv.Value as string);
+                WriteWidgetData();
             }
 
             Dictionary<string, object> config = (Dictionary<string, object>)Rename(backup["config"], moved);

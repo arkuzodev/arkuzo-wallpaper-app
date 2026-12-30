@@ -309,10 +309,10 @@ namespace Arkuzo
 
         private const string WriteWidgetHelp = "Creates or changes a widget of your own, a small web page on the desktop. It needs widget.json and index.html and is switched on when new. "
             + "widget.json: {\"name\",\"description\",\"version\",\"width\":280,\"height\":160,\"frame\":true (inside the card of the chosen look; false: free on the wallpaper),\"pc\":false (true to get PC readings),\"internet\":[\"api.example.com\"] (the user has to allow it in Arkuzo),"
-            + "\"options\":{\"id\":{\"type\":\"text|checkbox|range|select|color\",\"label\",\"value\",\"min\",\"max\",\"step\",\"options\":[..for select]}}}. "
+            + "\"options\":{\"id\":{\"type\":\"text|textarea|checkbox|range|select|color|date|time|heading\",\"label\",\"hint\",\"value\",\"min\",\"max\",\"step\",\"unit\",\"options\":[..for select],\"showIf\":\"other option\" or \"other=value\"}}}. "
             + "In the page: use the CSS variables --text, --muted, --accent and --font on a transparent background and a layout that can stretch. "
             + "Options: const o = new octos.UserOptions(); o.on('load', e => ...); o.on('change', e => ...) with e.id and e.value. PC readings: arkuzo.onTelemetry(d => d.cpu, d.memUsed, d.memTotal, d.gpu.load, d.gpu.temp, d.down, d.up). "
-            + "Everything has to be in the files, there is no localStorage and no clicks. Timers stop by themselves while the wallpaper is covered. Redraw only when something changes. Check the result with take_screenshot.";
+            + "Everything has to be in the files, there is no localStorage. \"interactive\":true in widget.json lets clicks, drags and the wheel through to the page on the desktop: use normal click and pointer events with setPointerCapture; there is no keyboard and no drag and drop of HTML. arkuzo.onSaved(data => ...) gives back once what arkuzo.save(data) kept last, or null; use it instead of localStorage. Timers stop by themselves while the wallpaper is covered. Redraw only when something changes. Check the result with take_screenshot.";
 
         // ---------- arguments ----------
         private static string Arg(Dictionary<string, object> a, string key, string fallback)
@@ -380,6 +380,8 @@ namespace Arkuzo
                 throw new McpError(at + " must be one of: " + string.Join(", ", o.Choices) + ".");
             }
             if ((o.Type == "color" || o.Type == "color-picker") && !Regex.IsMatch(text, "^#[0-9a-fA-F]{6}$")) throw new McpError(at + " must be a color like #7dd3fc.");
+            if (o.Type == "date" && !Regex.IsMatch(text, @"^\d{4}-\d\d-\d\d$")) throw new McpError(at + " must be a date like 2027-01-31.");
+            if (o.Type == "time" && !Regex.IsMatch(text, @"^\d\d:\d\d$")) throw new McpError(at + " must be a time like 18:30.");
             return text;
         }
 
@@ -537,6 +539,9 @@ namespace Arkuzo
             if (own != null)
             {
                 foreach (WallpaperOptionDef o in own.Options) list.Add(new KeyValuePair<string, WallpaperOptionDef>(own.Key + "." + o.Id, o));
+                list.RemoveAll(delegate(KeyValuePair<string, WallpaperOptionDef> o) { return o.Value.Type == "heading"; });
+                foreach (WallpaperOptionDef o in WallpaperStore.LookOptions)
+                    list.Add(new KeyValuePair<string, WallpaperOptionDef>(own.Key + o.Id, new WallpaperOptionDef { Id = "look_" + o.Id.ToLowerInvariant(), Label = o.Label, Type = o.Type, Value = o.Value, Min = o.Min, Max = o.Max, Choices = o.Choices }));
                 return list;
             }
             Action<string, string, string, string, object, string[]> add = delegate(string setting, string id, string label, string type, object value, string[] choices)

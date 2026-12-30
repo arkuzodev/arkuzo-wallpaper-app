@@ -276,7 +276,7 @@ Obsidian Glass takes its tint from your wallpaper. The other nine bring their ow
 
 ### Your own widgets
 
-Click **Add a widget** on the Widgets page to add one from a .zip file or folder, or **Make your own** to start from a working example. A widget is a small web page: it takes on the look you chose, runs apart from everything else, and loads from the internet only if you allow it. Updates never touch it. [How to make one](docs/widgets.md)
+Click **Add a widget** on the Widgets page to add one from a .zip file or folder, or **Make your own** to start from a working example. A widget is a small web page: it can be clicked, dragged and scrolled on the desktop, takes on the look you chose or gets colors and a font of its own, runs apart from everything else, and loads from the internet only if you allow it. Updates never touch it. [How to make one](docs/widgets.md)
 
 ## AI access
 

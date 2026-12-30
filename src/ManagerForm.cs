@@ -57,7 +57,7 @@ namespace Arkuzo
         private readonly WindowWidgetManager _winWidgets;
         private readonly NotifyIcon _tray;
         private ContextMenuStrip _trayMenu;
-        private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         private readonly bool _startMinimized;
         private readonly bool _noUpdate;
         private readonly System.Windows.Forms.Timer _updateTimer;

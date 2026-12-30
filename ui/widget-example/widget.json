@@ -1,16 +1,18 @@
 {
   "name": "My widget",
-  "description": "Counts the days to a date",
+  "description": "A list to tick off, right on the desktop",
   "author": "",
   "version": "1.0.0",
   "width": 280,
-  "height": 150,
+  "height": 220,
   "frame": true,
   "pc": false,
+  "interactive": true,
   "internet": [],
   "options": {
-    "title": { "type": "text", "label": "Title", "value": "New Year" },
-    "date": { "type": "text", "label": "Date (month-day)", "value": "01-01" },
-    "showBar": { "type": "checkbox", "label": "Show the year as a bar", "value": true }
+    "title": { "type": "text", "label": "Title", "value": "Today" },
+    "tasks": { "type": "textarea", "label": "Tasks", "value": "Click me\nDrag me up or down\nWrite your own in Arkuzo", "hint": "One per line. Tick them off and drag them on the desktop." },
+    "sink": { "type": "checkbox", "label": "Done ones go to the end", "value": true },
+    "showBar": { "type": "checkbox", "label": "Show how much is done", "value": true }
   }
 }

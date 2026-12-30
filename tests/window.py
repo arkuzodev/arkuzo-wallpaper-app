@@ -262,6 +262,32 @@ with sync_playwright() as pw:
     page.mouse.up()
     assert 'selected' in small.get_attribute('class') and {m['id']: m['value'] for m in sent()}.get('clockW'), sent()[-3:]
 
+    # An added widget: its options in every type, those that depend on others, and the look every one of them has.
+    def option(id, type, value, **more):
+        return dict(dict(id=id, label=id, type=type, value=value, min=0, max=10, step=1, choices=[], hint='', showIf='', unit=''), **more)
+    own = dict(id='alarm', key='own_alarm', name='Alarm', description='', author='', version='1', sites=[], internet=False, width=200, height=100, frame=True, pc=False, interactive=True, saved='', url='about:blank', values={},
+               options=[option('mode', 'select', 'Clock', choices=['Clock', 'Countdown']), option('part', 'heading', None, showIf='mode=Countdown'), option('day', 'date', '2027-01-31', showIf='mode=Countdown'), option('ring', 'checkbox', False),
+                        option('at', 'time', '18:30', showIf='ring'), option('notes', 'textarea', 'a\nb', hint='One per line'), option('far', 'range', 3, unit='km')],
+               look=[option('Opacity', 'range', 100, min=20, max=100, unit='%'), option('Colors', 'checkbox', False), option('Accent', 'color', '#7dd3fc', showIf='Colors')])
+    show(ownWidgets=[own], overlay=dict(showOwn_alarm=True))
+    page.locator('[data-tab=widgets]').click()
+    page.locator('#wg-own-cards .wg-pick').first.click()
+    form = page.locator('#wg-settings')
+    rows = lambda: [t.strip().split('\n')[0] for t in form.locator('.opt-own, .opt-title').evaluate_all("a => a.filter(e => !e.hidden).map(e => e.innerText)")]
+    assert rows() == ['mode', 'ring', 'notes', 'far', 'Look of this widget', 'Opacity', 'Colors'], rows()
+    assert 'One per line' in form.inner_text() and '3 km' in form.inner_text()
+    form.locator('.opt-own', has_text='ring').locator('.toggle').click()
+    form.locator('.opt-own', has_text='Colors').locator('.toggle').click()
+    form.locator('.opt-own', has_text='mode').locator('.select-btn').click()
+    page.locator('.select-item:visible', has_text='Countdown').click()
+    assert rows() == ['mode', 'part', 'day', 'ring', 'at', 'notes', 'far', 'Look of this widget', 'Opacity', 'Colors', 'Accent'], rows()
+    form.locator('input[type=date]').fill('2027-02-03')
+    form.locator('input[type=date]').press('Tab')
+    form.locator('textarea').fill('x\ny')
+    form.locator('textarea').press('Tab')
+    stored = {m['id']: m['value'] for m in sent('setOverlay')}
+    assert stored['own_alarm.day'] == '2027-02-03' and stored['own_alarm.notes'] == 'x\ny' and stored['own_alarm.mode'] == 'Countdown' and stored['own_alarmColors'] is True, stored
+
     # AI access: off shows only the switch; on, the address is chosen from a list and the key only leaves by copying.
     page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
     mcp = dict(enabled=False, address='127.0.0.1', port=47800, key='secret-key', running=False, error='',

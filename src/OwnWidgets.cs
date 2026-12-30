@@ -19,6 +19,7 @@ namespace Arkuzo
         public int Width, Height;
         public bool Frame;              // in the card of the chosen look, or free on the wallpaper
         public bool Pc;                 // gets the PC readings
+        public bool Interactive;        // gets clicks, drags and the wheel (WidgetInput.cs)
         public List<string> Sites = new List<string>();     // what it asks to reach, "*" for any site
         public List<WallpaperOptionDef> Options = new List<WallpaperOptionDef>();
         public long Stamp;              // changes with any of its files, so a page is loaded again
@@ -96,6 +97,7 @@ namespace Arkuzo
                 w.Height = (int)Math.Max(28, Math.Min(1200, ToDouble(d.TryGetValue("height", out value) ? value : null, 160)));
                 w.Frame = ToBool(d.TryGetValue("frame", out value) ? value : null, true);
                 w.Pc = ToBool(d.TryGetValue("pc", out value) ? value : null, false);
+                w.Interactive = ToBool(d.TryGetValue("interactive", out value) ? value : null, false);
                 if (d.TryGetValue("internet", out value) && value is ArrayList)
                 {
                     foreach (object o in (ArrayList)value)
@@ -318,12 +320,70 @@ namespace Arkuzo
             return w;
         }
 
-        /// <summary>Moves a widget to the Recycle Bin and forgets its settings.</summary>
+        // ---------- what a widget saves (arkuzo.save) ----------
+        // Not in its folder, which a new version replaces, and not with the settings, which a widget profile takes back to an older state.
+        private const int MaxWidgetData = 64000;
+        private readonly Dictionary<string, string> _widgetData = new Dictionary<string, string>();
+        private readonly HashSet<string> _widgetDataLeft = new HashSet<string>();      // not on the disk yet
+        private Timer _widgetDataTimer;
+
+        private string WidgetDataFile(string id) { return Path.Combine(_dataDir, "widget-data", id + ".json"); }
+
+        /// <summary>What the widget saved last, as JSON, or "".</summary>
+        public string WidgetData(string id)
+        {
+            string json;
+            if (_widgetData.TryGetValue(id, out json)) return json;
+            json = "";
+            try { if (File.Exists(WidgetDataFile(id))) json = File.ReadAllText(WidgetDataFile(id), Encoding.UTF8); }
+            catch (Exception ex) { Log.Write("Reading what a widget saved", ex); }
+            return _widgetData[id] = json;
+        }
+
+        private void KeepWidgetData(string id, string json)
+        {
+            if (string.IsNullOrEmpty(json) || json.Length > MaxWidgetData || WidgetId(id) != id || id.Length == 0) return;
+            _widgetData[id] = json;
+            _widgetDataLeft.Add(id);
+        }
+
+        public void SaveWidgetData(OwnWidget w, string json)
+        {
+            if (json == WidgetData(w.Id)) return;
+            KeepWidgetData(w.Id, json);
+            if (_widgetDataTimer == null)
+            {
+                _widgetDataTimer = new Timer { Interval = 1000 };
+                _widgetDataTimer.Tick += delegate { WriteWidgetData(); };
+            }
+            _widgetDataTimer.Start();      // not from the start again: a widget that saves all the time still gets it written
+        }
+
+        private void WriteWidgetData()
+        {
+            if (_widgetDataTimer != null) _widgetDataTimer.Stop();
+            foreach (string id in new List<string>(_widgetDataLeft))
+            {
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(WidgetDataFile(id)));
+                    WriteWhole(WidgetDataFile(id), _widgetData[id], null);
+                    _widgetDataLeft.Remove(id);
+                }
+                catch (Exception ex) { Log.Write("Saving for a widget", ex); }
+            }
+        }
+
+        /// <summary>Moves a widget and what it saved to the Recycle Bin and forgets its settings.</summary>
         public bool DeleteWidget(string idOrKey)
         {
             OwnWidget w = FindOwnWidget(idOrKey);
             if (w == null || !RecycleBin.Take(w.Folder)) return false;
             foreach (string key in new List<string>(Overlay.Keys)) if (OwnKeyOf(key) == w.Key) Overlay.Remove(key);
+            WriteWidgetData();
+            _widgetData.Remove(w.Id);
+            _widgetDataLeft.Remove(w.Id);
+            if (File.Exists(WidgetDataFile(w.Id))) RecycleBin.Take(WidgetDataFile(w.Id));
             RefreshOwnWidgets();
             SaveConfig();
             return true;
@@ -357,10 +417,22 @@ namespace Arkuzo
                 d["sites"] = w.Sites;
                 d["internet"] = WidgetMayGoOnline(w);
                 d["options"] = DescribeOptions(w.Options);
+                d["look"] = DescribeOptions(LookOptions);
                 list.Add(d);
             }
             return list;
         }
+
+        // What the user can change about any added widget, whether it brings options or not. Kept as own_xCard and so on; ui/overlay.js draws it.
+        public static readonly List<WallpaperOptionDef> LookOptions = new List<WallpaperOptionDef>
+        {
+            new WallpaperOptionDef { Id = "Card", Label = "Card", Type = "select", Value = "As designed", Choices = new List<string> { "As designed", "With card", "Without card" } },
+            new WallpaperOptionDef { Id = "Font", Label = "Font", Type = "select", Value = "From the look", Choices = new List<string> { "From the look", "Jakarta", "Grotesk", "Chrome", "Fraktur", "Segoe UI", "Georgia", "Consolas" } },
+            new WallpaperOptionDef { Id = "Opacity", Label = "Opacity", Type = "range", Min = 20, Max = 100, Step = 5, Value = 100, Unit = "%" },
+            new WallpaperOptionDef { Id = "Colors", Label = "Own colors", Type = "checkbox", Value = false },
+            new WallpaperOptionDef { Id = "Accent", Label = "Accent color", Type = "color", Value = "#7dd3fc", ShowIf = "Colors" },
+            new WallpaperOptionDef { Id = "Text", Label = "Text color", Type = "color", Value = "#f3f7ff", ShowIf = "Colors" }
+        };
 
         public static List<Dictionary<string, object>> DescribeOptions(List<WallpaperOptionDef> options)
         {
@@ -376,6 +448,9 @@ namespace Arkuzo
                 d["max"] = o.Max;
                 d["step"] = o.Step;
                 d["choices"] = o.Choices;
+                d["hint"] = o.Hint;
+                d["showIf"] = o.ShowIf;
+                d["unit"] = o.Unit;
                 list.Add(d);
             }
             return list;
@@ -387,6 +462,7 @@ namespace Arkuzo
             Dictionary<string, object> d = new Dictionary<string, object>(), values = new Dictionary<string, object>();
             foreach (WallpaperOptionDef o in w.Options)
             {
+                if (o.Type == "heading") continue;
                 object value;
                 values[o.Id] = Overlay.TryGetValue(w.Key + "." + o.Id, out value) ? value : o.Value;
             }
@@ -396,6 +472,8 @@ namespace Arkuzo
             d["height"] = w.Height;
             d["frame"] = w.Frame;
             d["pc"] = w.Pc;
+            d["interactive"] = w.Interactive;
+            d["saved"] = WidgetData(w.Id);
             d["values"] = values;
             // Another address for other rights: the page has to be asked for again.
             d["url"] = OwnWidgetPages.Root + "-/" + w.Id + "?v=" + unchecked((ulong)w.Stamp).ToString("x") + (WidgetMayGoOnline(w) ? "i" : "");
@@ -516,7 +594,7 @@ namespace Arkuzo
         {
             // delete; undo, no question, no window, no error window
             FileOperation op = new FileOperation { Action = 3, From = folder + "\0", Flags = 0x40 | 0x10 | 0x4 | 0x400 };
-            return SHFileOperation(ref op) == 0 && !op.Aborted && !Directory.Exists(folder);
+            return SHFileOperation(ref op) == 0 && !op.Aborted && !Directory.Exists(folder) && !File.Exists(folder);
         }
     }
 

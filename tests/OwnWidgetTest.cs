@@ -136,19 +136,26 @@ namespace Arkuzo
 
             // ---------- backup, new, delete ----------
             string saved = Path.Combine(root, "saved.zip"), other = Path.Combine(root, "other");
+            s.SaveWidgetData(s.FindOwnWidget("one"), "{\"n\":\"<ä>\"}");
             s.PlanBackup().Write(saved);
+            s.SavePending();
+            Check("what a widget saved is on the disk when Arkuzo ends", "{\"n\":\"<ä>\"}", Store(root).WidgetData("one"));
             WallpaperStore o = Store(other);
             o.PrepareRestore(saved);
             o = Store(other);
             Check("a backup brings the widgets along", 3, o.OwnWidgets.Count);
+            Check("and what they saved", "{\"n\":\"<ä>\"}", o.WidgetData("one"));
 
             OwnWidget mine = s.NewWidget(null), next = s.NewWidget(null);
             Check("the example works", "my-widget my-widget-2", mine.Id + " " + next.Id);
-            Check("and has its options", 3, mine.Options.Count);
+            Check("clicks only for those that ask", "True False", mine.Interactive + " " + s.FindOwnWidget("one").Interactive);
+            Check("and has its options", 4, mine.Options.Count);
             Check("each new one has its own place", false, Equals(s.Overlay[mine.Key + "X"], s.Overlay[next.Key + "X"]) && Equals(s.Overlay[mine.Key + "Y"], s.Overlay[next.Key + "Y"]));
             Check("deleted", true, s.DeleteWidget(next.Key) && !Directory.Exists(next.Folder) && !s.Overlay.ContainsKey("showOwn_my-widget-2"));
             Check("the one with a similar name keeps its settings", true, s.IsWidgetOn(mine.Key));
+            s.SaveWidgetData(mine, "1");
             s.DeleteWidget(mine.Key);
+            Check("what a deleted one saved is gone too", "", s.WidgetData(mine.Id) + Store(root).WidgetData(mine.Id));
 
             for (int n = s.OwnWidgets.Count; n < WallpaperStore.MaxOwnWidgets; n++) Folder(s.WidgetRoot, "w" + n, "{}");
             s.RefreshOwnWidgets();

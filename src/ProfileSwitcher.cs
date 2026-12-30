@@ -44,6 +44,11 @@ namespace Arkuzo
             _profileInput.Start();
         }
 
+        private bool PlayerCovers(MonitorSurface s, Point point)
+        {
+            return _musicInput.Enabled && _musicSurface == s && (_full || (_expanded && _card.Contains(point)));
+        }
+
         // Explorer owns the desktop, as with the music player. The mouse is only read closely while it is over the widget.
         private void ProfileInputTick(object sender, EventArgs args)
         {
@@ -57,8 +62,7 @@ namespace Arkuzo
             bool down = GetAsyncKeyState(1) < 0, pressed = down && !_profileDown, released = !down && _profileDown;
             _profileDown = down;
             Rectangle box;
-            bool player = _musicInput.Enabled && _musicSurface == s && (_full || (_expanded && _card.Contains(point)));
-            bool inside = !player && LatestWidgetBounds.TryGetValue("profiles", out box) && box.Contains(point) && DesktopWindow(WindowFromPoint(point));
+            bool inside = !PlayerCovers(s, point) && LatestWidgetBounds.TryGetValue("profiles", out box) && box.Contains(point) && DesktopWindow(WindowFromPoint(point));
             if (inside != _profileHover)
             {
                 _profileHover = inside;

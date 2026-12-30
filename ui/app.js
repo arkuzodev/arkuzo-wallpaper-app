@@ -1085,26 +1085,65 @@
   }
 
   // What a widget the user added brings along, and what can be done with it.
+  var showOwnRows = null;      // hides and shows the options that depend on others; set while an added widget is selected
   function addOwnSettings(parent, w, ov, setOv, addSelect, addToggle, addSlider, note) {
-    w.options.forEach(function (o) {
-      var id = w.key + '.' + o.id;
-      if (ov[id] === undefined) ov[id] = o.value;
-      if (o.type === 'checkbox') addToggle(parent, o.label, id);
-      else if (o.type === 'range' || o.type === 'number') addSlider(parent, o.label, id, o.min, o.max, o.step > 0 ? o.step : 1, 1, '');
-      else if ((o.type === 'dropdown' || o.type === 'select') && o.choices.length) addSelect(parent, o.label, id, o.choices.map(function (c) { return [c, c]; }));
-      else if (o.type === 'color' || o.type === 'color-picker') {
-        parent.appendChild(window.createColorPicker(o, ov[id], function (next, preview) { if (!preview) setOv(id, next); }));
-      } else if (o.type === 'text') {
-        var blk = document.createElement('div');
-        blk.className = 'opt-block';
-        blk.innerHTML = '<span class="opt-label" data-icon="text"></span><input type="text" class="loc-input" spellcheck="false">';
-        blk.firstChild.textContent = o.label;
-        blk.lastChild.setAttribute('aria-label', o.label);
-        blk.lastChild.value = ov[id] == null ? '' : ov[id];
-        blk.lastChild.addEventListener('change', function () { setOv(id, blk.lastChild.value); });
-        parent.appendChild(blk);
+    var rows = [];
+    // One option of widget.json or of LookOptions in src/OwnWidgets.cs, with its value under id.
+    function addOption(o, id, prefix) {
+      if (o.type === 'heading') {
+        var title = document.createElement('h4');
+        title.className = 'opt-title';
+        title.textContent = o.label;
+        parent.appendChild(title);
+        rows.push([title, o.showIf, prefix]);
+        return;
       }
-    });
+      if (ov[id] === undefined) ov[id] = o.value;
+      var row = document.createElement('div');
+      row.className = 'opt-own';
+      if (o.type === 'checkbox') addToggle(row, o.label, id);
+      else if (o.type === 'range' || o.type === 'number') addSlider(row, o.label, id, o.min, o.max, o.step > 0 ? o.step : 1, 1, o.unit ? (o.unit === '%' ? '' : ' ') + o.unit : '');
+      else if ((o.type === 'dropdown' || o.type === 'select') && o.choices.length) addSelect(row, o.label, id, o.choices.map(function (c) { return [c, c]; }));
+      else if (o.type === 'color' || o.type === 'color-picker') {
+        row.appendChild(window.createColorPicker(o, ov[id], function (next, preview) { if (!preview) setOv(id, next); }));
+      } else if (/^(text|textarea|date|time)$/.test(o.type)) {
+        var blk = document.createElement('div'), field = document.createElement(o.type === 'textarea' ? 'textarea' : 'input');
+        blk.className = 'opt-block';
+        blk.innerHTML = '<span class="opt-label" data-icon="' + (o.type === 'date' || o.type === 'time' ? 'clock' : 'text') + '"></span>';
+        blk.firstChild.textContent = o.label;
+        if (o.type !== 'textarea') field.type = o.type;
+        field.className = 'loc-input';
+        field.spellcheck = false;
+        field.maxLength = 4000;
+        field.setAttribute('aria-label', o.label);
+        field.value = ov[id] == null ? '' : ov[id];
+        field.addEventListener('change', function () { setOv(id, field.value); });
+        blk.appendChild(field);
+        row.appendChild(blk);
+      } else return;
+      if (o.hint) {
+        var hint = document.createElement('p');
+        hint.className = 'opt-note';
+        hint.textContent = o.hint;
+        row.appendChild(hint);
+      }
+      parent.appendChild(row);
+      rows.push([row, o.showIf, prefix]);
+    }
+    // showIf: "option" (switched on or filled in), or "option=value".
+    function showRows() {
+      rows.forEach(function (r) {
+        var m = /^([^=]+)(?:=(.*))?$/.exec(r[1] || ''), value = m && ov[r[2] + m[1].trim()];
+        r[0].hidden = !!m && (m[2] === undefined ? !value : String(value) !== m[2].trim());
+      });
+    }
+    w.options.forEach(function (o) { addOption(o, w.key + '.' + o.id, w.key + '.'); });
+    if (w.look) {
+      addOption({ type: 'heading', label: 'Look of this widget' });
+      w.look.forEach(function (o) { addOption(o, w.key + o.id, w.key); });
+    }
+    showRows();
+    showOwnRows = showRows;
     if (w.sites.length) {
       var row = document.createElement('div');
       row.className = 'opt-toggle-row';
@@ -1124,7 +1163,7 @@
     foot.innerHTML = '<button type="button" data-icon="folder" class="ws-refresh-btn">Open folder</button><button type="button" data-icon="trash" class="danger-btn">Delete</button>';
     foot.firstChild.onclick = function () { send({ type: 'openOwnWidget', id: w.id }); };
     foot.lastChild.onclick = function () {
-      window.askFirst('Delete this widget?', w.name, ['Its folder goes to the Recycle Bin.'], 'Delete', function () { send({ type: 'deleteOwnWidget', id: w.id }); });
+      window.askFirst('Delete this widget?', w.name, ['Its folder and what it saved go to the Recycle Bin.'], 'Delete', function () { send({ type: 'deleteOwnWidget', id: w.id }); });
     };
     parent.appendChild(foot);
   }
@@ -1214,6 +1253,7 @@
       ov[key] = val;
       send({ type: 'setOverlay', id: key, value: val });
       widgetPage.update();
+      if (showOwnRows) showOwnRows();
     }
 
     function addToggle(parent, label, key) {
@@ -1346,6 +1386,7 @@
 
     // What belongs to the selected widget only
     var key = widgetPage.selected()[0], screens = widgetPage.monitors(), grp = widgetSettings;
+    showOwnRows = null;
     widgetPage.card(key).after(grp);
 
     function note(text) {

@@ -1,12 +1,11 @@
 {
-  "version": "1.15.0",
+  "version": "1.16.0",
   "date": "2026-12-30",
   "notes": [
-    "Custom widgets: add your own or start from an example. Updates never change them",
-    "AI access: let Claude Code, Cursor and other AI apps control Arkuzo. Off until you switch it on in Settings",
-    "New Workshop and Library with tags, versions, search and filters",
-    "Themes change at once, also while paused",
-    "Arrange: small widgets behind large ones can be selected and resized"
+    "Custom widgets can be clicked, dragged and scrolled on the desktop",
+    "Widgets can save something for the next start",
+    "Every custom widget can get its own font, colors, opacity and card",
+    "More kinds of options for people who make widgets"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

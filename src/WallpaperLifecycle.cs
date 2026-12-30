@@ -99,6 +99,7 @@ namespace Arkuzo
                 }
             }
             SyncProfileInput();
+            SyncWidgetInput();
             if ((changed || monitorsChanged) && PauseStateChanged != null)
             {
                 PauseStateChanged(IsPaused);

@@ -5,40 +5,86 @@
 <!-- Save this file while Arkuzo is open and the widget changes at once. The guide: docs/widgets.md in the Arkuzo repository on GitHub. -->
 <style>
   /* --text, --muted, --accent and --font come from the look chosen in Arkuzo. */
-  body { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
-  #title { color: var(--muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #days { font-size: 40px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
-  #days small { font-size: 15px; font-weight: 600; color: var(--muted); }
-  #bar { height: 6px; margin-top: 10px; border-radius: 9px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; }
-  #bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
+  body { display: flex; flex-direction: column; gap: 8px; }
+  header { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; font-size: 16px; }
+  #title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #count { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+  #bar { flex: none; height: 5px; border-radius: 9px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; }
+  #bar i { display: block; height: 100%; width: 0; border-radius: 9px; background: var(--accent); transition: width .25s; }
+  #bar[hidden] { display: none; }
+  #list { flex: 1; min-height: 0; margin: 0 -6px; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: none; }
+  li { position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 6px; border-radius: 8px; }
+  li:hover { background: color-mix(in srgb, var(--text) 9%, transparent); }
+  li.held { z-index: 1; background: color-mix(in srgb, var(--text) 18%, transparent); }
+  li i { flex: none; width: 18px; height: 18px; border-radius: 6px; border: 2px solid var(--muted); transition: background .15s, border-color .15s; }
+  li.done i { border-color: var(--accent); background: var(--accent); }
+  li.done i::after { content: ''; display: block; width: 5px; height: 9px; margin: 0 0 0 4px; border: solid #0c1218; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  li.done span { color: var(--muted); text-decoration: line-through; }
+  li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
-<div id="title"></div>
-<div id="days"></div>
+<header><span id="title"></span><span id="count"></span></header>
 <div id="bar"><i></i></div>
+<ul id="list"></ul>
 <script>
-  const settings = { title: '', date: '01-01', showBar: true };
+  const settings = { title: '', tasks: '', sink: true, showBar: true };
+  const list = document.getElementById('list');
+  let kept = { order: [], done: [] };      // what the clicks and drags left behind
 
   function draw() {
-    const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const [month, day] = settings.date.split('-').map(Number);
-    let next = new Date(today.getFullYear(), month - 1, day);
-    if (isNaN(next)) next = today;
-    if (next < today) next.setFullYear(next.getFullYear() + 1);
-    const last = new Date(next.getFullYear() - 1, next.getMonth(), next.getDate());
-    const left = Math.round((next - today) / 864e5);
-
+    const place = t => kept.order.includes(t) ? kept.order.indexOf(t) : 1e6;
+    const tasks = [...new Set(settings.tasks.split('\n').map(t => t.trim()).filter(Boolean))].sort((a, b) => place(a) - place(b));
+    const done = t => kept.done.includes(t);
+    if (settings.sink) tasks.sort((a, b) => done(a) - done(b));
+    list.replaceChildren(...tasks.map(t => {
+      const li = document.createElement('li'), text = document.createElement('span');
+      text.textContent = t;
+      li.append(document.createElement('i'), text);
+      li.classList.toggle('done', done(t));
+      return li;
+    }));
+    const ready = tasks.filter(done).length;
     document.getElementById('title').textContent = settings.title;
-    document.getElementById('days').innerHTML = left ? left + ' <small>' + (left === 1 ? 'day' : 'days') + '</small>' : 'Today';
+    document.getElementById('count').textContent = ready + '/' + tasks.length;
     document.getElementById('bar').hidden = !settings.showBar;
-    document.querySelector('#bar i').style.width = (today - last) / (next - last) * 100 + '%';
+    document.querySelector('#bar i').style.width = (tasks.length ? ready / tasks.length * 100 : 0) + '%';
   }
+
+  // "interactive": true in widget.json lets clicks, drags and the wheel through. They are the normal events of a page.
+  let held = null, from = 0, moved = false;
+  list.addEventListener('pointerdown', e => {
+    held = e.target.closest('li');
+    if (!held) return;
+    list.setPointerCapture(e.pointerId);      // the drag goes on when the mouse leaves the widget
+    from = e.clientY;
+    moved = false;
+  });
+  list.addEventListener('pointermove', e => {
+    if (!held || (!moved && Math.abs(e.clientY - from) < 5)) return;
+    moved = true;
+    held.classList.add('held');
+    const next = held.nextElementSibling, before = held.previousElementSibling, height = held.offsetHeight;
+    if (next && e.clientY - from > height / 2) { next.after(held); from += height; }
+    else if (before && from - e.clientY > height / 2) { before.before(held); from -= height; }
+    held.style.transform = `translateY(${e.clientY - from}px)`;
+  });
+  list.addEventListener('pointerup', () => {
+    if (!held) return;
+    const text = held.textContent;
+    kept.order = [...list.children].map(li => li.textContent);
+    if (!moved) kept.done = kept.done.includes(text) ? kept.done.filter(t => t !== text) : [...kept.done, text];
+    held = null;
+    arkuzo.save(kept);
+    draw();
+  });
+  list.addEventListener('pointercancel', () => { held = null; draw(); });
+
+  // What was saved last: once at the start, null the first time.
+  arkuzo.onSaved(data => { if (data) kept = data; draw(); });
 
   // The options from widget.json: once at the start, then with every change in Arkuzo.
   const options = new octos.UserOptions();
   function set(e) { settings[e.id] = e.value; draw(); }
   options.on('load', set);
   options.on('change', set);
-
-  setInterval(draw, 60000);
 </script>
 </html>
