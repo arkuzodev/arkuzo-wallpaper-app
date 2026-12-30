@@ -244,6 +244,65 @@ with sync_playwright() as pw:
         assert page.evaluate('document.getAnimations().length || document.documentElement.dataset.turn') in (0, None)
         page.locator('[data-tab=library]').click()
         page.wait_for_timeout(700)
+
+    # A small widget behind a large one can still be picked, moved and resized.
+    show(monitors=[display(1)], overlay=dict(overlay, showPc=True, pcX=.3, pcY=.2, pcScale=1.6, clockX=.36, clockY=.35))
+    page.locator('[data-tab=widgets]').click()
+    small, large = page.locator('.wg-box[aria-label=Clock]'), page.locator('.wg-box[aria-label="PC statistics"]')
+    large.wait_for()
+    page.wait_for_timeout(600)
+    b, around = small.bounding_box(), large.bounding_box()
+    assert around['x'] < b['x'] and around['x'] + around['width'] > b['x'] + b['width'] and around['height'] > b['height'], (b, around)
+    page.mouse.click(around['x'] + around['width'] / 2, around['y'] + 6)
+    assert 'selected' in large.get_attribute('class')
+    page.evaluate('messages.length = 0')
+    page.mouse.move(b['x'] + b['width'] - 1, b['y'] + b['height'] / 2)
+    page.mouse.down()
+    page.mouse.move(b['x'] + b['width'] + 30, b['y'] + b['height'] / 2, steps=3)
+    page.mouse.up()
+    assert 'selected' in small.get_attribute('class') and {m['id']: m['value'] for m in sent()}.get('clockW'), sent()[-3:]
+
+    # AI access: off shows only the switch; on, the address is chosen from a list and the key only leaves by copying.
+    page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
+    mcp = dict(enabled=False, address='127.0.0.1', port=47800, key='secret-key', running=False, error='',
+               addresses=[dict(address='192.168.1.20', network='WLAN')])
+    show(mcp=mcp)
+    page.locator('#btn-settings').click()
+    card = page.locator('#mcp-card')
+    assert card.locator('.settings-row:visible').count() == 1 and page.locator('#tog-mcp').get_attribute('aria-checked') == 'false'
+    page.evaluate('messages.length = 0')
+    page.locator('#tog-mcp').click()
+    assert sent('setMcp') == [dict(type='setMcp', enabled=True)]
+    mcp.update(enabled=True, running=True)
+    page.evaluate("d => emit({type:'mcp',data:d})", mcp)
+    assert card.locator('.settings-row:visible').count() == 5 and 'http://127.0.0.1:47800/mcp' in page.locator('#mcp-status').inner_text()
+    assert 'secret-key' not in page.content()
+    card.locator('.select-btn').click()
+    assert card.locator('.select-item').all_inner_texts() == ['This PC only (127.0.0.1)', '192.168.1.20 (WLAN)']
+    card.locator('.select-item').nth(1).click()
+    assert sent('setMcp')[-1] == dict(type='setMcp', address='192.168.1.20')
+    mcp.update(address='192.168.1.20')
+    page.evaluate("d => emit({type:'mcp',data:d})", mcp)
+    assert 'not encrypted' in page.locator('#mcp-reach').inner_text()
+    page.locator('#mcp-prompt').click()
+    page.wait_for_timeout(100)
+    assert page.locator('#mcp-prompt').inner_text() == 'Copied'
+    prompt = page.evaluate('navigator.clipboard.readText()').replace('\r', '')
+    assert 'claude mcp add --scope user --transport http arkuzo http://192.168.1.20:47800/mcp --header "Authorization: Bearer secret-key"\n' in prompt, prompt
+    assert json.loads(prompt[prompt.index('{'):prompt.rindex('}') + 1])['mcpServers']['arkuzo'] == dict(type='http', url='http://192.168.1.20:47800/mcp', headers=dict(Authorization='Bearer secret-key'))
+    page.locator('#mcp-port').fill('80')
+    page.locator('#mcp-port').press('Tab')
+    assert page.locator('#mcp-port').input_value() == '47800' and 'port' not in sent('setMcp')[-1]
+    page.locator('#mcp-port').fill('50123')
+    page.locator('#mcp-port').press('Tab')
+    assert sent('setMcp')[-1] == dict(type='setMcp', port=50123)
+    page.locator('#mcp-key').click()
+    assert 'newKey' not in sent('setMcp')[-1]
+    page.locator('dialog button, [role=dialog] button, [role=alertdialog] button').filter(has_text='New key').click()
+    assert sent('setMcp')[-1] == dict(type='setMcp', newKey=True)
+    mcp.update(running=False, error='This PC does not have the address 192.168.1.20 right now.', addresses=[dict(address='192.168.1.20', network='')])
+    page.evaluate("d => emit({type:'mcp',data:d})", mcp)
+    assert 'does not have the address' in page.locator('#mcp-status').inner_text() and '(not connected)' in card.locator('.select-btn').inner_text()
     assert not errors, errors
     browser.close()
 print('ALL PASSED')

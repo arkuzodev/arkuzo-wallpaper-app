@@ -89,6 +89,8 @@ with sync_playwright() as pw:
     }""")
     wall.wait_for_function('events.length > 2')
     assert wall.evaluate("events.every(e => e.id==='sky' && /^#[0-9a-f]{6}$/.test(e.value))")
+    wall.evaluate("emit({type:'pause',paused:false})")
+    wall.wait_for_timeout(800)      # a page that has not drawn yet may finish first
     count = wall.evaluate("() => { emit({type:'pause',paused:true});return events.length; }")
     wall.wait_for_timeout(180)
     assert wall.evaluate('events.length') == count

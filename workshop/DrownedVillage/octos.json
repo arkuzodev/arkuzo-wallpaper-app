@@ -2,6 +2,8 @@
   "name": "Drowned Village",
   "author": "Arkuzo",
   "version": "1.0.0",
+  "category": "Landscapes",
+  "tags": ["WebGL 2", "120 FPS"],
   "description": "An old bell tower stands in a still mountain lake, with the roofs of its village under the water. Fog drifts by, and every full hour the bell strikes and rings spread across the lake.",
   "entry": "index.html",
   "image": "image.webp",

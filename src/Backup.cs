@@ -79,6 +79,7 @@ namespace Arkuzo
                     if (Path.GetFileName(folder)[0] != '.') plan.Folders.Add(new KeyValuePair<string, string>("workshop/" + Path.GetFileName(folder), folder));
                 }
             }
+            foreach (OwnWidget w in OwnWidgets) plan.Folders.Add(new KeyValuePair<string, string>("widgets/" + w.Id, w.Folder));
             Dictionary<string, object> d = new Dictionary<string, object>();
             d[BackupMark] = 1;
             d["saved"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
@@ -229,13 +230,14 @@ namespace Arkuzo
                     if (!own.Contains(place)) own.Add(place);
                 }
             }
-            string workshop = Path.Combine(files, "workshop");
-            if (Directory.Exists(workshop))
+            foreach (string[] kind in new[] { new[] { "workshop", _workshopRoot }, new[] { "widgets", WidgetRoot } })
             {
-                Directory.CreateDirectory(_workshopRoot);
-                foreach (string folder in Directory.GetDirectories(workshop))
+                string source = Path.Combine(files, kind[0]);
+                if (!Directory.Exists(source)) continue;
+                Directory.CreateDirectory(kind[1]);
+                foreach (string folder in Directory.GetDirectories(source))
                 {
-                    string target = Path.Combine(_workshopRoot, Path.GetFileName(folder));
+                    string target = Path.Combine(kind[1], Path.GetFileName(folder));
                     if (!Directory.Exists(target)) Directory.Move(folder, target);      // the installed one may be newer
                 }
             }

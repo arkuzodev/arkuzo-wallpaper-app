@@ -80,7 +80,7 @@ namespace Arkuzo
             _close = new Key(this, 2) { AccessibleName = Setup.T("Close", "Schließen"), TabStop = false };
             _close.SetBounds(S(W - 40), S(8), S(32), S(32));
             _close.Click += delegate { Close(); };
-            _tick = new Tick(this) { Text = Setup.T("Also delete my settings and the wallpapers I added", "Auch meine Einstellungen und hinzugefügten Hintergründe löschen"), Visible = false };
+            _tick = new Tick(this) { Text = Setup.T("Also delete my settings, wallpapers and widgets", "Auch meine Einstellungen, Hintergründe und Widgets löschen"), Visible = false };
             _tick.SetBounds(S(Side - 4), S(302), S(W - 2 * Side + 8), S(32));
             Controls.AddRange(new Control[] { _folder, _change, _tick, _second, _primary, _close });
             FormClosing += delegate(object s, FormClosingEventArgs e) { e.Cancel = _busy && e.CloseReason == CloseReason.UserClosing; };

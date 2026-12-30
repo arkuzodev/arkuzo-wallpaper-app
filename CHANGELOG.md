@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.15.0] - 2026-12-30 (Beta)
+- Custom widgets: add your own from a .zip file or folder, or start from a working example with Make your own. They have a list of their own, take on the look you chose, and load from the internet only if you allow it. Updates never change them. How to make one: docs/widgets.md
+- AI access: AI apps such as Claude Code or Cursor can control Arkuzo over MCP, from themes and widgets to displays and settings. Off until you switch it on under Settings, where you choose the address and copy one prompt that connects any AI app
+- New Workshop tab: the list on the left, the chosen theme on the right, with tags, version and size, search and filters
+- Library redesigned, with tags for sound, weather and interactive themes
+- Themes change at once, also while paused; then they stay paused
+- Arrange: a small widget behind a large one can be selected, moved and resized, and dragging is smooth on several large displays
+- The menu of a widget profile is no longer covered by the widgets in the preview
+
 ## [1.14.6] - 2026-12-29 (Beta)
 - Same as 1.13.6 on Main: the Workshop theme Last Field
 

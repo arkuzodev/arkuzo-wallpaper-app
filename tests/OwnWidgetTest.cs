@@ -1,0 +1,158 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+
+namespace Arkuzo
+{
+    // Widgets of the user in the store: reading, adding, rights, profiles, backup, deleting.
+    internal static class OwnWidgetTest
+    {
+        private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
+        private static int _failed;
+
+        private static void Set(object o, string field, object value) { o.GetType().GetField(field, Private).SetValue(o, value); }
+
+        private static void Check(string name, object expected, object actual)
+        {
+            bool ok = Equals(expected, actual);
+            if (!ok) _failed++;
+            Console.WriteLine((ok ? "ok    " : "FAIL  ") + name + (ok ? "" : "  expected " + expected + ", got " + actual));
+        }
+
+        private static WallpaperStore Store(string root)
+        {
+            WallpaperStore s = new WallpaperStore();
+            string data = Path.Combine(root, "data");
+            Set(s, "_appDir", FindApp());
+            Set(s, "_dataDir", data);
+            Set(s, "_configPath", Path.Combine(data, "config.json"));
+            Set(s, "_workshopRoot", Path.Combine(data, "workshop"));
+            Set(s, "_builtInRoot", Path.Combine(root, "wallpapers"));
+            Directory.CreateDirectory(Path.Combine(root, "wallpapers"));
+            s.Load();
+            return s;
+        }
+
+        private static string FindApp()
+        {
+            string dir = Environment.CurrentDirectory;
+            while (dir != null && !File.Exists(Path.Combine(dir, "ui", "widget-example", "widget.json"))) dir = Path.GetDirectoryName(dir);
+            return dir;
+        }
+
+        private static string Folder(string root, string name, string manifest)
+        {
+            string dir = Path.Combine(root, name);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "widget.json"), manifest);
+            File.WriteAllText(Path.Combine(dir, "index.html"), name);
+            return dir;
+        }
+
+        private static string Get(WallpaperStore s, string path)
+        {
+            string headers;
+            using (Stream body = OwnWidgetPages.Open(s, path, out headers)) return body == null ? null : headers + "\n" + new StreamReader(body).ReadToEnd();
+        }
+
+        private static string Fails(Action a)
+        {
+            try { a(); return "went through"; }
+            catch (InvalidDataException) { return "refused"; }
+        }
+
+        private static int Main()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "arkuzo-widgets-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try { Run(root); }
+            finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+            Console.WriteLine(_failed == 0 ? "ALL PASSED" : _failed + " failed");
+            return _failed;
+        }
+
+        private static void Run(string root)
+        {
+            WallpaperStore s = Store(root);
+
+            // ---------- adding ----------
+            string source = Folder(root, "source", "{\"name\":\"Train Times!\",\"width\":9999,\"internet\":[\"api.example.com\",\"evil.com; script-src *\"],\"options\":{\"rows\":{\"type\":\"range\",\"value\":3},\"internet\":{\"value\":true},\"a b\":{}}}");
+            OwnWidget w = s.ImportWidgets(source)[0];
+            Check("named after the widget, not the folder", "train-times", w.Id);
+            Check("and switched on", true, s.IsWidgetOn(w.Key));
+            Check("a size stays possible", 1600, w.Width);
+            Check("a site is a plain host name", "api.example.com", string.Join(" ", w.Sites));
+            Check("options with reserved or odd names are left out", 1, w.Options.Count);
+
+            string zip = Path.Combine(root, "two.zip");
+            string both = Path.Combine(root, "both");
+            Folder(both, "one", "{\"name\":\"One\"}");
+            Folder(both, "two", "{\"name\":\"Two\"}");
+            ZipFile.CreateFromDirectory(both, zip);
+            Check("a .zip file is told from a theme", true, WallpaperStore.HoldsWidget(zip) && !WallpaperStore.HoldsWidget(Path.Combine(root, "wallpapers")));
+            Check("two widgets in one file", 2, s.ImportWidgets(zip).Count);
+            Check("widget.json itself works too", "one", s.ImportWidgets(Path.Combine(both, "one", "widget.json"))[0].Id);
+            Check("no page, no widget", "refused", Fails(delegate { File.Delete(Path.Combine(both, "two", "index.html")); s.ImportWidgets(Path.Combine(both, "two")); }));
+            Check("the older copy is still there", true, s.FindOwnWidget("two") != null);
+            Check("nothing is left behind", 3, Directory.GetDirectories(s.WidgetRoot).Length);
+            using (ZipArchive bad = ZipFile.Open(Path.Combine(root, "bad.zip"), ZipArchiveMode.Create))
+            {
+                using (StreamWriter t = new StreamWriter(bad.CreateEntry("widget.json").Open())) t.Write("{\"name\":\"Bad\"}");
+                using (StreamWriter t = new StreamWriter(bad.CreateEntry("../../../out.txt").Open())) t.Write("x");
+            }
+            Check("a file that leads out of the folder", "refused", Fails(delegate { s.ImportWidgets(Path.Combine(root, "bad.zip")); }));
+
+            // ---------- what a page may load ----------
+            Check("its page", true, Get(s, "/train-times/index.html").EndsWith("source"));
+            Check("no internet at first", false, Get(s, "/train-times/index.html").Contains("example.com"));
+            s.AllowInternet(w, true);
+            Check("then only the site it asked for", true, Get(s, "/train-times/index.html").Contains("'unsafe-eval' https://api.example.com wss://api.example.com;"));
+            Folder(root, "source", "{\"name\":\"Train Times!\",\"internet\":[\"*\"]}");
+            w = s.ImportWidgets(source)[0];
+            Check("a new version that wants more has to ask again", false, s.WidgetMayGoOnline(w));
+            foreach (string path in new[] { "/train-times/../one/index.html", "/train-times/..%5C..%5Cconfig.json", "/train-times/C:%5CWindows%5Cwin.ini", "/-/..%2F..%2Findex.html", "/-/themes.css", "/nothing/index.html", "/train-times/" })
+                Check("not " + path, null, Get(s, path));
+            Check("the frame around it only shows this widget", true, Get(s, "/-/one").Contains("frame-src https://widgets.arkuzo.local/one/\n"));
+
+            // ---------- profiles ----------
+            s.SaveProfile("With");
+            Check("the profile is the current one", true, s.DescribeProfiles()[0]["current"]);
+            Check("and names its widgets", true, ((List<string>)s.DescribeProfiles()[0]["widgets"]).Contains("own_one"));
+            s.Overlay["showOwn_one"] = false;
+            s.Overlay["own_one.city"] = "Berlin";
+            s.SaveProfile("Without");
+            s.UseProfile("With");
+            Check("a profile switches it on", true, s.IsWidgetOn("own_one"));
+            Dictionary<string, object> foreign = s.FindProfile("Without");
+            ((Dictionary<string, object>)foreign["overlay"])["own_two.internet"] = "*";
+            ((Dictionary<string, object>)foreign["overlay"]).Remove("own_one.city");
+            s.UseProfile("Without");
+            Check("and off", false, s.IsWidgetOn("own_one"));
+            Check("its settings stay", "Berlin", s.Overlay["own_one.city"]);
+            Check("a profile cannot allow internet", false, s.Overlay.ContainsKey("own_two.internet"));
+
+            // ---------- backup, new, delete ----------
+            string saved = Path.Combine(root, "saved.zip"), other = Path.Combine(root, "other");
+            s.PlanBackup().Write(saved);
+            WallpaperStore o = Store(other);
+            o.PrepareRestore(saved);
+            o = Store(other);
+            Check("a backup brings the widgets along", 3, o.OwnWidgets.Count);
+
+            OwnWidget mine = s.NewWidget(null), next = s.NewWidget(null);
+            Check("the example works", "my-widget my-widget-2", mine.Id + " " + next.Id);
+            Check("and has its options", 3, mine.Options.Count);
+            Check("each new one has its own place", false, Equals(s.Overlay[mine.Key + "X"], s.Overlay[next.Key + "X"]) && Equals(s.Overlay[mine.Key + "Y"], s.Overlay[next.Key + "Y"]));
+            Check("deleted", true, s.DeleteWidget(next.Key) && !Directory.Exists(next.Folder) && !s.Overlay.ContainsKey("showOwn_my-widget-2"));
+            Check("the one with a similar name keeps its settings", true, s.IsWidgetOn(mine.Key));
+            s.DeleteWidget(mine.Key);
+
+            for (int n = s.OwnWidgets.Count; n < WallpaperStore.MaxOwnWidgets; n++) Folder(s.WidgetRoot, "w" + n, "{}");
+            s.RefreshOwnWidgets();
+            Check("one too many", "refused", Fails(delegate { s.ImportWidgets(Folder(root, "zz", "{\"name\":\"zz\"}")); }));
+        }
+    }
+}

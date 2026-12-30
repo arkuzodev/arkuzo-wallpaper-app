@@ -2,6 +2,8 @@
   "name": "Slot Canyon",
   "author": "Arkuzo",
   "version": "1.0.0",
+  "category": "Landscapes",
+  "tags": ["WebGL 2", "120 FPS"],
   "description": "A narrow sandstone canyon with one beam of sun. The beam crosses the sand like a sundial, dust drifts through it and sand trickles from a ledge. At night the moon takes over.",
   "entry": "index.html",
   "image": "image.webp",

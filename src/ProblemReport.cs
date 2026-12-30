@@ -99,7 +99,14 @@ namespace Arkuzo
                     + ((bool)m["enabled"] ? "" : ", off") + ((bool)m["paused"] ? ", paused" : "") + ", theme " + shown);
             }
             List<string> on = new List<string>();
-            foreach (string w in new string[] { "clock", "pc", "gpu", "weather", "agents", "music", "profiles" }) if (_store.IsWidgetOn(w)) on.Add(w);
+            int added = 0;
+            foreach (string w in _store.WidgetKeys())
+            {
+                if (!_store.IsWidgetOn(w)) continue;
+                if (_store.FindOwnWidget(w) == null) on.Add(w);
+                else added++;           // the names are the user's own business
+            }
+            if (added > 0) on.Add(added + " added by the user");
             object style;
             s.AppendLine("Widgets: " + (on.Count == 0 ? "none" : string.Join(", ", on)) + ", style " + (_store.Overlay.TryGetValue("widgetStyle", out style) ? style : "?") + ", pinned apps: " + _store.PinnedWindows.Count);
             s.AppendLine("Themes: " + _store.Wallpapers.Count + ", added by hand: " + _store.CustomFolders.Count);

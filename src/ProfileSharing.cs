@@ -12,7 +12,7 @@ namespace Arkuzo
     {
         private const int MaxProfileFile = 64 * 1024;
         private const string ProfileMark = "arkuzoWidgetProfile";
-        private static readonly string[] WidgetStyles =
+        internal static readonly string[] WidgetStyles =
         {
             "Obsidian Glass", "Dark Gothic", "Kawaii Pastel", "Soft Cloud", "Cyberpunk HUD", "CRT Terminal", "Frutiger Aero", "Y2K Chrome", "Neo-Brutalist", "Retro 95"
         };
@@ -66,8 +66,9 @@ namespace Arkuzo
         private static Dictionary<string, object> Shareable(Dictionary<string, object> overlay)
         {
             Dictionary<string, object> good = new Dictionary<string, object>();
-            foreach (string w in Widgets)
+            foreach (string w in BuiltInWidgets)      // added widgets and their settings are private
             {
+                if (w == "profiles") continue;
                 TakeSwitch(overlay, good, "show" + char.ToUpperInvariant(w[0]) + w.Substring(1));
                 TakeNumber(overlay, good, w + "X", 0, 1);
                 TakeNumber(overlay, good, w + "Y", 0, 1);

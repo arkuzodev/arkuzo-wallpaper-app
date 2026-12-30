@@ -21,6 +21,17 @@ namespace Arkuzo
         public string InstalledVersion;
         public bool Installed;
         public bool HasUpdate;
+        // Only from the catalog: null or 0 for a theme that is not in it.
+        public string Category;
+        public ArrayList Tags;
+        public string Added;
+        public string Updated;
+        public long Size;
+        public List<Dictionary<string, object>> Options = new List<Dictionary<string, object>>();   // id, label and choices, as the window gets those of the library
+
+        public string FilmUrl { get { return "https://arkuzo.lol/app/loops/" + Uri.EscapeDataString(Id) + "-wide.mp4"; } }
+
+        public WorkshopThemeInfo Clone() { return (WorkshopThemeInfo)MemberwiseClone(); }
     }
 
     internal sealed class WorkshopFetchResult
@@ -70,6 +81,19 @@ namespace Arkuzo
                         return result;
                     }
 
+                    List<WorkshopThemeInfo> catalog = ReadCatalog(head ?? "main");
+                    if (catalog != null)
+                    {
+                        lock (CacheLock)
+                        {
+                            _head = head;
+                            _cachedThemes = catalog;
+                        }
+                        result.Themes = Present(catalog, workshopRoot);
+                        return result;
+                    }
+
+                    // No usable catalog: ask for the folders and then for every theme.
                     string url = string.Format(
                         "{0}/contents/{1}?ref=main",
                         RepoFiles.Api,
@@ -145,28 +169,110 @@ namespace Arkuzo
             });
         }
 
+        /// <summary>What the list that was read last says about a theme, or null. Copies installed before there were tags have none of their own.</summary>
+        public static WorkshopThemeInfo Known(string id)
+        {
+            lock (CacheLock) return _cachedThemes == null ? null : _cachedThemes.Find(delegate(WorkshopThemeInfo t) { return string.Equals(t.Id, id, StringComparison.OrdinalIgnoreCase); });
+        }
+
         /// <summary>The online themes plus the ones in the app's own workshop folder, as they are on disk right now.</summary>
         private static List<WorkshopThemeInfo> Present(List<WorkshopThemeInfo> online, string workshopRoot)
         {
-            List<WorkshopThemeInfo> list = CloneWithInstallState(online ?? new List<WorkshopThemeInfo>(), workshopRoot);
+            List<WorkshopThemeInfo> list = new List<WorkshopThemeInfo>();
+            foreach (WorkshopThemeInfo theme in online ?? list) list.Add(theme.Clone());
             MergeLocalWorkshopThemes(list);
-            list.Sort(delegate(WorkshopThemeInfo a, WorkshopThemeInfo b)
+            foreach (WorkshopThemeInfo theme in list)
             {
-                return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
-            });
-            return CloneWithInstallState(list, workshopRoot);
+                theme.Installed = IsThemeInstalled(workshopRoot, theme.Id);
+                if (!theme.Installed) continue;
+                theme.InstalledVersion = ReadInstalledVersion(workshopRoot, theme.Id);
+                theme.HasUpdate = CompareVersions(theme.Version, theme.InstalledVersion) > 0;
+            }
+            return list;
+        }
+
+        /// <summary>All themes in one file that does not count towards GitHub's hourly limit, newest first. Null when it is missing or damaged.</summary>
+        private static List<WorkshopThemeInfo> ReadCatalog(string commit)
+        {
+            try
+            {
+                string etag = null;
+                bool notModified;
+                int code;
+                string raw = HttpGetConditional(RepoFiles.Raw + "/" + commit + "/" + WorkshopFolder + "/catalog.json", "application/json", ref etag, out notModified, out code);
+                if (string.IsNullOrEmpty(raw)) return null;
+                List<WorkshopThemeInfo> list = new List<WorkshopThemeInfo>();
+                foreach (Dictionary<string, object> entry in (ArrayList)Json.Deserialize<Dictionary<string, object>>(raw)["themes"])
+                {
+                    string id = Text(entry, "id", "");
+                    if (IsSafeThemeId(id)) list.Add(Online(id, entry));
+                }
+                return list.Count > 0 ? list : null;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Reading the Workshop catalog", ex);
+                return null;
+            }
+        }
+
+        private static string Text(Dictionary<string, object> from, string key, string otherwise)
+        {
+            object value;
+            string text = from != null && from.TryGetValue(key, out value) ? Convert.ToString(value).Trim() : "";
+            return text.Length > 0 ? text : otherwise;
+        }
+
+        /// <summary>A theme from its octos.json or its line in the catalog, which has the same fields and a few more.</summary>
+        private static WorkshopThemeInfo Describe(string id, Dictionary<string, object> meta)
+        {
+            WorkshopThemeInfo info = new WorkshopThemeInfo();
+            info.Id = id;
+            info.Name = Text(meta, "name", id);
+            info.Author = Text(meta, "author", "Arkuzo");
+            info.Description = Text(meta, "description", "Optional online wallpaper theme");
+            info.Version = Text(meta, "version", "1.0.0");
+            info.Category = Text(meta, "category", null);
+            object tags;
+            if (meta != null && meta.TryGetValue("tags", out tags)) info.Tags = tags as ArrayList;
+            info.Added = Text(meta, "added", null);
+            info.Updated = Text(meta, "updated", null);
+            long.TryParse(Text(meta, "size", "0"), out info.Size);
+            object options;
+            if (meta != null && meta.TryGetValue("options", out options) && options is Dictionary<string, object>)
+            {
+                foreach (KeyValuePair<string, object> pair in (Dictionary<string, object>)options)
+                {
+                    Dictionary<string, object> option = pair.Value as Dictionary<string, object>;
+                    if (option == null) continue;
+                    Dictionary<string, object> o = new Dictionary<string, object>();
+                    o["id"] = pair.Key;
+                    o["label"] = Text(option, "label", pair.Key);
+                    object choices;
+                    if (option.TryGetValue("options", out choices) && choices is ArrayList) o["choices"] = choices;
+                    info.Options.Add(o);
+                }
+            }
+            return info;
+        }
+
+        private static WorkshopThemeInfo Online(string id, Dictionary<string, object> meta)
+        {
+            WorkshopThemeInfo info = Describe(id, meta);
+            info.ImageUrl = string.Format(
+                "{0}/main/{1}/{2}/{3}?v={4}",
+                RepoFiles.Raw,
+                WorkshopFolder,
+                Uri.EscapeDataString(id),
+                Uri.EscapeDataString(Text(meta, "image", "image.png")),
+                Uri.EscapeDataString(info.Version)
+            );
+            return info;
         }
 
         private static WorkshopThemeInfo FetchThemeMetadata(string id)
         {
-            WorkshopThemeInfo info = new WorkshopThemeInfo();
-            info.Id = id;
-            info.Name = id;
-            info.Author = "Arkuzo";
-            info.Description = "Optional online wallpaper theme";
-            info.Version = "1.0.0";
-            string imageFile = "image.png";
-
+            Dictionary<string, object> meta = null;
             try
             {
                 string metaUrl = string.Format(
@@ -189,42 +295,14 @@ namespace Arkuzo
                     );
                     raw = HttpGetConditional(fallbackUrl, "application/json", ref unusedEtag, out nm, out code);
                 }
-
-                if (!string.IsNullOrEmpty(raw))
-                {
-                    Dictionary<string, object> root = Json.Deserialize<Dictionary<string, object>>(raw);
-                    if (root != null)
-                    {
-                        if (root.ContainsKey("name") && root["name"] != null) info.Name = Convert.ToString(root["name"]);
-                        if (root.ContainsKey("author") && root["author"] != null) info.Author = Convert.ToString(root["author"]);
-                        if (root.ContainsKey("description") && root["description"] != null) info.Description = Convert.ToString(root["description"]);
-                        if (root.ContainsKey("version") && root["version"] != null)
-                        {
-                            string ver = Convert.ToString(root["version"]).Trim();
-                            if (!string.IsNullOrEmpty(ver)) info.Version = ver;
-                        }
-                        if (root.ContainsKey("image") && root["image"] != null)
-                        {
-                            string im = Convert.ToString(root["image"]).Trim();
-                            if (!string.IsNullOrEmpty(im)) imageFile = im;
-                        }
-                    }
-                }
+                if (!string.IsNullOrEmpty(raw)) meta = Json.Deserialize<Dictionary<string, object>>(raw);
             }
             catch (Exception ex) { Log.Write("Reading a Workshop theme", ex); }
-
-            info.ImageUrl = string.Format(
-                "{0}/main/{1}/{2}/{3}?v={4}",
-                RepoFiles.Raw,
-                WorkshopFolder,
-                Uri.EscapeDataString(id),
-                Uri.EscapeDataString(imageFile),
-                Uri.EscapeDataString(info.Version ?? "1.0.0")
-            );
-            return info;
+            return Online(id, meta);
         }
 
-        public static Task<bool> InstallThemeAsync(string themeId, string workshopRoot)
+        /// <param name="onBytes">Bytes done and in total, from a worker thread. Both 0 when it has to be the whole archive, whose size GitHub does not tell.</param>
+        public static Task<bool> InstallThemeAsync(string themeId, string workshopRoot, Action<long, long> onBytes = null)
         {
             return Task.Run(delegate
             {
@@ -248,10 +326,11 @@ namespace Arkuzo
                     int extracted;
                     try
                     {
-                        extracted = RepoFiles.FetchChanged("main", inTheme, null, tempRoot, null).Count;
+                        extracted = RepoFiles.FetchChanged("main", inTheme, null, tempRoot, null, onBytes).Count;
                     }
                     catch (Exception)
                     {
+                        if (onBytes != null) onBytes(0, 0);
                         // No file list, for example because GitHub's hourly limit is used up: take the theme out of the whole archive.
                         string zipPath = Path.Combine(tempRoot, "main.zip");
                         using (WebClient wc = new WebClient())
@@ -366,88 +445,37 @@ namespace Arkuzo
                         }
                     }
 
-                    WorkshopThemeInfo info = new WorkshopThemeInfo();
-                    info.Id = id;
-                    info.Name = id;
-                    info.Author = "Arkuzo";
-                    info.Description = "Optional online wallpaper theme";
-                    info.Version = "1.0.0";
-                    string imageFile = "image.png";
-
+                    Dictionary<string, object> meta = null;
                     string metaPath = Path.Combine(dir, "octos.json");
                     if (File.Exists(metaPath))
                     {
-                        try
-                        {
-                            string raw = File.ReadAllText(metaPath, Encoding.UTF8);
-                            Dictionary<string, object> root = Json.Deserialize<Dictionary<string, object>>(raw);
-                            if (root != null)
-                            {
-                                if (root.ContainsKey("name") && root["name"] != null) info.Name = Convert.ToString(root["name"]);
-                                if (root.ContainsKey("author") && root["author"] != null) info.Author = Convert.ToString(root["author"]);
-                                if (root.ContainsKey("description") && root["description"] != null) info.Description = Convert.ToString(root["description"]);
-                                if (root.ContainsKey("version") && root["version"] != null)
-                                {
-                                    string ver = Convert.ToString(root["version"]).Trim();
-                                    if (!string.IsNullOrEmpty(ver)) info.Version = ver;
-                                }
-                                if (root.ContainsKey("image") && root["image"] != null)
-                                {
-                                    string im = Convert.ToString(root["image"]).Trim();
-                                    if (!string.IsNullOrEmpty(im)) imageFile = im;
-                                }
-                            }
-                        }
+                        try { meta = Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(metaPath, Encoding.UTF8)); }
                         catch (Exception ex) { Log.Write("Local Workshop themes", ex); }
                     }
+                    WorkshopThemeInfo info = Describe(id, meta);
 
                     if (existing != null && CompareVersions(info.Version, existing.Version) <= 0)
                     {
                         continue;
                     }
 
-                    string imgPath = Path.Combine(dir, imageFile);
+                    string imgPath = Path.Combine(dir, Text(meta, "image", "image.png"));
                     if (File.Exists(imgPath)) info.ImageUrl = imgPath;   // ManagerForm turns the path into a link
 
                     if (existing != null)
                     {
-                        existing.Name = info.Name;
-                        existing.Author = info.Author;
-                        existing.Description = info.Description;
-                        existing.Version = info.Version;
-                        if (!string.IsNullOrEmpty(info.ImageUrl)) existing.ImageUrl = info.ImageUrl;
+                        info.ImageUrl = info.ImageUrl ?? existing.ImageUrl;
+                        info.Added = existing.Added;
+                        info.Size = existing.Size;
+                        list[list.IndexOf(existing)] = info;
                     }
                     else
                     {
-                        list.Add(info);
+                        list.Insert(0, info);
                     }
                 }
             }
             catch { }
-        }
-
-        private static List<WorkshopThemeInfo> CloneWithInstallState(List<WorkshopThemeInfo> list, string workshopRoot)
-        {
-            List<WorkshopThemeInfo> copy = new List<WorkshopThemeInfo>();
-            for (int i = 0; i < list.Count; i++)
-            {
-                WorkshopThemeInfo src = list[i];
-                WorkshopThemeInfo dst = new WorkshopThemeInfo();
-                dst.Id = src.Id;
-                dst.Name = src.Name;
-                dst.Author = src.Author;
-                dst.Description = src.Description;
-                dst.ImageUrl = src.ImageUrl;
-                dst.Version = src.Version ?? "1.0.0";
-                dst.Installed = IsThemeInstalled(workshopRoot, src.Id);
-                if (dst.Installed)
-                {
-                    dst.InstalledVersion = ReadInstalledVersion(workshopRoot, src.Id);
-                    dst.HasUpdate = CompareVersions(dst.Version, dst.InstalledVersion) > 0;
-                }
-                copy.Add(dst);
-            }
-            return copy;
         }
 
         private static string ReadInstalledVersion(string workshopRoot, string id)

@@ -71,6 +71,7 @@ namespace Arkuzo
             public bool Ready;
             public bool Disposed;
             public bool Limited;           // see ThemeAccess
+            public TaskCompletionSource<bool> Covered;      // the page shows the picture of the theme that comes next
             public int ContentAsked;       // when the Widgets page last asked for what this display shows
         }
 
@@ -81,7 +82,6 @@ namespace Arkuzo
         private int _repaintBurstLeft;
         private readonly Dictionary<string, MonitorSurface> _surfaces = new Dictionary<string, MonitorSurface>(StringComparer.OrdinalIgnoreCase);
 
-        private static readonly string[] WidgetKeys = new string[] { "clock", "pc", "weather", "gpu", "agents", "music", "profiles" };
 
         private CoreWebView2Environment _env;
         private IntPtr _workerW;
@@ -119,26 +119,21 @@ namespace Arkuzo
             return new Point(monitorBounds.Left - parentScreenRect.Left, monitorBounds.Top - parentScreenRect.Top);
         }
 
+        private void ReadOverlayScripts()
+        {
+            StringBuilder all = new StringBuilder();
+            foreach (string name in new[] { "render-scale.js", "ambient.js", "clock-faces.js", "music.js", "overlay.js" })
+            {
+                string file = Path.Combine(_store.AppDir, "ui", name);
+                try { if (File.Exists(file)) all.Append(File.ReadAllText(file, Encoding.UTF8)).Append('\n'); }
+                catch (IOException ex) { Log.Write("Reading " + name, ex); }
+            }
+            _overlayJsCache = all.ToString();
+        }
+
         public async Task InitializeAsync()
         {
-            string overlayPath = Path.Combine(_store.AppDir, "ui", "overlay.js");
-            if (File.Exists(overlayPath))
-            {
-                try
-                {
-                    _overlayJsCache = File.ReadAllText(overlayPath, Encoding.UTF8);
-                    string musicPath = Path.Combine(_store.AppDir, "ui", "music.js");
-                    if (File.Exists(musicPath)) _overlayJsCache = File.ReadAllText(musicPath, Encoding.UTF8) + "\n" + _overlayJsCache;
-                    string clockPath = Path.Combine(_store.AppDir, "ui", "clock-faces.js");
-                    if (File.Exists(clockPath)) _overlayJsCache = File.ReadAllText(clockPath, Encoding.UTF8) + "\n" + _overlayJsCache;
-                    string ambientPath = Path.Combine(_store.AppDir, "ui", "ambient.js");
-                    if (File.Exists(ambientPath)) _overlayJsCache = File.ReadAllText(ambientPath, Encoding.UTF8) + "\n" + _overlayJsCache;
-                    string scalePath = Path.Combine(_store.AppDir, "ui", "render-scale.js");
-                    if (File.Exists(scalePath)) _overlayJsCache = File.ReadAllText(scalePath, Encoding.UTF8) + "\n" + _overlayJsCache;
-                }
-                catch (IOException) { }
-            }
-
+            ReadOverlayScripts();
             _workerW = FindDesktop();
             _env = await CreateEnvironment();
             WatchBrowser(_env);
@@ -168,9 +163,14 @@ namespace Arkuzo
         {
             string userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arkuzo", "WebView2");
             Directory.CreateDirectory(userData);
+            return CoreWebView2Environment.CreateAsync(null, userData, BrowserOptions());
+        }
 
+        internal static CoreWebView2EnvironmentOptions BrowserOptions()
+        {
             CoreWebView2EnvironmentOptions opts = new CoreWebView2EnvironmentOptions();
             opts.AdditionalBrowserArguments =
+                "--host-resolver-rules=\"MAP arkuzo.local ~NOTFOUND\" " +      // else every frame in a built-in theme (added widgets) waits 2 s for the network to know this name
                 "--disable-extensions --disable-background-networking --disable-sync " +
                 "--disable-component-update --disable-default-apps " +
                 "--disable-backgrounding-occluded-windows --disable-renderer-backgrounding " +
@@ -178,7 +178,7 @@ namespace Arkuzo
                 "--disable-features=msWebOOUI,msPdfOOUI,Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion," +
                 "HardwareMediaKeyHandling";                          // keeps videos away from the media keys and the music widget
 
-            return CoreWebView2Environment.CreateAsync(null, userData, opts);
+            return opts;
         }
 
         private static IntPtr FindWorkerW()
@@ -381,6 +381,7 @@ namespace Arkuzo
             }
 
             await web.AddScriptToExecuteOnDocumentCreatedAsync(ThemeAccess.Script + BuildBridgeScript());
+            await OwnWidgetPages.Prepare(web, _store, false);
             if (!string.IsNullOrEmpty(_overlayJsCache))
             {
                 await web.AddScriptToExecuteOnDocumentCreatedAsync(_overlayJsCache);
@@ -486,7 +487,7 @@ namespace Arkuzo
             catch { }
         }
 
-        private static string BuildBridgeScript()
+        internal static string BuildBridgeScript()
         {
             return @"(function(){
   if (window.__arkuzoBridge) return;
@@ -519,6 +520,7 @@ namespace Arkuzo
           renderedFrames++;
           cb(ts);
           if (pictureDue) pictureDue();
+          if (!drawn) look();
           if (renderedFrames <= 3 && window.chrome && window.chrome.webview) {
             try { window.chrome.webview.postMessage({ type: 'firstFrame' }); } catch (e) {}
           }
@@ -618,6 +620,85 @@ namespace Arkuzo
     attempt();
   }
 
+  // A change is seen at once: the picture of the new theme lies over the old page, then over the new one until that has drawn.
+  // A page that opens paused gets a moment below its picture, so that it stops with the light and weather of now.
+  var widget = location.hostname === 'widgets.arkuzo.local';      // the page of a user's widget: small, so it stops at once
+  var cover = null, drawn = widget, pauseKnown = false, pauseDue = false, settling = 0, looks = document.createElement('canvas');
+  function showCover(url) {
+    var old = cover;
+    cover = new CSSStyleSheet();
+    cover.replaceSync('html::after{content:\'\';position:fixed;inset:0;z-index:2147483646;pointer-events:none;background:url(' + JSON.stringify(url) + ') center/cover;transition:opacity .35s}');
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter(function(s) { return s !== old; }).concat(cover);
+  }
+  function dropCover() {
+    var s = cover;
+    if (!s) return;
+    cover = null;
+    s.cssRules[0].style.opacity = 0;
+    setTimeout(function() { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(function(x) { return x !== s; }); }, 400);
+  }
+  // Has the theme itself drawn? WebGL can only be read right after a frame, so the frames ask as well.
+  function look() {
+    if (drawn || !document.body) return;
+    var all = [].filter.call(document.querySelectorAll('canvas,video'), function(el) { return el.clientWidth * el.clientHeight > innerWidth * innerHeight / 4; });
+    if (!all.length ? document.readyState === 'complete' && performance.now() > 600 : all.some(function(el) {
+      var s = getComputedStyle(el), g;
+      if (s.visibility === 'hidden' || s.opacity < .95 || el.getAnimations().length) return false;
+      if (el.tagName === 'VIDEO') return el.readyState > 1;
+      try {
+        looks.width = 16; looks.height = 9;
+        g = looks.getContext('2d', { willReadFrequently: true });
+        g.drawImage(el, 0, 0, 16, 9);
+        return g.getImageData(0, 0, 16, 9).data.some(function(v, i) { return v > 3 && i % 4 !== 3; });
+      } catch (e) { return true; }
+    })) {
+      drawn = true;
+      clearInterval(looking);
+      if (pauseDue) settling = setTimeout(settle, 6000);
+      reveal();
+    }
+  }
+  function reveal() { if (drawn && pauseKnown && !pauseDue) dropCover(); }
+  function settle() {
+    drawn = true;
+    clearInterval(looking);
+    if (pauseDue) setPaused(true, true);
+    dropCover();
+  }
+  var looking = widget ? 0 : setInterval(look, 100);
+  setTimeout(settle, 12000);
+  if (window === window.top) {
+    var coverUrl = /[?&]arkuzoCover=([^&]+)/.exec(location.search);
+    if (coverUrl) showCover(decodeURIComponent(coverUrl[1]));
+  }
+
+  function setPaused(value, now) {
+    pauseDue = value && !now && (!pauseKnown || pauseDue || !drawn);
+    pauseKnown = true;
+    clearTimeout(settling);
+    if (pauseDue && drawn) settling = setTimeout(settle, 6000);
+    reveal();
+    if (pauseDue) return;
+    var wasPaused = lastPaused;
+    lastPaused = value;
+    holdAnimations(lastPaused);
+    scheduleColors();
+    fire(pauseListeners, lastPaused);
+    if (wasPaused && !lastPaused && pausedQueue.length > 0 && origRAF) {
+      var toFlush = pausedQueue.splice(0, pausedQueue.length);
+      for (var qi = 0; qi < toFlush.length; qi++) {
+        (function(item) {
+          var realId = origRAF(function(ts) {
+            delete nativeRafMap[item.id];
+            renderedFrames++;
+            item.cb(ts);
+          });
+          nativeRafMap[item.id] = realId;
+        })(toFlush[qi]);
+      }
+    }
+  }
+
   function fire(arr, arg) {
     for (var i = 0; i < arr.length; i++) {
       try { arr[i](arg); } catch (e) {}
@@ -694,10 +775,12 @@ namespace Arkuzo
   };
   window.octos = { UserOptions: UserOptions };
 
-  if (window.chrome && window.chrome.webview) {
-    window.chrome.webview.addEventListener('message', function(ev) {
+  // A widget is told everything by the page around it.
+  var source = widget ? window : window.chrome && window.chrome.webview;
+  if (source) {
+    source.addEventListener('message', function(ev) {
       var m = ev.data;
-      if (!m || !m.type) return;
+      if (!m || !m.type || widget && ev.source !== parent) return;
       if (m.type === 'options' && m.data) {
         cycles.clear();
         opts = m.data;
@@ -723,24 +806,20 @@ namespace Arkuzo
         lastOverlay = m.data;
         fire(overlayListeners, m.data);
       } else if (m.type === 'pause') {
-        var wasPaused = lastPaused;
-        lastPaused = !!m.paused;
-        holdAnimations(lastPaused);
-        scheduleColors();
-        fire(pauseListeners, lastPaused);
-        if (wasPaused && !lastPaused && pausedQueue.length > 0 && origRAF) {
-          var toFlush = pausedQueue.splice(0, pausedQueue.length);
-          for (var qi = 0; qi < toFlush.length; qi++) {
-            (function(item) {
-              var realId = origRAF(function(ts) {
-                delete nativeRafMap[item.id];
-                renderedFrames++;
-                item.cb(ts);
-              });
-              nativeRafMap[item.id] = realId;
-            })(toFlush[qi]);
-          }
-        }
+        setPaused(!!m.paused);
+      } else if (m.type === 'cover') {
+        var next = new Image(), said = false, tell = function() {
+          if (said) return;
+          said = true;
+          window.chrome.webview.postMessage({ type: 'covered' });
+        };
+        next.onload = function() {
+          showCover(m.url);
+          setTimeout(tell, 60);
+          if (origRAF) origRAF(function() { origRAF(tell); });
+        };
+        next.onerror = tell;
+        next.src = m.url;
       } else if (m.type === 'idle') {
         lastIdle = !!m.idle;
         scheduleColors();
@@ -772,24 +851,29 @@ namespace Arkuzo
             bust += ScaleQuery();
             bool limited = ThemeAccess.IsImported(item) && !_store.InternetThemes.Contains(item.Id);
             LimitPage(s, limited);
-            if (item.IsBuiltIn)
-            {
-                string url = "https://arkuzo.local/" + Uri.EscapeDataString(item.Id) + "/" + item.EntryFile + bust;
-                Open(s, item, url);
-            }
-            else
+            s.WebView.IsMuted = s.Paused;       // a page that opens paused still runs for a moment
+            string folder = "https://arkuzo.local/" + Uri.EscapeDataString(item.Id) + "/";
+            if (!item.IsBuiltIn)
             {
                 string hostName = (limited || item.IsWorkshop ? "wp-" : "web-") + GetFolderHostName(item.FolderPath);
                 s.WebView.SetVirtualHostNameToFolderMapping(hostName, item.FolderPath, CoreWebView2HostResourceAccessKind.Allow);
-                string url = "https://" + hostName + "/" + item.EntryFile + bust;
-                Open(s, item, url);
+                folder = "https://" + hostName + "/";
             }
+            string picture = string.IsNullOrEmpty(item.ImageFile) || Path.GetDirectoryName(item.ImageFile) != item.FolderPath.TrimEnd('\\') ? null
+                : folder + Uri.EscapeDataString(Path.GetFileName(item.ImageFile)) + "?v=" + File.GetLastWriteTimeUtc(item.ImageFile).Ticks;
+            Open(s, item, folder + item.EntryFile + bust + (picture == null ? "" : "&arkuzoCover=" + Uri.EscapeDataString(picture)), picture);
         }
 
-        private async void Open(MonitorSurface s, WallpaperItem item, string url)
+        private async void Open(MonitorSurface s, WallpaperItem item, string url, string picture)
         {
             try
             {
+                if (picture != null)
+                {
+                    TaskCompletionSource<bool> covered = s.Covered = new TaskCompletionSource<bool>();
+                    PostToSurface(s, new Dictionary<string, object> { { "type", "cover" }, { "url", picture } });
+                    await Task.WhenAny(covered.Task, Task.Delay(250));      // a page that is still opening does not answer
+                }
                 await ForgetFiles(s.WebView);
                 if (!_disposed && !s.Disposed && s.WebView != null && IsSameTheme(s.Item, item)) s.WebView.Navigate(url);
             }
@@ -921,13 +1005,16 @@ namespace Arkuzo
         private Dictionary<string, object> OverlayFor(MonitorSurface s, Dictionary<string, object> overlay)
         {
             Dictionary<string, object> copy = new Dictionary<string, object>(overlay, StringComparer.OrdinalIgnoreCase);
-            foreach (string key in WidgetKeys)
+            foreach (string key in _store.WidgetKeys())
             {
                 if (GetWidgetSurface(key) != s) copy["show" + char.ToUpperInvariant(key[0]) + key.Substring(1)] = false;
             }
             // Our own themes show the weather of this place too. Imported ones only get it with the widget, which lives in their page.
             if (ThemeAccess.IsImported(s.Item) && (GetWidgetSurface("weather") != s || !_store.IsWidgetOn("weather"))) copy["weatherLocation"] = "";
             if (GetWidgetSurface("profiles") == s && _store.IsWidgetOn("profiles")) copy["profiles"] = ProfileNames();
+            List<object> own = new List<object>();
+            foreach (OwnWidget w in _store.OwnWidgets) if (_store.IsWidgetOn(w.Key) && GetWidgetSurface(w.Key) == s) own.Add(_store.DescribeWidget(w));
+            copy["own"] = own;
             copy["language"] = Lang.Current;
             // The widgets take their accent from the theme's picture, which lies next to its page.
             WallpaperItem item = s.Item;
@@ -967,6 +1054,7 @@ namespace Arkuzo
                 if (msg == null || !msg.ContainsKey("type")) return;
                 string msgType = Convert.ToString(msg["type"]);
                 if (msgType == "firstFrame") { ForceDesktopRepaint(); return; }
+                if (msgType == "covered") { if (surf.Covered != null) surf.Covered.TrySetResult(true); ForceDesktopRepaint(); return; }
                 if (msgType == "musicPoll" || msgType == "musicCommand")
                 {
                     HandleMusic(surf, msgType, msg);
@@ -993,9 +1081,8 @@ namespace Arkuzo
                 // The page reports CSS pixels relative to its own monitor; everything native works in screen pixels.
                 double dpr = msg.ContainsKey("dpr") ? Convert.ToDouble(msg["dpr"]) : 1.0;
                 Dictionary<string, Rectangle> parsed = new Dictionary<string, Rectangle>(LatestWidgetBounds, StringComparer.OrdinalIgnoreCase);
-                for (int i = 0; i < WidgetKeys.Length; i++)
+                foreach (string k in _store.WidgetKeys())
                 {
-                    string k = WidgetKeys[i];
                     if (GetWidgetSurface(k) != surf) continue;
                     parsed.Remove(k);
                     if (!rawBounds.ContainsKey(k)) continue;

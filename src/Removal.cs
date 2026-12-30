@@ -27,7 +27,7 @@ namespace Arkuzo
         internal static string[] Shipped = ReadShipped();
         internal static int PatienceMs = 15000;
 
-        private static readonly string[] Data = { "WebView2", "workshop", "imported", "config.json", "config.json.bak", "config-before-restore.json", ".restore", "window_restore.json", "arkuzo.log", "crash.log" };
+        private static readonly string[] Data = { "WebView2", "workshop", "imported", "widgets", "ai-access.json", "config.json", "config.json.bak", "config-before-restore.json", ".restore", "window_restore.json", "arkuzo.log", "crash.log" };
 
         private delegate bool WindowCallback(IntPtr window, IntPtr parameter);
 

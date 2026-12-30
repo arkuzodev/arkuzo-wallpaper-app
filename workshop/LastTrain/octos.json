@@ -2,6 +2,8 @@
   "name": "Last Train",
   "author": "Arkuzo",
   "version": "3.0.1",
+  "category": "City and trains",
+  "tags": ["3D models", "WebGL 2", "120 FPS"],
   "description": "A red two-car train crosses a high steel arch towards a small lit station, below snowy peaks. Light and weather follow your day, or stay as you set them, from blue hour to a moonlit night or a snowstorm.",
   "entry": "index.html",
   "image": "image.webp",

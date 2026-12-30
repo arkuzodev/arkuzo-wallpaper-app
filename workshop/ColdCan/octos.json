@@ -2,6 +2,8 @@
   "name": "Cold Can",
   "author": "Arkuzo",
   "version": "1.1.0",
+  "category": "Objects",
+  "tags": ["3D models", "WebGL 2", "120 FPS"],
   "description": "One ice-cold can floats in a frozen splash of its own drink, with rock, ice or blueberries and coconut around it. Four cans to choose from, on a background you can change. Made by a fan; not connected with Kong Strong or Red Bull.",
   "entry": "index.html",
   "image": "image.webp",

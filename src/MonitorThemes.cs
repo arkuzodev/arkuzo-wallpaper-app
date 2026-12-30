@@ -76,14 +76,14 @@ namespace Arkuzo
     {
         /// <summary>Loads the theme each monitor should show, but only where that differs from what it shows now.</summary>
         /// <param name="reload">Themes whose files changed. Monitors showing one of them load it again.</param>
-        /// <param name="visibleOnly">Leave paused monitors as they are; they are asked again when they resume.</param>
+        /// <param name="visibleOnly">Leave covered monitors as they are; they are asked again when they can be seen.</param>
         public void ShowThemes(ICollection<string> reload, bool visibleOnly)
         {
             bool any = false;
             string bust = "?v=" + unchecked((uint)Environment.TickCount).ToString();
             foreach (MonitorSurface s in _surfaces.Values)
             {
-                if (s.Disposed || (visibleOnly && s.Paused)) continue;
+                if (s.Disposed || (visibleOnly && IsCovered(s.DeviceName))) continue;
                 WallpaperItem item = _store.GetForMonitor(s.DeviceName);
                 if (item == null)
                 {
@@ -139,7 +139,7 @@ namespace Arkuzo
             {
                 foreach (MonitorSurface s in _surfaces.Values)
                 {
-                    if (!s.Disposed && !s.Paused && _store.GetOwnTheme(s.DeviceName) == null) return true;
+                    if (!s.Disposed && !IsCovered(s.DeviceName) && _store.GetOwnTheme(s.DeviceName) == null) return true;
                 }
                 return false;
             }

@@ -24,7 +24,7 @@ $srcs = Get-ChildItem (Join-Path $root "src") -Filter "*.cs" | Select-Object -Ex
 
 # What the uninstaller may delete: the files of this version and those that older versions left behind.
 $list = Join-Path ([IO.Path]::GetTempPath()) "arkuzo-files-$PID.txt"
-$shipped = @(git -C $root ls-files -- assets ui wallpapers) + @(git -C $root log --diff-filter=DR --no-renames --name-only --format= -- assets ui wallpapers) | Where-Object { $_ } | Sort-Object -Unique
+$shipped = @(git -C $root ls-files --cached --others --exclude-standard -- assets ui wallpapers) + @(git -C $root log --diff-filter=DR --no-renames --name-only --format= -- assets ui wallpapers) | Where-Object { $_ } | Sort-Object -Unique
 if (-not $shipped) { throw "git could not list the files Arkuzo consists of" }
 [IO.File]::WriteAllLines($list, [string[]]$shipped)
 

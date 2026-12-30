@@ -1,0 +1,16 @@
+{
+  "name": "My widget",
+  "description": "Counts the days to a date",
+  "author": "",
+  "version": "1.0.0",
+  "width": 280,
+  "height": 150,
+  "frame": true,
+  "pc": false,
+  "internet": [],
+  "options": {
+    "title": { "type": "text", "label": "Title", "value": "New Year" },
+    "date": { "type": "text", "label": "Date (month-day)", "value": "01-01" },
+    "showBar": { "type": "checkbox", "label": "Show the year as a bar", "value": true }
+  }
+}

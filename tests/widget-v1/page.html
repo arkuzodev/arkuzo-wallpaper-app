@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<style>p { font-size: 20px; color: var(--accent); border-color: var(--muted); }</style>
+<p id="p">text</p>
+<script>
+  const r = { who: 'v1', load: {}, change: {}, ticks: 0, frames: 0 };
+  const options = new octos.UserOptions();
+  options.on('load', e => { r.load[e.id] = e.value; });
+  options.on('change', e => { r.change[e.id] = e.value; });
+  arkuzo.onTelemetry(d => { r.pc = [d.cpu, d.memUsed, d.memTotal, d.gpu.load, d.gpu.temp, d.down, d.up].join(); });
+  arkuzo.onLook(look => { r.look = Object.keys(look).sort().join(); });
+  setInterval(() => { r.ticks++; tell(); }, 100);
+  requestAnimationFrame(function draw() { r.frames++; requestAnimationFrame(draw); });
+  function tell() {
+    const root = getComputedStyle(document.documentElement), body = getComputedStyle(document.body), p = getComputedStyle(document.getElementById('p'));
+    r.css = [root.backgroundColor, body.margin, root.fontSize, p.boxSizing, p.color === root.color,
+      ['--text', '--muted', '--accent', '--font'].every(n => root.getPropertyValue(n).trim() !== '')].join('|');
+    r.page = innerWidth + 'x' + innerHeight;
+    top.postMessage(r, '*');
+  }
+</script>

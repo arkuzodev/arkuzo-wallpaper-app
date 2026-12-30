@@ -20,8 +20,8 @@ window.createWidgetPage = function (app) {
     ['profiles', 'Profile switcher', 'Change the widget profile with a click']
   ];
   var view = document.getElementById('view-widgets');
-  var stage = document.getElementById('wg-stage'), cards = document.getElementById('wg-cards');
-  var count = document.getElementById('wg-count'), screens = document.getElementById('wg-screens');
+  var stage = document.getElementById('wg-stage'), cards = document.getElementById('wg-cards'), ownCards = document.getElementById('wg-own-cards');
+  var count = document.getElementById('wg-count'), ownCount = document.getElementById('wg-own-count'), screens = document.getElementById('wg-screens');
   var place = document.getElementById('wg-display');
   var frame = null, loading = 0, frameReady = false, bounds = {}, boxes = {}, tiles = {};
   var selected = 'clock', device = '';
@@ -53,19 +53,25 @@ window.createWidgetPage = function (app) {
   }
 
   // ---------- cards ----------
-  WIDGETS.forEach(function (w) {
+  var OWN = '<path d="M9.5 4.5h-4a1 1 0 0 0-1 1v4.2a2.3 2.3 0 1 1 0 4.6v4.2a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-13a1 1 0 0 0-1-1h-4.2a2.4 2.4 0 1 1-4.8 0z"/>';
+
+  function build(w) {
     var key = w[0];
     var card = document.createElement('div');
     card.className = 'wg-card';
-    card.innerHTML = '<button type="button" class="wg-pick"><svg viewBox="0 0 24 24" aria-hidden="true">' + ICON[key] + '</svg>' +
+    card.innerHTML = '<button type="button" class="wg-pick"><svg viewBox="0 0 24 24" aria-hidden="true">' + (ICON[key] || OWN) + '</svg>' +
       '<span><b></b><small></small></span></button><button type="button" class="toggle" role="switch"><span class="toggle-knob"></span></button>';
     card.querySelector('b').textContent = w[1];
     card.querySelector('small').textContent = w[2];
+    if (w[3]) {
+      card.querySelector('.wg-pick span').translate = false;
+      card.querySelector('b').insertAdjacentHTML('afterend', '<em class="tag on">Custom</em>');
+    }
     var tog = card.querySelector('.toggle');
     tog.setAttribute('aria-label', w[1]);
     card.querySelector('.wg-pick').addEventListener('click', function () { select(key); });
     tog.addEventListener('click', function () { toggle(key, !isOn(key)); });
-    cards.appendChild(card);
+    (w[3] ? ownCards : cards).appendChild(card);
     tiles[key] = card;
 
     var box = document.createElement('button');
@@ -88,7 +94,24 @@ window.createWidgetPage = function (app) {
     box.addEventListener('focus', function () { if (selected !== key) select(key); });
     stage.appendChild(box);
     boxes[key] = box;
-  });
+  }
+  WIDGETS.forEach(build);
+
+  // The widgets the user added come and go while the page is open.
+  function syncOwn() {
+    var own = app.own().map(function (w) { return [w.key, w.name, w.description || (w.author ? 'By ' + w.author : 'Added by you'), true]; });
+    if (JSON.stringify(own) === JSON.stringify(WIDGETS.filter(function (w) { return w[3]; }))) return;
+    for (var i = WIDGETS.length - 1; i >= 0; i--) {
+      if (!WIDGETS[i][3]) continue;
+      var key = WIDGETS[i][0];
+      [tiles[key], boxes[key]].forEach(function (el) { el.remove(); });
+      delete tiles[key];
+      delete boxes[key];
+      WIDGETS.splice(i, 1);
+    }
+    own.forEach(function (w) { WIDGETS.push(w); build(w); });
+    if (!tiles[selected]) selected = 'clock';
+  }
 
   // ---------- the desktop preview ----------
   // As large as the page on the desktop. With Windows scaling that is less than the display has pixels.
@@ -279,6 +302,11 @@ window.createWidgetPage = function (app) {
       var m = monitorOf(w[0]);
       if (m && m.device !== device) cfg[showKey(w[0])] = false;
     });
+    cfg.own = app.own().filter(function (w) { return cfg[showKey(w.key)]; }).map(function (w) {
+      var values = {};
+      for (var id in w.values) values[id] = w.key + '.' + id in cfg ? cfg[w.key + '.' + id] : w.values[id];
+      return Object.assign({}, w, { values: values });
+    });
     frame.contentWindow.postMessage({ type: 'config', data: cfg }, '*');
   }
 
@@ -292,6 +320,7 @@ window.createWidgetPage = function (app) {
       box.style.top = b.y / s.h * 100 + '%';
       box.style.width = b.w / s.w * 100 + '%';
       box.style.height = b.h / s.h * 100 + '%';
+      box.style.zIndex = Math.max(1, 5000 - Math.round(Math.sqrt(b.w * b.h)));      // a small widget can be reached behind a large one
     });
   }
 
@@ -314,9 +343,13 @@ window.createWidgetPage = function (app) {
   });
 
   function render() {
+    syncOwn();
     var all = monitors(), many = all.length > 1;
     if (!all.some(function (m) { return m.device === device; })) device = primary() ? primary().device : '';
-    count.textContent = WIDGETS.filter(function (w) { return isOn(w[0]); }).length + ' of ' + WIDGETS.length + ' on';
+    [[count, false], [ownCount, true]].forEach(function (c) {
+      var list = WIDGETS.filter(function (w) { return !!w[3] === c[1]; });
+      c[0].textContent = list.length ? list.filter(function (w) { return isOn(w[0]); }).length + ' of ' + list.length + ' on' : '';
+    });
 
     WIDGETS.forEach(function (w) {
       var key = w[0], on = isOn(key), card = tiles[key], tog = card.querySelector('.toggle');
@@ -354,6 +387,7 @@ window.createWidgetPage = function (app) {
 
   return {
     update: render,
+    select: function (key) { if (tiles[key]) select(key); },
     receive: receive,
     card: function (key) { return tiles[key]; },
     selected: function () { return WIDGETS.find(function (w) { return w[0] === selected; }); },

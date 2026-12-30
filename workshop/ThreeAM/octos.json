@@ -2,6 +2,8 @@
   "name": "3 AM",
   "author": "Arkuzo",
   "version": "1.0.1",
+  "category": "City and trains",
+  "tags": ["WebGL 2", "120 FPS"],
   "description": "A sleeping city in the fog, seen from a dark room high above it. A slow camera moves past the towers, and the fog rises and sinks along their walls. In the evening the windows light up, and one after the other they go dark until only a few are left at three.",
   "entry": "index.html",
   "image": "image.webp",

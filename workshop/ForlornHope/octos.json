@@ -2,6 +2,8 @@
   "name": "Forlorn Hope",
   "author": "Arkuzo",
   "version": "1.0.0",
+  "category": "Landscapes",
+  "tags": ["WebGL 2", "120 FPS"],
   "description": "A trench above a war torn beach, and a castle on a white cliff that nobody reaches. Breakers roll in, fires smoke in the real wind, light falls through the clouds. The war can be switched off.",
   "entry": "index.html",
   "image": "image.webp",

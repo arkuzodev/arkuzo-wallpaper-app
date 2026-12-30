@@ -54,11 +54,14 @@
     <div class="workspace">
       <section class="main-pane">
         <div id="view-library" class="tab-view">
-          <div id="stage" class="stage">
-            <div id="insp-head" class="stage-text">
+          <div id="stage" class="lib-desk">
+            <div id="desk-light" class="desk-light" aria-hidden="true"></div>
+            <div id="desk" class="desk"></div>
+            <div id="insp-head" class="lib-now">
               <h1 id="insp-title" translate="no"></h1>
               <p id="insp-desc"></p>
-              <ul id="insp-facts" class="facts"></ul>
+              <ul id="insp-facts" class="tags"></ul>
+              <button type="button" id="insp-fav" class="ws-refresh-btn" data-icon="star" aria-pressed="false">Add to favorites</button>
             </div>
           </div>
 
@@ -82,11 +85,12 @@
           </div>
 
           <div id="lib-status" class="ws-status" role="status" hidden></div>
-          <div id="card-grid" class="card-grid"></div>
+          <div id="card-grid" class="lib-shelf"></div>
           <p id="lib-hint" class="lib-hint">Drop a video, picture, theme folder or .zip file anywhere in this window to add it.</p>
         </div>
 
         <div id="view-widgets" class="tab-view page" hidden>
+          <div id="wg-status" class="ws-status" role="status" hidden></div>
           <div class="wg-top">
             <div id="wg-profiles" class="wg-profiles" role="group" aria-label="Widget profiles"></div>
             <div id="wg-screens" class="filters" hidden></div>
@@ -98,14 +102,21 @@
         </div>
 
         <div id="view-workshop" class="tab-view page" hidden>
-          <div class="pane-top">
-            <h1>Themes to install</h1>
-            <span id="ws-count" class="wp-count"></span>
+          <div id="ws-status" class="ws-status" role="status" hidden><span></span><button type="button" id="btn-ws-retry" data-icon="refresh" class="ws-refresh-btn" hidden>Try again</button></div>
+          <div id="ws-stage" class="stage" hidden><div id="ws-stage-text" class="stage-text"><h1 translate="no"></h1></div></div>
+          <div class="ws-bar">
+            <label class="search" data-icon="search"><input type="search" id="ws-search" placeholder="Search themes" aria-label="Search themes" spellcheck="false" autocomplete="off"></label>
+            <div class="select-wrap ws-sort">
+              <button type="button" id="ws-sort" class="select-btn" aria-haspopup="true"><span></span><svg class="select-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 4.5l3 3 3-3"/></svg></button>
+              <div id="ws-sort-menu" class="select-menu" hidden></div>
+            </div>
             <span class="spacer"></span>
-            <button type="button" id="btn-ws-refresh" data-icon="refresh" class="ws-refresh-btn">Refresh</button>
+            <button type="button" id="btn-ws-update" data-icon="download" class="ws-refresh-btn" hidden></button>
+            <button type="button" id="btn-ws-own" data-icon="add" class="ws-refresh-btn" aria-pressed="false">Add your own</button>
+            <div id="ws-filters" class="tags" role="group" aria-label="Show"></div>
           </div>
-          <div id="ws-status" class="ws-status" hidden></div>
-          <div id="workshop-grid" class="ws-grid"></div>
+          <div id="workshop-grid" class="ws-list"></div>
+          <div id="ws-none" class="lib-empty" hidden><b>No theme matches</b><p>Take away a tag or search for something else.</p><button type="button" id="btn-ws-clear" class="ws-refresh-btn">Show all themes</button></div>
         </div>
 
         <div id="view-settings" class="tab-view page settings-stack" hidden>
@@ -227,6 +238,8 @@
           </div>
             </div>
           </section>
+
+          <section id="mcp-card" class="settings-card" hidden></section>
         </div>
       </section>
 
@@ -241,9 +254,18 @@
           <div id="insp-widgets" data-for="widgets" hidden>
             <div class="insp-row"><h2 class="insp-title" data-icon="widgets">On your desktop</h2><span id="wg-count" class="wp-count"></span></div>
             <div id="wg-cards" class="wg-cards"></div>
+            <div class="insp-row wg-own-head"><h2 class="insp-title" data-icon="widgets">Custom widgets</h2><span id="wg-own-count" class="wp-count"></span></div>
+            <div id="wg-own-cards" class="wg-cards"></div>
+            <div class="wg-own">
+              <button type="button" id="btn-wg-add" data-icon="add" class="ws-refresh-btn">Add a widget</button>
+              <button type="button" id="btn-wg-new" data-icon="rename" class="ws-refresh-btn">Make your own</button>
+              <p class="opt-note">Add a widget from a .zip file or folder, or start your own from an example: its folder opens, and what you save shows at once.</p>
+            </div>
           </div>
 
           <div data-for="workshop" hidden>
+            <div id="ws-detail"></div>
+            <div id="ws-own" hidden>
             <h2 class="insp-title">Add your own</h2>
             <div class="slab">
             <h3 data-icon="film">Video or picture</h3>
@@ -257,6 +279,7 @@
             <button type="button" id="btn-add-folder" data-icon="add" class="ws-refresh-btn">Add folder</button>
             </div>
             <div id="custom-list" class="custom-list"></div>
+            </div>
           </div>
 
           <div data-for="settings" hidden>
@@ -349,9 +372,11 @@
   <script src="color-picker.js"></script>
   <script src="displays.js"></script>
   <script src="quality.js"></script>
+  <script src="mcp.js"></script>
   <script src="widget-page.js"></script>
   <script src="manage.js"></script>
   <script src="ambient.js"></script>
+  <script src="workshop.js"></script>
   <script src="clock-faces.js"></script>
   <script src="app.js"></script>
 </body>

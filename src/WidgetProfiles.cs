@@ -9,7 +9,6 @@ namespace Arkuzo
     internal sealed partial class WallpaperStore
     {
         public const int MaxProfileName = 40;
-        private static readonly string[] Widgets = { "clock", "pc", "gpu", "weather", "agents", "music" };
         // About the user, not about an arrangement.
         // The switcher stays put, or the first click on a profile without it would take it away.
         private static readonly string[] NotInProfiles = { "weatherLocation", "weatherUnits",
@@ -59,7 +58,10 @@ namespace Arkuzo
             if (p == null) return null;
             Dictionary<string, object> next = CreateDefaultOverlay();
             foreach (KeyValuePair<string, object> kv in (Dictionary<string, object>)Copy(p["overlay"])) next[kv.Key] = kv.Value;
+            foreach (string key in new List<string>(next.Keys)) if (key.EndsWith(Internet, StringComparison.OrdinalIgnoreCase)) next.Remove(key);      // a profile can come from someone else
             foreach (string key in NotInProfiles) if (Overlay.ContainsKey(key)) next[key] = Overlay[key];
+            // A profile from before a widget was added switches it off, but its settings stay.
+            foreach (KeyValuePair<string, object> kv in Overlay) if (OwnKeyOf(kv.Key) != null && !kv.Key.StartsWith("show", StringComparison.Ordinal) && !next.ContainsKey(kv.Key)) next[kv.Key] = kv.Value;
             Overlay.Clear();
             foreach (KeyValuePair<string, object> kv in next) Overlay[kv.Key] = kv.Value;
             SaveConfig();
@@ -74,7 +76,7 @@ namespace Arkuzo
             {
                 Dictionary<string, object> overlay = (Dictionary<string, object>)p["overlay"];
                 List<string> on = new List<string>(), apps = new List<string>();
-                foreach (string w in Widgets) if (IsOn(overlay, w)) on.Add(w);
+                foreach (string w in WidgetKeys()) if (w != "profiles" && IsOn(overlay, w)) on.Add(w);
                 foreach (object o in (ArrayList)p["windows"])
                 {
                     object app;
@@ -94,6 +96,7 @@ namespace Arkuzo
         {
             Dictionary<string, object> overlay = new Dictionary<string, object>(Overlay);
             foreach (string key in NotInProfiles) overlay.Remove(key);
+            foreach (string key in new List<string>(overlay.Keys)) if (key.EndsWith(Internet, StringComparison.OrdinalIgnoreCase)) overlay.Remove(key);
             Dictionary<string, object> now = new Dictionary<string, object>();
             now["overlay"] = Copy(overlay);
             now["windows"] = Copy(PinnedToConfig(PinnedWindows));
@@ -121,6 +124,12 @@ namespace Arkuzo
             SortedDictionary<string, object> overlay = new SortedDictionary<string, object>(CreateDefaultOverlay(), StringComparer.OrdinalIgnoreCase);
             foreach (string key in NotInProfiles) overlay.Remove(key);
             foreach (KeyValuePair<string, object> kv in (Dictionary<string, object>)profile["overlay"]) overlay[kv.Key] = kv.Value;
+            // An added widget that is off or gone makes no difference.
+            foreach (string key in new List<string>(overlay.Keys))
+            {
+                string own = OwnKeyOf(key);
+                if (own != null && (FindOwnWidget(own) == null || !IsOn((Dictionary<string, object>)profile["overlay"], own))) overlay.Remove(key);
+            }
             List<string> windows = new List<string>();
             foreach (PinnedWindowConfig w in ReadPinned((ArrayList)profile["windows"]))
             {

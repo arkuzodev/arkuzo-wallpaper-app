@@ -26,6 +26,10 @@ Never achieve lower resource usage by degrading visual quality. Achieve it throu
 - **Zero layout thrashing (`ui/overlay.js`)**: Use `contain: layout style`, avoid double-reflow `--s: 1` resets, only run `autoFitWidgets()` when widget dimensions change, deduplicate `widgetBounds` IPC messages, and skip hidden legacy HUD updates.
 - **Low-overhead networking**: Use conditional `If-None-Match` ETag polling for GitHub auto-updates and Workshop checks, and cache weather/API responses.
 
+## Added Widgets
+- **They belong to the user.** No update, theme or clean-up writes into `%LOCALAPPDATA%\Arkuzo\widgets` or changes their `own_…` settings.
+- **What `docs/widgets.md` promises stays.** New fields and functions may be added, nothing is renamed, removed or drawn differently. `tests/widget-v1` is a widget from the first version and is never edited: when `tests/OwnWidgetsE2E.cs` fails on it, the change to the app is wrong. Built-in widgets never get a key that starts with `own_`.
+
 ## Mandatory Verification Gate
 Before releasing any new wallpaper, shader, widget, or engine change:
 1. Visually inspect 1920×1080 rendered screenshots to confirm full visual fidelity (no banding, tiling, missing elements, or regressions).
@@ -36,7 +40,7 @@ The app updates itself from a GitHub branch: it downloads only the files that ch
 - **`main` (default)**: stable. Only fixes and features the owner has confirmed working. Every push reaches new installs immediately.
 - **`beta`**: testing and early features. Anything new or not yet tested on real hardware goes here first.
 - **Bump the version when the app itself changes** with `release.ps1 -Version x.y.z -Notes ...`, and add a `CHANGELOG.md` entry. Without a higher number, nobody is offered the update.
-- **Never bump it for Workshop themes**: every app reads the Workshop straight from `main` on GitHub, so a pushed theme (new or changed) is there at once. Commit it to `main`, merge into `beta`, leave `VERSION`, `version.json`, `CHANGELOG.md` and `Arkuzo.exe` alone. A changed theme gets a higher `version` in its own `octos.json`.
+- **Never bump it for Workshop themes**: every app reads the Workshop straight from `main` on GitHub, so a pushed theme (new or changed) is there at once. Commit it to `main`, merge into `beta`, leave `VERSION`, `version.json`, `CHANGELOG.md` and `Arkuzo.exe` alone. A changed theme gets a higher `version` in its own `octos.json`. Run `workshop/update-catalog.ps1` first: the Workshop only shows what is in `catalog.json`.
 - **Beta is always higher than main**: main takes the next patch (1.5.2), beta the next minor (1.6.0). If main catches up, raise beta too.
 - **Plain `x.y.z` only**: the updater ignores suffixes such as `-beta`.
 - **After each main release, merge `main` into `beta`**. To promote a tested beta, merge `beta` into `main` and keep its version number.

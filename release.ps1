@@ -36,6 +36,9 @@ $vObj = [ordered]@{
 }
 [IO.File]::WriteAllText((Join-Path $root "version.json"), ($vObj | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))
 
+# The list of the Workshop tab
+& (Join-Path $root "workshop\update-catalog.ps1")
+
 # 4. Build Arkuzo.exe
 & (Join-Path $root "build.ps1")
 

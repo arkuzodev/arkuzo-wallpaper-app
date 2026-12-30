@@ -4,7 +4,7 @@
    free mouse-drag positioning, automatic resolution autofit, and bounds reporting. */
 (function () {
   'use strict';
-  if (window.__arkuzoOverlayMounted) return;
+  if (window.__arkuzoOverlayMounted || location.hostname === 'widgets.arkuzo.local') return;
   window.__arkuzoOverlayMounted = true;
 
   var STYLE_SLUGS = {
@@ -165,6 +165,11 @@
     '.sized { .pc-body, .gpu-body, .ag-body { flex: 1 1 auto; } .pc-body, .gpu-body { display: flex; flex-direction: column; justify-content: space-between; } .gpu-body:empty { display: none; }',
     '  .kpis { flex: 1 1 auto; align-content: space-evenly; } .gpu-main { flex: 1 1 auto; } .w-top { flex: 1 1 auto; } .ag-body { align-content: start; } .w-side { align-self: center; } .pf-row { flex: 1 1 auto; display: grid; align-content: center; text-align: center; max-height: calc(110px * var(--s)); } .ov-profiles .ag-body { align-content: stretch; } .ov-clock .ov-card-surface { justify-content: center; } }',
     ':host([data-style="obsidian-glass"]) .sized { .kpis { align-content: stretch; } .kpi { grid-template-rows: 1fr 1fr; .lbl { align-self: end; } .sub { align-self: start; } } .kpi .spark { align-self: stretch; height: auto; min-height: calc(26px * var(--s)); max-height: calc(64px * var(--s)); margin: auto 0; } .gpu-main .spark { align-self: stretch; height: auto; min-height: calc(42px * var(--s)); } }',
+    /* A widget the user added: its page fills the card, or stands free. The page always has its own size and is enlarged as a whole. */
+    '.ov-ownslot .ov-card-surface { height: calc(var(--by) * 1px * var(--s)); }',
+    '.own-body { position: relative; flex: 1 1 auto; min-height: 0; }',
+    '.ov-own.bare { position: relative; width: calc(var(--bx) * 1px * var(--s)); height: calc(var(--by) * 1px * var(--s)); }',
+    '.ov-ownslot iframe { position: absolute; top: 0; left: 0; width: calc(100% / var(--s)); height: calc(100% / var(--s)); border: 0; transform: scale(var(--s)); transform-origin: 0 0; }',
     '.ov-slot.sized:is(.wide, .xwide) {',
     '  .pc-body { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: calc(26px * var(--s)); align-content: stretch; }',
     '  .pc-body .kpis { grid-row: 1 / 3; } .pc-body .kpis:only-child { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: calc(26px * var(--s)); }',
@@ -334,7 +339,8 @@
   var gpuEl = null, gpuSubEl = null, gpuBodyEl = null;
   var agentsEl = null, agPillEl = null, agBodyEl = null;
   var profilesSlot = null, profilesEl = null, pfBodyEl = null, pfDrawn = '', pfHover = null;
-  var mounted = false;
+  var mounted = false, sizeObserver;
+  var own = {}, overlayIdle = false;      // the widgets the user added, by key
 
   var pcHist = { cpu: [], net: [], gpu: [] };
   var lastPcData = null;
@@ -577,7 +583,7 @@
     root.appendChild(hostEl);
     // Refit after metadata, clock/date or telemetry changes the actual footprint.
     // Observe dimensions only. Moving a slot must never trigger another layout.
-    var sizeObserver = new ResizeObserver(autoFitWidgets);
+    sizeObserver = new ResizeObserver(autoFitWidgets);
     [clockSlot,pcSlot,weatherSlot,agentsSlot,gpuSlot,musicSlot,profilesSlot].forEach(function (slot) {
       sizeObserver.observe(slot);
     });
@@ -724,14 +730,16 @@
     }
     if (sized) { scaledW = slot.offsetWidth; scaledH = slot.offsetHeight; }
     slot.__unit = own * (sized ? desiredScale : fitScale);
-    var px = Math.round(clampNum(normX, 0, 1, 0.03) * vw);
-    var py = Math.round(clampNum(normY, 0, 1, 0.04) * vh);
-    px = Math.round(Math.max(pad, Math.min(Math.max(pad, vw - scaledW - pad), px)));
-    py = Math.round(Math.max(pad, Math.min(Math.max(pad, vh - scaledH - pad), py)));
+    moveSlot(slot, clampNum(normX, 0, 1, 0.03), clampNum(normY, 0, 1, 0.04), scaledW, scaledH, vw, vh, pad);
+  }
+
+  function moveSlot(slot, x, y, scaledW, scaledH, vw, vh, pad) {
+    var px = Math.round(Math.max(pad, Math.min(Math.max(pad, vw - scaledW - pad), Math.round(x * vw))));
+    var py = Math.round(Math.max(pad, Math.min(Math.max(pad, vh - scaledH - pad), Math.round(y * vh))));
 
     // Keep the factory right-hand stack intact for taller styles. Explicit
     // coordinates from Adjust Mode always take precedence.
-    if (slot === pcSlot && !clockSlot.hidden && normX === .80 && normY === .19 &&
+    if (slot === pcSlot && !clockSlot.hidden && x === .80 && y === .19 &&
         ovCfg.clockX === .82 && ovCfg.clockY === .04) {
       var under = clockSlot.offsetTop + clockSlot.offsetHeight + 12;
       if (under + scaledH + pad <= vh) py = Math.max(py, under);
@@ -745,6 +753,83 @@
       slot.style.top = py + 'px';
       slot.__appliedTop = py;
     }
+  }
+
+  // ---------- widgets the user added ----------
+  // Each one is a page in a sandboxed frame (src/OwnWidgets.cs). It only gets what is sent to it here.
+  function tell(w, data) { if (w.ready) w.frame.contentWindow.postMessage(data, '*'); }
+  function tellAll(data) { for (var key in own) tell(own[key], data); }
+
+  function sendLook(w) {
+    var s = getComputedStyle(w.slot.querySelector('.ov-card-surface') || w.slot), at = getComputedStyle(hostEl), slug = hostEl.dataset.style;
+    var look = { style: slug, text: s.color, muted: at.getPropertyValue('--soft').trim() || 'rgba(218,230,248,.72)',
+      accent: at.getPropertyValue('--accent').trim() || '#7dd3fc', font: s.fontFamily, language: german ? 'de' : 'en' };
+    var json = JSON.stringify(look);
+    if (!w.ready || w.look === json) return;
+    w.look = json;
+    tell(w, { type: 'look', look: look });
+  }
+
+  function greet(w) {
+    var values = {};
+    for (var id in w.def.values) values[id] = { value: w.def.values[id] };
+    w.ready = true;
+    w.frame.dataset.ready = '';      // a screenshot for an AI waits for it
+    w.look = '';
+    sendLook(w);
+    tell(w, { type: 'options', data: values });
+    if (w.def.pc && lastPcData) tell(w, { type: 'pc', data: lastPcData });
+    tell(w, { type: 'idle', idle: overlayIdle });
+    tell(w, { type: 'pause', paused: overlayPaused });
+  }
+
+  window.addEventListener('message', function (e) {
+    if (!e.data || e.data.type !== 'ownWidgetReady') return;
+    for (var key in own) if (e.source === own[key].frame.contentWindow) greet(own[key]);
+  });
+
+  function syncOwn(list) {
+    var gone = Object.assign({}, own);
+    list.forEach(function (def) {
+      var w = own[def.key], shape = [def.url, def.frame, def.name].join('|');
+      delete gone[def.key];
+      if (w && w.shape === shape) {
+        for (var id in def.values) if (JSON.stringify(def.values[id]) !== JSON.stringify(w.def.values[id])) tell(w, { type: 'option', id: id, value: def.values[id] });
+        w.def = def;
+        return;
+      }
+      if (w) dropOwn(w);
+      w = own[def.key] = { def: def, shape: shape, slot: document.createElement('div'), frame: document.createElement('iframe') };
+      w.slot.className = 'ov-slot sized ov-ownslot';
+      var card = document.createElement('div');
+      card.className = def.frame ? 'ov-card ov-agents ov-own' : 'ov-own bare';
+      if (def.frame) card.innerHTML = wrapCard(def.name + '.exe', '<div class="own-body"></div>');
+      w.frame.title = def.name;
+      w.frame.tabIndex = -1;
+      w.frame.src = def.url;
+      (card.querySelector('.own-body') || card).appendChild(w.frame);
+      w.slot.appendChild(card);
+      shadow.appendChild(w.slot);
+      sizeObserver.observe(w.slot);
+    });
+    for (var key in gone) { dropOwn(gone[key]); delete own[key]; }
+  }
+
+  function dropOwn(w) {
+    sizeObserver.unobserve(w.slot);
+    w.slot.remove();
+  }
+
+  function placeOwn(w, key, baseScale, vw, vh) {
+    var pad = Math.min(24, Math.floor(Math.min(vw, vh) * .045)), unit = w.def.width, slot = w.slot;
+    var bw = (clampNum(ovCfg[key + 'W'], 0, 6, 0) || 1) * unit, bh = clampNum(ovCfg[key + 'H'], 0, 6, 0) * unit || w.def.height;
+    var scale = Math.min(baseScale * clampNum(ovCfg[key + 'Scale'], 0.55, 1.80, 1.0), (vw - 2 * pad) / bw, (vh - 2 * pad) / bh);
+    slot.style.setProperty('--s', String(scale));
+    slot.style.setProperty('--bx', bw);
+    slot.style.setProperty('--by', bh);
+    slot.__unit = unit * scale;
+    moveSlot(slot, clampNum(ovCfg[key + 'X'], 0, 1, 0.4), clampNum(ovCfg[key + 'Y'], 0, 1, 0.4), slot.offsetWidth, slot.offsetHeight, vw, vh, pad);
+    sendLook(w);
   }
 
   function resolveStyleSlug(name) {
@@ -783,6 +868,7 @@
     gpuSlot.hidden = !ovCfg.showGpu;
     profilesSlot.hidden = !ovCfg.showProfiles;
     renderProfiles();
+    syncOwn(Array.isArray(ovCfg.own) ? ovCfg.own : []);
 
     var cx = clampNum(ovCfg.clockX, 0, 1, 0.82);
     clockEl.style.textAlign = faceEl.dataset.align = cx > 0.58 ? 'right' : (cx > 0.36 ? 'center' : 'left');
@@ -821,6 +907,7 @@
 
     positionSlot(musicSlot, 'music', baseScale, vw, vh);
     if (music) music.place();
+    for (var key in own) placeOwn(own[key], key, baseScale, vw, vh);
     reportWidgetBounds();
   }
 
@@ -830,6 +917,7 @@
     try {
       var res = {};
       var map = { clock: clockSlot, pc: pcSlot, weather: weatherSlot, agents: agentsSlot, gpu: gpuSlot, music: musicSlot, profiles: profilesSlot };
+      for (var key in own) map[key] = own[key].slot;
       for (var k in map) {
         var el = map[k];
         if (!el || el.hidden) {
@@ -966,6 +1054,7 @@
     lastPcData = pc;
     if (!ensureMounted() || !pc) return;
     if (!layoutOnly) {
+      for (var key in own) if (own[key].def.pc) tell(own[key], { type: 'pc', data: pc });
       pcHist.cpu.push(pc.cpu || 0);
       pcHist.net.push(pc.down || 0);
       if (pcHist.cpu.length > 50) pcHist.cpu.shift();
@@ -1274,6 +1363,11 @@
       if (window.arkuzo.onPause) window.arkuzo.onPause(function (paused) {
         overlayPaused = !!paused;
         syncTimers();
+        tellAll({ type: 'pause', paused: overlayPaused });
+      });
+      if (window.arkuzo.onIdle) window.arkuzo.onIdle(function (idle) {
+        overlayIdle = !!idle;
+        tellAll({ type: 'idle', idle: overlayIdle });
       });
       if (window.arkuzo.onOverlay) window.arkuzo.onOverlay(applyOverlayConfig);
       if (window.arkuzo.onTelemetry) window.arkuzo.onTelemetry(renderPc);

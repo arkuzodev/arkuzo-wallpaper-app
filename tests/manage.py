@@ -68,7 +68,8 @@ with sync_playwright() as pw:
     assert sent('deleteThemes') == [dict(type='deleteThemes', ids=['D'])]
 
     # Themes can be used with the keyboard, and a refresh from the host keeps the focus.
-    cards.nth(1).locator('.wp-use').focus()
+    assert cards.evaluate_all('l => l.map(c => c.dataset.theme)')[:2] == ['B', 'A'], 'favorites stand in front'
+    cards.nth(0).locator('.wp-use').focus()
     show()
     assert page.evaluate("document.activeElement.closest('.wp-card').dataset.theme") == 'B'
     page.keyboard.press('Enter')
@@ -78,8 +79,8 @@ with sync_playwright() as pw:
     # Several: a click chooses instead of showing the theme, also with the keyboard.
     manage.click()
     assert page.locator('#mg-delete').is_disabled()
-    cards.nth(0).click()
-    cards.nth(1).focus()
+    cards.nth(1).click()
+    cards.nth(0).focus()
     page.keyboard.press('Space')
     page.keyboard.press('Space')
     page.keyboard.press('Space')
@@ -118,7 +119,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(250)
     shot('empty')
     assert page.locator('#insp-title').inner_text() == ''
-    page.locator('.lib-empty button').click()
+    page.locator('#card-grid .lib-empty button').click()
     assert len(sent('restoreThemes')) == 1
     show(hiddenThemes=1)
     manage.click()

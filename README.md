@@ -12,7 +12,7 @@
 <img src="https://img.shields.io/badge/Windows-10%20and%2011-5f6778?style=flat-square&labelColor=17181b" alt="Windows 10 and 11" />
 <img src="https://img.shields.io/badge/download-about%20550%20KB-5f6778?style=flat-square&labelColor=17181b" alt="Download of about 550 KB" />
 
-[Features](#features) &nbsp;|&nbsp; [Themes](#themes) &nbsp;|&nbsp; [Widgets](#widgets) &nbsp;|&nbsp; [Install](#install) &nbsp;|&nbsp; [Make your own theme](#make-your-own-theme) &nbsp;|&nbsp; [For developers](#for-developers)
+[Features](#features) &nbsp;|&nbsp; [Themes](#themes) &nbsp;|&nbsp; [Widgets](#widgets) &nbsp;|&nbsp; [AI access](#ai-access) &nbsp;|&nbsp; [Install](#install) &nbsp;|&nbsp; [Make your own theme](#make-your-own-theme) &nbsp;|&nbsp; [For developers](#for-developers)
 
 <a href="https://arkuzo.lol/app/"><img src="docs/hero.jpg" width="100%" alt="Arkuzo Space, a black hole in front of the Milky Way, with the clock, PC statistics, graphics card, weather and AI agents widgets" /></a>
 
@@ -274,6 +274,16 @@ Obsidian Glass takes its tint from your wallpaper. The other nine bring their ow
   <img src="docs/looks.jpg" width="100%" alt="Dark Gothic, Y2K Chrome, Kawaii Pastel, Cyberpunk HUD, CRT Terminal, Soft Cloud, Frutiger Aero, Neo-Brutalist and Retro 95" />
 </p>
 
+### Your own widgets
+
+Click **Add a widget** on the Widgets page to add one from a .zip file or folder, or **Make your own** to start from a working example. A widget is a small web page: it takes on the look you chose, runs apart from everything else, and loads from the internet only if you allow it. Updates never touch it. [How to make one](docs/widgets.md)
+
+## AI access
+
+AI apps that speak MCP, such as Claude Code or Cursor, can control Arkuzo: change and install themes, set their options, arrange widgets, write new ones and look at the result. Switch it on under **Settings**, choose the address, and paste the copied prompt into your AI app: it connects itself.
+
+It is off until you switch it on, answers only this PC unless you choose another address, and every app needs the key. An AI cannot allow internet access, give administrator rights or install updates.
+
 ## Install
 
 1. Download [**Arkuzo.exe**](https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest/download/Arkuzo.exe) and open it.
@@ -289,7 +299,7 @@ Obsidian Glass takes its tint from your wallpaper. The other nine bring their ow
 
 **To remove it**, open Windows Settings, then Apps. Your settings and added wallpapers stay unless you tick the box.
 
-**What goes online:** Arkuzo asks GitHub for updates and Workshop themes. Weather comes from Open-Meteo, for the city you enter or an approximate place found through your internet address. The music player looks up covers and lyrics by song title.
+**What goes online:** Arkuzo asks GitHub for updates and Workshop themes. While you look at a theme in the Workshop, its preview film comes from arkuzo.lol. Weather comes from Open-Meteo, for the city you enter or an approximate place found through your internet address. The music player looks up covers and lyrics by song title.
 
 ## Workshop
 
@@ -373,7 +383,7 @@ Arkuzo is a small C# program on .NET Framework 4.8 that draws web pages behind t
 | `workshop/` | Themes to install from the Workshop page |
 | `assets/` | Icon and logo |
 | `tests/` | Tests for the program and the themes |
-| `docs/` | Pictures for this page |
+| `docs/` | Pictures for this page and the guide for widgets |
 
 </details>
 

@@ -5,6 +5,7 @@
   "description": "Floating above a sea of clouds under your real local weather. Storm towers glow from inside, rain and snow hang from the dark layer above, and the light follows your sunrise and sunset.",
   "entry": "index.html",
   "image": "image.webp",
+  "tags": ["WebGL 2", "120 FPS"],
   "options": {
     "location": {
       "type": "location",

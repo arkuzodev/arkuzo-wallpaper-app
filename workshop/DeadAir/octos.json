@@ -2,6 +2,8 @@
   "name": "Dead Air",
   "author": "Arkuzo",
   "version": "1.0.0",
+  "category": "Horror",
+  "tags": ["Interactive", "3D models", "WebGL 2", "120 FPS"],
   "description": "A valley of power lines at night, and one pylon too many. He takes about ten minutes to reach you, step by thundering step, and repeats what he has heard on the way. Choose a dry night, heavy rain or a thunderstorm. No jump scares.",
   "entry": "index.html",
   "image": "image.webp",

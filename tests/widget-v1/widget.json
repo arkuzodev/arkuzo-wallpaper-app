@@ -1,0 +1,19 @@
+{
+  "name": "First version",
+  "description": "Uses everything docs/widgets.md promises. Never edit it: people have widgets like this one.",
+  "author": "Arkuzo",
+  "version": "1.0.0",
+  "entry": "page.html",
+  "width": 300,
+  "height": 180,
+  "frame": true,
+  "pc": true,
+  "internet": ["api.example.com"],
+  "options": {
+    "title": { "type": "text", "label": "Title", "value": "Hello" },
+    "on": { "type": "checkbox", "label": "On", "value": true },
+    "rows": { "type": "range", "label": "Rows", "min": 1, "max": 5, "step": 1, "value": 3 },
+    "kind": { "type": "select", "label": "Kind", "options": ["Small", "Large"], "value": "Small" },
+    "tint": { "type": "color", "label": "Tint", "value": "#7dd3fc" }
+  }
+}

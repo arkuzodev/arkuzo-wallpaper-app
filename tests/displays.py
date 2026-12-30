@@ -84,11 +84,14 @@ with sync_playwright() as pw:
     page.evaluate("emit({type:'workshopList',items:[{id:'b',name:'Beta',installed:true},{id:'c',name:'Gamma',installed:true}]})")
     page.locator('[data-tab=workshop]').click()
     assert page.locator('.ws-badge').all_inner_texts() == ['Display 2', 'Installed']
-    assert page.locator('.ws-btn-apply').all_inner_texts() == ['Active in Library', 'Apply to Display 2']
+    pick = page.locator('.ws-row')
+    assert page.locator('.ws-btn-apply').inner_text() == 'Active' and page.locator('.ws-btn-apply').is_disabled()
+    pick.nth(1).click()
+    assert page.locator('.ws-btn-apply').inner_text() == 'Apply to Display 2'
     show([display(1), display(2, 'b', True), display(3, 'c', True, enabled=False)])
     assert target.locator('.select-item').count() == 3, 'a display that is off is not a target'
     show([display(1)])
-    assert not target.is_visible() and page.locator('.ws-btn-apply').all_inner_texts() == ['Apply Theme'] * 2, 'unplugged target'
+    assert not target.is_visible() and page.locator('.ws-btn-apply').inner_text() == 'Set as wallpaper', 'unplugged target'
     page.locator('[data-tab=library]').click()
     show([display(1), display(2)])
     target.locator('.select-btn').click()
@@ -98,6 +101,22 @@ with sync_playwright() as pw:
     assert last() == {'type': 'selectWallpaper', 'id': 'c'}, 'the chosen display is the only one left'
     show([display(1, 'c', True), display(2, 'b', True)])
     assert target.locator('.select-btn').inner_text() == 'Default theme'
+
+    # The screens above the themes choose the display as well.
+    screens, lit = page.locator('#desk .screen'), lambda: page.locator('#desk .screen.lit').all_inner_texts()
+    show([display(1), dict(display(2, 'b', True), x=1920), dict(display(3, enabled=False), x=3840)])
+    assert screens.all_inner_texts() == ['Display 1', 'Display 2', 'Off'] and lit() == ['Display 1'] and screens.nth(2).is_disabled()
+    boxes = [screens.nth(i).bounding_box() for i in range(3)]
+    assert all(abs(b['width'] / b['height'] - 16 / 9) < .02 for b in boxes) and abs(boxes[1]['x'] - boxes[0]['x'] - boxes[0]['width']) < 1, 'as they stand on the desk'
+    screens.nth(1).focus()
+    page.keyboard.press('Enter')
+    assert lit() == ['Display 2'] and page.locator('#insp-title').inner_text() == 'Beta' and target.locator('.select-btn').inner_text().startswith('Display 2')
+    assert page.evaluate('document.activeElement.textContent') == 'Display 2'
+    screens.nth(1).click()
+    assert lit() == ['Display 1'] and page.locator('#insp-title').inner_text() == 'Alpha', 'once more: all the others again'
+    show([display(1)])
+    assert screens.count() == 1 and page.locator('#desk button').count() == 0
+    show([display(1, 'c', True), display(2, 'b', True)])
 
     # Rotation.
     page.locator('#btn-settings').click()

@@ -29,8 +29,14 @@ namespace Arkuzo
         // Keep its latest snapshot even when manual pause takes precedence.
         private bool ShouldPause(string device)
         {
+            return _manualPaused || BatteryPaused || IsCovered(device);
+        }
+
+        /// <summary>Nobody sees this display, while one that is only paused shows a still picture.</summary>
+        private bool IsCovered(string device)
+        {
             bool covered;
-            return _manualPaused || BatteryPaused || (_autoCovered.TryGetValue(device, out covered) && covered);
+            return _autoCovered.TryGetValue(device, out covered) && covered;
         }
 
         public void SetIdle(bool idle)
@@ -54,6 +60,8 @@ namespace Arkuzo
 
         public void SetMonitorCoverStates(Dictionary<string, bool> coveredByDevice)
         {
+            List<string> hidden = new List<string>();
+            foreach (MonitorSurface s in _surfaces.Values) if (IsCovered(s.DeviceName)) hidden.Add(s.DeviceName);
             _autoCovered.Clear();
             if (coveredByDevice != null)
             {
@@ -62,7 +70,8 @@ namespace Arkuzo
                     _autoCovered[kv.Key] = kv.Value;
                 }
             }
-            ApplyPauseStates(false);
+            // A paused display can come back as well, and may have missed a change.
+            ApplyPauseStates(hidden.Exists(delegate(string device) { return !IsCovered(device); }));
         }
 
         private void ApplyPauseStates(bool monitorsChanged)
@@ -75,6 +84,7 @@ namespace Arkuzo
                 if (s.Paused != nextPaused)
                 {
                     s.Paused = nextPaused;
+                    if (s.WebView != null) s.WebView.IsMuted = nextPaused;
                     changed = true;
                     if (s.Controller != null && !s.Controller.IsVisible) s.Controller.IsVisible = true;
                     PostToSurface(s, new Dictionary<string, object> { { "type", "pause" }, { "paused", nextPaused } });

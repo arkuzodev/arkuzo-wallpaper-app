@@ -1,6 +1,46 @@
+// A dropdown: pick(value) is called with a choice, the function it returns fills it.
+window.arkuzoSelect = function (host, label, pick) {
+  var wrap = document.createElement('div');
+  wrap.className = 'select-wrap';
+  wrap.innerHTML = '<button type="button" class="select-btn" aria-haspopup="true" aria-expanded="false"><span></span>' +
+    '<svg class="select-chev" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+    '<div class="select-menu" hidden></div>';
+  var btn = wrap.firstChild, text = btn.querySelector('span'), menu = wrap.lastChild, last = '';
+  host.appendChild(wrap);
+
+  function open(on) {
+    wrap.classList.toggle('open', on);
+    menu.hidden = !on;
+    btn.setAttribute('aria-expanded', String(on));
+  }
+  btn.addEventListener('click', function () { open(menu.hidden); });
+  document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) open(false); });
+  wrap.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !menu.hidden) { open(false); btn.focus(); }
+  });
+
+  return function update(items, value, placeholder) {
+    var now = JSON.stringify([items, value]);
+    if (now === last) return;
+    last = now;
+    var chosen = items.find(function (x) { return x[0] === value; });
+    text.textContent = chosen ? chosen[1] : placeholder;
+    btn.setAttribute('aria-label', label + ': ' + text.textContent);
+    menu.innerHTML = '';
+    items.forEach(function (x) {
+      var it = document.createElement('button');
+      it.type = 'button';
+      it.className = 'select-item' + (x === chosen ? ' active' : '');
+      it.textContent = x[1];
+      it.addEventListener('click', function () { open(false); btn.focus(); pick(x[0]); });
+      menu.appendChild(it);
+    });
+  };
+};
+
 // The display the library applies to, and theme rotation. Controls are built once and then only updated,
 // so a new state from the app never takes the focus away.
-window.createDisplays = function (send, targetChanged, cityPicker) {
+window.createDisplays = function (send, showPicture, targetChanged, cityPicker) {
   'use strict';
 
   var state = {};
@@ -22,45 +62,7 @@ window.createDisplays = function (send, targetChanged, cityPicker) {
     return (t && t.theme) || state.selectedId;
   }
 
-  // ---------- Select ----------
-  function makeSelect(host, label, pick) {
-    var wrap = document.createElement('div');
-    wrap.className = 'select-wrap';
-    wrap.innerHTML = '<button type="button" class="select-btn" aria-haspopup="true" aria-expanded="false"><span></span>' +
-      '<svg class="select-chev" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
-      '<div class="select-menu" hidden></div>';
-    var btn = wrap.firstChild, text = btn.querySelector('span'), menu = wrap.lastChild, last = '';
-    host.appendChild(wrap);
-
-    function open(on) {
-      wrap.classList.toggle('open', on);
-      menu.hidden = !on;
-      btn.setAttribute('aria-expanded', String(on));
-    }
-    btn.addEventListener('click', function () { open(menu.hidden); });
-    document.addEventListener('click', function (e) { if (!wrap.contains(e.target)) open(false); });
-    wrap.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !menu.hidden) { open(false); btn.focus(); }
-    });
-
-    return function update(items, value, placeholder) {
-      var now = JSON.stringify([items, value]);
-      if (now === last) return;
-      last = now;
-      var chosen = items.find(function (x) { return x[0] === value; });
-      text.textContent = chosen ? chosen[1] : placeholder;
-      btn.setAttribute('aria-label', label + ': ' + text.textContent);
-      menu.innerHTML = '';
-      items.forEach(function (x) {
-        var it = document.createElement('button');
-        it.type = 'button';
-        it.className = 'select-item' + (x === chosen ? ' active' : '');
-        it.textContent = x[1];
-        it.addEventListener('click', function () { open(false); btn.focus(); pick(x[0]); });
-        menu.appendChild(it);
-      });
-    };
-  }
+  var makeSelect = window.arkuzoSelect;
 
   function resetButton(m, text) {
     var b = document.createElement('button');
@@ -92,6 +94,43 @@ window.createDisplays = function (send, targetChanged, cityPicker) {
     })), device);
     targetReset.innerHTML = '';
     if (device && target().ownTheme) targetReset.appendChild(resetButton(target(), 'Same as the others'));
+    renderDesk();
+  }
+
+  // ---------- The displays as they stand on the desk ----------
+  // With several, a click on one chooses it as "Apply to" does. The lit ones are those the next theme goes to.
+  var desk = document.getElementById('desk'), screens = {};
+  function renderDesk() {
+    var list = monitors().length ? monitors() : [{ device: '', width: 16, height: 9, x: 0, y: 0, enabled: true, theme: state.selectedId }];
+    var left = Math.min.apply(null, list.map(function (m) { return m.x; })), top = Math.min.apply(null, list.map(function (m) { return m.y; }));
+    var wide = Math.max.apply(null, list.map(function (m) { return m.x + m.width; })) - left, high = Math.max.apply(null, list.map(function (m) { return m.y + m.height; })) - top;
+    var many = list.length > 1;
+    desk.style.setProperty('--shape', wide / high);
+    desk.classList.toggle('many', many);
+    var els = list.map(function (m) {
+      var key = many + m.device, s = screens[key];
+      if (!s) {
+        s = screens[key] = document.createElement(many ? 'button' : 'div');
+        s.className = 'screen';
+        s.appendChild(document.createElement('span'));
+        if (many) {
+          s.type = 'button';
+          s.addEventListener('click', function () { device = device === m.device ? '' : m.device; renderTarget(); targetChanged(); });
+        }
+      }
+      var lit = m.enabled && (device ? m.device === device : !m.ownTheme), w = m.enabled && (state.wallpapers || []).find(function (x) { return x.id === (m.theme || state.selectedId); });
+      s.style.cssText = 'left:' + (m.x - left) / wide * 100 + '%;top:' + (m.y - top) / high * 100 + '%;width:' + m.width / wide * 100 + '%;height:' + m.height / high * 100 + '%;--drop:' + (high - (m.y - top) - m.height) / m.height * 100 + '%';
+      s.lastChild.textContent = !m.enabled ? 'Off' : many ? m.label : '';
+      s.classList.toggle('lit', !!lit);
+      if (many) {
+        s.disabled = !m.enabled;
+        s.title = m.label + (w ? ' · ' + w.name : '');
+        s.setAttribute('aria-pressed', String(!!lit));
+      }
+      showPicture(s, w && w.imageUrl || '', s.lastChild);
+      return s;
+    });
+    if (els.length !== desk.children.length || els.some(function (e, i) { return desk.children[i] !== e; })) desk.replaceChildren.apply(desk, els);
   }
 
   // ---------- Rotation ----------
@@ -199,7 +238,7 @@ window.createDisplays = function (send, targetChanged, cityPicker) {
       send(msg);
     },
 
-    applyLabel: function () { return device ? 'Apply to ' + target().label : 'Apply Theme'; },
+    applyLabel: function () { return device ? 'Apply to ' + target().label : 'Set as wallpaper'; },
 
     /** Where a theme is in use, or '' if it is not. */
     badge: function (id) {

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>My widget</title>
+<!-- Save this file while Arkuzo is open and the widget changes at once. The guide: docs/widgets.md in the Arkuzo repository on GitHub. -->
+<style>
+  /* --text, --muted, --accent and --font come from the look chosen in Arkuzo. */
+  body { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+  #title { color: var(--muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #days { font-size: 40px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  #days small { font-size: 15px; font-weight: 600; color: var(--muted); }
+  #bar { height: 6px; margin-top: 10px; border-radius: 9px; background: color-mix(in srgb, var(--text) 16%, transparent); overflow: hidden; }
+  #bar i { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
+</style>
+<div id="title"></div>
+<div id="days"></div>
+<div id="bar"><i></i></div>
+<script>
+  const settings = { title: '', date: '01-01', showBar: true };
+
+  function draw() {
+    const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const [month, day] = settings.date.split('-').map(Number);
+    let next = new Date(today.getFullYear(), month - 1, day);
+    if (isNaN(next)) next = today;
+    if (next < today) next.setFullYear(next.getFullYear() + 1);
+    const last = new Date(next.getFullYear() - 1, next.getMonth(), next.getDate());
+    const left = Math.round((next - today) / 864e5);
+
+    document.getElementById('title').textContent = settings.title;
+    document.getElementById('days').innerHTML = left ? left + ' <small>' + (left === 1 ? 'day' : 'days') + '</small>' : 'Today';
+    document.getElementById('bar').hidden = !settings.showBar;
+    document.querySelector('#bar i').style.width = (today - last) / (next - last) * 100 + '%';
+  }
+
+  // The options from widget.json: once at the start, then with every change in Arkuzo.
+  const options = new octos.UserOptions();
+  function set(e) { settings[e.id] = e.value; draw(); }
+  options.on('load', set);
+  options.on('change', set);
+
+  setInterval(draw, 60000);
+</script>
+</html>

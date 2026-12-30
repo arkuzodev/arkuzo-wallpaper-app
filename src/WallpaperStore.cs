@@ -42,6 +42,9 @@ namespace Arkuzo
         public string Name;
         public string Author;
         public string Description;
+        public string Version = "";
+        public string Category = "";
+        public ArrayList Tags = new ArrayList();
         public string FolderPath;
         public string EntryFile;
         public string ImageFile;
@@ -158,11 +161,9 @@ namespace Arkuzo
             d["gpuX"] = 0.58;
             d["gpuY"] = 0.19;
             d["gpuScale"] = 1.0;
-            foreach (string key in WidgetKeys) d[key + "W"] = d[key + "H"] = 0.0;      // 0: as large as its content
+            foreach (string key in BuiltInWidgets) d[key + "W"] = d[key + "H"] = 0.0;      // 0: as large as its content
             return d;
         }
-
-        private static readonly string[] WidgetKeys = { "clock", "pc", "weather", "gpu", "agents", "music", "profiles" };
 
         public void ResetOverlayPositions()
         {
@@ -187,9 +188,10 @@ namespace Arkuzo
             Overlay["profilesX"] = 0.03;
             Overlay["profilesY"] = 0.42;
             Overlay["profilesScale"] = 1.0;
-            foreach (string key in WidgetKeys)
+            foreach (string key in WidgetKeys())
             {
                 Overlay.Remove(key + "Monitor");
+                if (FindOwnWidget(key) != null) foreach (string part in new[] { "X", "Y", "Scale" }) Overlay.Remove(key + part);
                 Overlay[key + "W"] = Overlay[key + "H"] = 0.0;
             }
             SaveConfig();
@@ -253,6 +255,7 @@ namespace Arkuzo
             LoadConfig();
             MoveFormerThemes();
             RefreshWallpapers();
+            RefreshOwnWidgets();
         }
 
         // A folder Windows will not list must not keep Arkuzo from starting.
@@ -449,6 +452,7 @@ namespace Arkuzo
             bool wantsAudio = false;
             string audioOption = null;
             List<WallpaperOptionDef> opts = new List<WallpaperOptionDef>();
+            WallpaperItem item = new WallpaperItem();
 
             if (File.Exists(manifestPath))
             {
@@ -461,6 +465,9 @@ namespace Arkuzo
                         if (root.ContainsKey("name") && root["name"] != null) name = Convert.ToString(root["name"]);
                         if (root.ContainsKey("author") && root["author"] != null) author = Convert.ToString(root["author"]);
                         if (root.ContainsKey("description") && root["description"] != null) desc = Convert.ToString(root["description"]);
+                        if (root.ContainsKey("version")) item.Version = Convert.ToString(root["version"]);
+                        if (root.ContainsKey("category")) item.Category = Convert.ToString(root["category"]);
+                        if (root.ContainsKey("tags")) item.Tags = root["tags"] as ArrayList ?? item.Tags;
                         if (root.ContainsKey("entry") && root["entry"] != null) entry = Convert.ToString(root["entry"]);
                         if (root.ContainsKey("audio") && root["audio"] != null)
                         {
@@ -479,30 +486,7 @@ namespace Arkuzo
                         if (root.ContainsKey("options")) optMap = root["options"] as Dictionary<string, object>;
                         else if (root.ContainsKey("prefs")) optMap = root["prefs"] as Dictionary<string, object>;
 
-                        if (optMap != null)
-                        {
-                            foreach (KeyValuePair<string, object> kv in optMap)
-                            {
-                                Dictionary<string, object> od = kv.Value as Dictionary<string, object>;
-                                if (od == null) continue;
-                                WallpaperOptionDef def = new WallpaperOptionDef();
-                                def.Id = kv.Key;
-                                def.Label = od.ContainsKey("label") ? Convert.ToString(od["label"]) : kv.Key;
-                                def.Type = od.ContainsKey("type") ? Convert.ToString(od["type"]).ToLowerInvariant() : "checkbox";
-                                def.Value = od.ContainsKey("value") ? od["value"] : null;
-                                def.Min = od.ContainsKey("min") ? ToDouble(od["min"], 0) : 0;
-                                def.Max = od.ContainsKey("max") ? ToDouble(od["max"], 100) : 100;
-                                def.Step = od.ContainsKey("step") ? ToDouble(od["step"], 1) : 1;
-                                if (od.ContainsKey("options") && od["options"] is ArrayList)
-                                {
-                                    foreach (object c in (ArrayList)od["options"])
-                                    {
-                                        def.Choices.Add(Convert.ToString(c));
-                                    }
-                                }
-                                opts.Add(def);
-                            }
-                        }
+                        opts = ReadOptions(optMap);
                     }
                 }
                 catch (Exception ex) { Log.Write("octos.json in " + folder, ex); }
@@ -514,7 +498,6 @@ namespace Arkuzo
 
             if (!IsInside(folder, entry) || !File.Exists(Path.Combine(folder, entry))) return null;
 
-            WallpaperItem item = new WallpaperItem();
             item.WantsAudio = wantsAudio;
             item.AudioOption = audioOption;
             item.Id = builtIn ? Path.GetFileName(folder) : folder;
@@ -527,6 +510,34 @@ namespace Arkuzo
             item.IsBuiltIn = builtIn;
             item.Options = opts;
             return item;
+        }
+
+        private static List<WallpaperOptionDef> ReadOptions(Dictionary<string, object> map)
+        {
+            List<WallpaperOptionDef> opts = new List<WallpaperOptionDef>();
+            if (map == null) return opts;
+            foreach (KeyValuePair<string, object> kv in map)
+            {
+                Dictionary<string, object> od = kv.Value as Dictionary<string, object>;
+                if (od == null) continue;
+                WallpaperOptionDef def = new WallpaperOptionDef();
+                def.Id = kv.Key;
+                def.Label = od.ContainsKey("label") ? Convert.ToString(od["label"]) : kv.Key;
+                def.Type = od.ContainsKey("type") ? Convert.ToString(od["type"]).ToLowerInvariant() : "checkbox";
+                def.Value = od.ContainsKey("value") ? od["value"] : null;
+                def.Min = od.ContainsKey("min") ? ToDouble(od["min"], 0) : 0;
+                def.Max = od.ContainsKey("max") ? ToDouble(od["max"], 100) : 100;
+                def.Step = od.ContainsKey("step") ? ToDouble(od["step"], 1) : 1;
+                if (od.ContainsKey("options") && od["options"] is ArrayList)
+                {
+                    foreach (object c in (ArrayList)od["options"])
+                    {
+                        def.Choices.Add(Convert.ToString(c));
+                    }
+                }
+                opts.Add(def);
+            }
+            return opts;
         }
 
         // Even asking whether a file exists signs in to the server when its path is \\server\share, so a theme may only name its own files.

@@ -51,7 +51,7 @@ namespace Arkuzo
         /// Downloads the wanted files of a branch into stageDir, leaving out those that currentDir (may be null) already has.
         /// Returns the paths of all wanted files. Throws when GitHub's file list is not available or a file does not match it.
         /// </summary>
-        internal static List<string> FetchChanged(string branch, Predicate<string> wanted, string currentDir, string stageDir, Action<int, string> onProgress)
+        internal static List<string> FetchChanged(string branch, Predicate<string> wanted, string currentDir, string stageDir, Action<int, string> onProgress, Action<long, long> onBytes = null)
         {
             string commit = ReadHead(branch);
             if (commit == null) throw new WebException("GitHub could not be reached.");
@@ -81,13 +81,15 @@ namespace Arkuzo
                 string[] parts = changed[i].Path.Split('/');
                 for (int p = 0; p < parts.Length; p++) parts[p] = Uri.EscapeDataString(parts[p]);
                 string url = Raw + "/" + commit + "/" + string.Join("/", parts);
+                long before = done;
+                Action<long> onRead = onBytes == null ? (Action<long>)null : delegate(long read) { onBytes(before + read, total); };
                 try
                 {
-                    DownloadBlob(url, file, changed[i]);
+                    DownloadBlob(url, file, changed[i], onRead);
                 }
                 catch (Exception)
                 {
-                    DownloadBlob(url, file, changed[i]);    // one hiccup should not cost the whole zip
+                    DownloadBlob(url, file, changed[i], onRead);    // one hiccup should not cost the whole zip
                 }
                 done += changed[i].Size;
             }
@@ -190,13 +192,19 @@ namespace Arkuzo
             return File.Exists(file) && new FileInfo(file).Length == blob.Size && BlobSha(file) == blob.Sha;
         }
 
-        private static void DownloadBlob(string url, string file, Blob blob)
+        private static void DownloadBlob(string url, string file, Blob blob, Action<long> onRead)
         {
             using (WebResponse resp = Request(url).GetResponse())
             using (Stream input = resp.GetResponseStream())
             using (FileStream output = File.Create(file))
             {
-                input.CopyTo(output);
+                byte[] buffer = new byte[81920];
+                int read;
+                while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                {
+                    output.Write(buffer, 0, read);
+                    if (onRead != null) onRead(output.Length);
+                }
             }
             if (!IsSame(file, blob)) throw new InvalidDataException("The download is damaged: " + blob.Path);
         }

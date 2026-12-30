@@ -12,32 +12,32 @@ namespace Arkuzo
     internal sealed class LayoutOverlayForm : Form
     {
         [StructLayout(LayoutKind.Sequential)]
-        private struct POINT { public int x, y; }
+        private struct UPDATELAYEREDWINDOWINFO
+        {
+            public int cbSize;
+            public IntPtr hdcDst, pptDst, psize, hdcSrc, pptSrc;
+            public int crKey;
+            public IntPtr pblend;
+            public int dwFlags;
+            public IntPtr prcDirty;
+        }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct SIZE { public int cx, cy; }
-
-        [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        private struct BLENDFUNCTION
+        private struct BITMAPINFOHEADER
         {
-            public byte BlendOp;
-            public byte BlendFlags;
-            public byte SourceConstantAlpha;
-            public byte AlphaFormat;
+            public int biSize, biWidth, biHeight;
+            public short biPlanes, biBitCount;
+            public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant;
         }
 
         [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize,
-            IntPtr hdcSrc, ref POINT pprSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
+        private static extern bool UpdateLayeredWindowIndirect(IntPtr hwnd, ref UPDATELAYEREDWINDOWINFO info);
 
-        [DllImport("user32.dll")]
-        private static extern IntPtr GetDC(IntPtr hWnd);
+        [DllImport("gdi32.dll", SetLastError = true)]
+        private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFOHEADER header, uint usage, out IntPtr bits, IntPtr section, uint offset);
 
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
-
-        [DllImport("user32.dll")]
-        private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 
         [DllImport("gdi32.dll")]
         private static extern IntPtr CreateCompatibleDC(IntPtr hDC);
@@ -53,9 +53,8 @@ namespace Arkuzo
 
         private const int WS_EX_LAYERED = 0x00080000;
         private const int WS_EX_TOPMOST = 0x00000008;
+        private const int SourceAlphaOver = 0x01FF0000;      // BLENDFUNCTION: AC_SRC_OVER, 0, 255, AC_SRC_ALPHA
         private const int ULW_ALPHA = 0x00000002;
-        private const byte AC_SRC_OVER = 0x00;
-        private const byte AC_SRC_ALPHA = 0x01;
 
         private enum ResizeMode { None, SE, E, S, W, N, NE, SW, NW }
 
@@ -75,8 +74,10 @@ namespace Arkuzo
         }
 
         private readonly List<MonitorArea> _areas;
+        private readonly Rectangle _whole;       // all monitors together; Bounds can be less, Windows Forms cuts large windows off
         private readonly Point _origin;
         private readonly List<DragItem> _items = new List<DragItem>();
+        private readonly Dictionary<string, string> _ownNames;      // the widgets the user added, by key
         private readonly Dictionary<string, double> _scales = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         private readonly List<WindowCandidate> _candidates = new List<WindowCandidate>();
         private readonly List<DrawerChip> _chips = new List<DrawerChip>();
@@ -139,9 +140,10 @@ namespace Arkuzo
         public event Action<string> WindowRemoveRequested;
         public event Action RefreshCandidatesRequested;
 
-        public LayoutOverlayForm(List<MonitorArea> areas, Dictionary<string, Rectangle> bounds, Dictionary<string, double> scales)
+        public LayoutOverlayForm(List<MonitorArea> areas, Dictionary<string, Rectangle> bounds, Dictionary<string, double> scales, Dictionary<string, string> ownNames = null)
         {
             _areas = areas;
+            _ownNames = ownNames ?? new Dictionary<string, string>();
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             WindowState = FormWindowState.Normal;
@@ -149,8 +151,8 @@ namespace Arkuzo
             TopMost = true;
             KeyPreview = true;
 
-            Bounds = MonitorLayout.Union(_areas);
-            _origin = Location;
+            Bounds = _whole = MonitorLayout.Union(_areas);
+            _origin = _whole.Location;
             Rectangle scr = MonitorLayout.Find(_areas, null).Bounds;
 
             int tbW = 640;
@@ -244,6 +246,7 @@ namespace Arkuzo
                 }
                 _candidates.Clear();
             }
+            FreeCanvas();
             base.Dispose(disposing);
         }
 
@@ -347,6 +350,7 @@ namespace Arkuzo
                 AddIfPresent(bounds, "agents", Lang.T("AI Agents"));
                 AddIfPresent(bounds, "music", Lang.T("Galaxy Music"));
                 AddIfPresent(bounds, "profiles", Lang.T("Profile switcher"));
+                foreach (KeyValuePair<string, string> own in _ownNames) AddIfPresent(bounds, own.Key, own.Value);
             }
             _items.AddRange(preservedWindows);
         }
@@ -419,6 +423,13 @@ namespace Arkuzo
             if (nearL) return ResizeMode.W;
             if (nearT) return ResizeMode.N;
             return ResizeMode.None;
+        }
+
+        private List<DragItem> SmallestFirst()
+        {
+            List<DragItem> sorted = new List<DragItem>(_items);
+            sorted.Sort(delegate(DragItem a, DragItem b) { return ((long)a.Rect.Width * a.Rect.Height).CompareTo((long)b.Rect.Width * b.Rect.Height); });
+            return sorted;
         }
 
         private Rectangle GetCloseBtnRect(Rectangle box)
@@ -498,10 +509,9 @@ namespace Arkuzo
                 }
             }
 
-            // 2. Check resize handles / edges
-            for (int i = _items.Count - 1; i >= 0; i--)
+            // 2. Resize handles and edges, else the widget itself. The smallest one wins, or it could not be reached behind a larger one.
+            foreach (DragItem it in SmallestFirst())
             {
-                DragItem it = _items[i];
                 ResizeMode rm = HitTestResizeMode(it, e.Location);
                 if (rm != ResizeMode.None)
                 {
@@ -521,12 +531,7 @@ namespace Arkuzo
                     RedrawLayered();
                     return;
                 }
-            }
 
-            // 3. Check widget move hit boxes
-            for (int i = _items.Count - 1; i >= 0; i--)
-            {
-                DragItem it = _items[i];
                 Rectangle hit = Rectangle.Inflate(it.Rect, 6, 6);
                 if (hit.Contains(e.Location))
                 {
@@ -890,26 +895,26 @@ namespace Arkuzo
             }
             else if (!_hoverAddWin && !_hoverReset && !_hoverFinish)
             {
-                for (int i = _items.Count - 1; i >= 0; i--)
+                foreach (DragItem it in SmallestFirst())
                 {
-                    Rectangle box = Rectangle.Inflate(_items[i].Rect, 4, 4);
-                    if (_items[i].IsWindowWidget && GetCloseBtnRect(box).Contains(e.Location))
+                    Rectangle box = Rectangle.Inflate(it.Rect, 4, 4);
+                    if (it.IsWindowWidget && GetCloseBtnRect(box).Contains(e.Location))
                     {
-                        _hoverKey = _items[i].Key;
+                        _hoverKey = it.Key;
                         _hoverClose = true;
                         break;
                     }
-                    ResizeMode rm = HitTestResizeMode(_items[i], e.Location);
+                    ResizeMode rm = HitTestResizeMode(it, e.Location);
                     if (rm != ResizeMode.None)
                     {
-                        _hoverKey = _items[i].Key;
+                        _hoverKey = it.Key;
                         _hoverResize = true;
                         _hoverResizeMode = rm;
                         break;
                     }
-                    if (Rectangle.Inflate(_items[i].Rect, 6, 6).Contains(e.Location))
+                    if (Rectangle.Inflate(it.Rect, 6, 6).Contains(e.Location))
                     {
-                        _hoverKey = _items[i].Key;
+                        _hoverKey = it.Key;
                         break;
                     }
                 }
@@ -1094,58 +1099,84 @@ namespace Arkuzo
 
         internal Bitmap RenderPreviewBitmap()
         {
-            Bitmap bmp = new Bitmap(Math.Max(1, Width), Math.Max(1, Height), PixelFormat.Format32bppPArgb);
-            RenderToBitmap(bmp);
+            Bitmap bmp = new Bitmap(_whole.Width, _whole.Height, PixelFormat.Format32bppPArgb);
+            RenderToBitmap(bmp, _whole);
             return bmp;
+        }
+
+        // One picture for as long as the form is open: with several large monitors a new one per mouse move is far too slow.
+        private IntPtr _memDc, _dib, _oldDib, _numbers;
+        private UPDATELAYEREDWINDOWINFO _update;
+        private Bitmap _canvas;
+        private Rectangle _drawnAt;
+
+        private bool EnsureCanvas()
+        {
+            if (_canvas != null) return true;
+            BITMAPINFOHEADER header = new BITMAPINFOHEADER { biSize = 40, biWidth = _whole.Width, biHeight = -_whole.Height, biPlanes = 1, biBitCount = 32 };
+            IntPtr bits;
+            _dib = CreateDIBSection(IntPtr.Zero, ref header, 0, out bits, IntPtr.Zero, 0);
+            if (_dib == IntPtr.Zero) return false;
+            _memDc = CreateCompatibleDC(IntPtr.Zero);
+            _oldDib = SelectObject(_memDc, _dib);
+            _canvas = new Bitmap(_whole.Width, _whole.Height, _whole.Width * 4, PixelFormat.Format32bppPArgb, bits);
+
+            // Windows wants pointers: place and size of the window, where the picture starts, how it is blended, what changed.
+            _numbers = Marshal.AllocHGlobal(44);
+            Marshal.Copy(new[] { _whole.X, _whole.Y, _whole.Width, _whole.Height, 0, 0, SourceAlphaOver }, 0, _numbers, 7);
+            _update = new UPDATELAYEREDWINDOWINFO
+            {
+                cbSize = Marshal.SizeOf(typeof(UPDATELAYEREDWINDOWINFO)), hdcSrc = _memDc, dwFlags = ULW_ALPHA,
+                pptDst = _numbers, psize = _numbers + 8, pptSrc = _numbers + 16, pblend = _numbers + 24, prcDirty = _numbers + 28
+            };
+            return true;
+        }
+
+        private void FreeCanvas()
+        {
+            if (_canvas != null) _canvas.Dispose();
+            _canvas = null;
+            if (_memDc != IntPtr.Zero) { SelectObject(_memDc, _oldDib); DeleteDC(_memDc); }
+            if (_dib != IntPtr.Zero) DeleteObject(_dib);
+            if (_numbers != IntPtr.Zero) Marshal.FreeHGlobal(_numbers);
+            _memDc = _dib = _numbers = IntPtr.Zero;
+        }
+
+        // While a widget is moved, only the monitors it touches change.
+        private Rectangle ChangedPart()
+        {
+            DragItem moving = _dragging ?? _resizing;
+            Rectangle before = _drawnAt;
+            _drawnAt = moving == null ? Rectangle.Empty : Rectangle.Inflate(moving.Rect, 300, 80);      // with its label
+            if (moving == null || before.IsEmpty) return _whole;
+            Rectangle part = Rectangle.Empty;
+            foreach (MonitorArea a in _areas)
+            {
+                if (!a.Bounds.IntersectsWith(before) && !a.Bounds.IntersectsWith(_drawnAt)) continue;
+                part = part.IsEmpty ? a.Bounds : Rectangle.Union(part, a.Bounds);
+            }
+            return part.IsEmpty ? _whole : part;
         }
 
         private void RedrawLayered()
         {
-            if (!IsHandleCreated || Width <= 0 || Height <= 0) return;
-
-            using (Bitmap bmp = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb))
-            {
-                RenderToBitmap(bmp);
-
-                IntPtr screenDc = GetDC(IntPtr.Zero);
-                IntPtr memDc = CreateCompatibleDC(screenDc);
-                IntPtr hBitmap = IntPtr.Zero;
-                IntPtr oldBitmap = IntPtr.Zero;
-                try
-                {
-                    hBitmap = bmp.GetHbitmap(Color.FromArgb(0));
-                    oldBitmap = SelectObject(memDc, hBitmap);
-                    SIZE size = new SIZE { cx = bmp.Width, cy = bmp.Height };
-                    POINT topPos = new POINT { x = Left, y = Top };
-                    POINT srcPos = new POINT { x = 0, y = 0 };
-                    BLENDFUNCTION blend = new BLENDFUNCTION
-                    {
-                        BlendOp = AC_SRC_OVER,
-                        BlendFlags = 0,
-                        SourceConstantAlpha = 255,
-                        AlphaFormat = AC_SRC_ALPHA
-                    };
-                    UpdateLayeredWindow(Handle, screenDc, ref topPos, ref size, memDc, ref srcPos, 0, ref blend, ULW_ALPHA);
-                }
-                finally
-                {
-                    if (oldBitmap != IntPtr.Zero) SelectObject(memDc, oldBitmap);
-                    if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
-                    DeleteDC(memDc);
-                    ReleaseDC(IntPtr.Zero, screenDc);
-                }
-            }
+            if (!IsHandleCreated || !EnsureCanvas()) return;
+            Rectangle part = ChangedPart();
+            RenderToBitmap(_canvas, part);
+            Marshal.Copy(new[] { part.Left - _origin.X, part.Top - _origin.Y, part.Right - _origin.X, part.Bottom - _origin.Y }, 0, _update.prcDirty, 4);
+            UpdateLayeredWindowIndirect(Handle, ref _update);
         }
 
-        private void RenderToBitmap(Bitmap bmp)
+        private void RenderToBitmap(Bitmap bmp, Rectangle part)
         {
             using (Graphics g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
-                g.Clear(Color.FromArgb(20, 6, 10, 18));
                 g.TranslateTransform(-_origin.X, -_origin.Y);
+                g.SetClip(part);
+                g.Clear(Color.FromArgb(20, 6, 10, 18));
 
                 if (_snapX.HasValue)
                 {

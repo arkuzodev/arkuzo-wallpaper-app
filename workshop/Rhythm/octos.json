@@ -2,6 +2,8 @@
   "name": "Rhythm",
   "author": "Arkuzo",
   "version": "3.0.0",
+  "category": "Music",
+  "tags": ["WebGL", "144 FPS"],
   "audio": true,
   "description": "Your music as light: bass, mids and highs shape a plasma ring or an aurora over a dark horizon.",
   "entry": "index.html",

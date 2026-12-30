@@ -5,6 +5,7 @@
   "description": "An overgrown Victorian greenhouse with a flooded tile floor. The light follows your clock and the sky follows your local weather, or pick both yourself.",
   "entry": "index.html",
   "image": "image.webp",
+  "tags": ["WebGL 2", "120 FPS"],
   "options": {
     "location": {
       "type": "location",

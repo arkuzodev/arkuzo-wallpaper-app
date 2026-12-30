@@ -132,7 +132,7 @@ namespace Arkuzo
             FullscreenWatcher watcher = (FullscreenWatcher)Get(manager, "_watcher");
             watcher.Enabled = false;
             watcher.CheckNow();
-            CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "webview"));
+            CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "webview"), WallpaperHost.BrowserOptions());
             Set(_host, "_env", env);
             Set(_host, "_workerW", desktop.Handle);
 
@@ -246,12 +246,25 @@ namespace Arkuzo
             await Cover(false, false);
             await Shows("and catches up", Two, "Gamma");
 
-            // Paused by hand counts as covered. Then the real timer, without help.
+            // Paused by hand it can still be seen, so it changes and stays paused. Then the real timer, without help.
+            store.SelectedId = "Beta";
+            _host.ShowThemes(null, false);
+            await Shows("chosen", One, "Beta");
             _host.SetPaused(true);
             rotation.UtcNow = delegate { return DateTime.UtcNow; };
             store.Rotation.Due = DateTime.UtcNow.AddSeconds(-1);
             rotation.Check();
-            Check("paused by hand: waits", "Gamma", store.SelectedId);
+            await Shows("paused by hand: changes", One, "Gamma");
+            Check("  and stays paused", true, _host.IsPaused && _host.ManuallyPaused);
+            // The new page may draw its first pictures, then it has to stop.
+            await Wall(One).ExecuteScriptAsync("window.n=0;(function f(){n++;requestAnimationFrame(f)})()");
+            await Task.Delay(500);
+            string early = await Wall(One).ExecuteScriptAsync("n");
+            await Task.Delay(7500);
+            string held = await Wall(One).ExecuteScriptAsync("n");
+            await Task.Delay(500);
+            Check("  it draws first", true, int.Parse(early) > 5);
+            Check("  and then stands still", held, await Wall(One).ExecuteScriptAsync("n"));
             store.Rotation.Due = DateTime.UtcNow.AddSeconds(1.5);
             _host.SetPaused(false);
             Check("not due yet", "Gamma", store.SelectedId);
@@ -305,7 +318,7 @@ namespace Arkuzo
 
             // Deleting on the real page, down to the last theme.
             Form host = (Form)Get(((IDictionary)Get(_host, "_surfaces"))[One], "HostForm");
-            string confirm = "document.querySelector('dialog.ask .danger-btn').click()", count = "document.querySelectorAll('.wp-card').length";
+            string confirm = "document.querySelector('dialog.ask[open] .danger-btn').click()", count = "document.querySelectorAll('.wp-card').length";
             await Js("document.querySelector('[data-tab=library]').click()");
             await Js(Card("Beta") + ".querySelector('.del-btn').click()");
             await Js(confirm);
@@ -352,7 +365,7 @@ namespace Arkuzo
             await Shows("the wallpaper comes back after Explorer restarts", One, "Beta");
             Check("on the new desktop", desktop2.Handle, GetAncestor(((Form)Get(((IDictionary)Get(_host, "_surfaces"))[One], "HostForm")).Handle, 1));
 
-            _host.CreateEnvironment = delegate { return CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "webview")); };
+            _host.CreateEnvironment = delegate { return CoreWebView2Environment.CreateAsync(null, Path.Combine(root, "webview"), WallpaperHost.BrowserOptions()); };
             typeof(WallpaperHost).GetMethod("WatchBrowser", Private).Invoke(_host, new object[] { env });
             Process.GetProcessById((int)Wall(One).BrowserProcessId).Kill();
             await Task.Delay(2500);

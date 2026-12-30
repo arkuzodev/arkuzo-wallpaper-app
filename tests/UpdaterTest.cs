@@ -141,6 +141,8 @@ namespace Arkuzo
             if (path.StartsWith("/gh/archive/")) return _zip;
             if (path.StartsWith("/api/") && _apiBlocked) return null;
             if (path.StartsWith("/api/contents/version.json")) return _repo["version.json"];
+            if (path.StartsWith("/api/contents/workshop?")) return Text("[{\"type\":\"dir\",\"name\":\"Rhythm\"},{\"type\":\"file\",\"name\":\"catalog.json\"}]");
+            if (path.StartsWith("/api/contents/workshop/Rhythm/octos.json?")) return _repo["workshop/Rhythm/octos.json"];
             if (path == "/api/git/trees/" + Commit + "?recursive=1")
             {
                 StringBuilder sb = new StringBuilder("{\"truncated\":false,\"tree\":[{\"path\":\"ui\",\"mode\":\"040000\",\"type\":\"tree\",\"sha\":\"0\"}");
@@ -239,6 +241,21 @@ namespace Arkuzo
             Write("wallpapers\\VantaClouds\\index.html", "vanta");
             Write("wallpapers\\Mine\\index.html", "my theme");
             Write("src\\Program.cs", "my unsaved work");
+            // Added widgets are in the data folder. Even with the app installed right there, no update may touch them.
+            Write("widgets\\mine\\index.html", "my widget");
+            Write("widgets\\mine\\ui\\app.js", "my script");
+            Write("config.json", "my settings");
+            foreach (string own in OwnFiles) File.SetLastWriteTimeUtc(Path.Combine(App, own), Long);
+        }
+
+        private static readonly string[] OwnFiles = { "widgets\\mine\\index.html", "widgets\\mine\\ui\\app.js", "config.json" };
+        private static readonly DateTime Long = new DateTime(2025, 1, 2, 3, 4, 6, DateTimeKind.Utc);
+
+        private static void CheckWidgets()
+        {
+            bool same = Directory.GetFiles(Path.Combine(App, "widgets"), "*", SearchOption.AllDirectories).Length == 2;
+            foreach (string own in OwnFiles) same &= File.GetLastWriteTimeUtc(Path.Combine(App, own)) == Long;
+            Check("added widgets are untouched", "True|my widget|my script|my settings", same + "|" + Read(OwnFiles[0]) + "|" + Read(OwnFiles[1]) + "|" + Read(OwnFiles[2]));
         }
 
         private static void Write(string file, string text)
@@ -387,6 +404,35 @@ namespace Arkuzo
             File.WriteAllText(Path.Combine(local, "octos.json"), "{\"version\":\"3.0.0\"}");
             Check("newer local theme wins", true, WorkshopService.InstallThemeAsync("Rhythm", themes).Result && File.ReadAllText(page) == "newer");
             Directory.Delete(Path.GetDirectoryName(local), true);
+
+            List<long> bytes = new List<long>();
+            long all = 0;
+            Check("theme installs with progress", true, WorkshopService.InstallThemeAsync("Rhythm", themes, delegate(long done, long total) { bytes.Add(done); all = total; }).Result);
+            bool rising = bytes.Count >= 2;
+            for (int i = 1; i < bytes.Count; i++) rising &= bytes[i] > bytes[i - 1];
+            Check("the bytes rise to the total", true, rising && all == _repo["workshop/Rhythm/index.html"].Length + _repo["workshop/Rhythm/octos.json"].Length && bytes[bytes.Count - 1] == all);
+
+            _repo["workshop/catalog.json"] = Text("{\"themes\":[{\"id\":\"Zeta\",\"version\":\"1.0.0\"},{\"id\":\"..\\\\evil\"},{\"id\":\"Rhythm\",\"name\":\"R\",\"version\":\"2.1.0\","
+                + "\"category\":\"Music\",\"tags\":[\"Night\",\"Sea\"],\"added\":\"2026-12-17\",\"size\":392783,\"options\":{\"theme\":{\"label\":\"Palette\",\"options\":[\"A\",\"B\"]}}}]}");
+            lock (Requests) Requests.Clear();
+            List<WorkshopThemeInfo> list = WorkshopService.FetchThemesAsync(themes, true).Result.Themes;
+            Check("the catalog is enough", true, !Requested("/api/") && list.Count == 2);
+            Check("and keeps its order", "Zeta", list[0].Id);
+            WorkshopThemeInfo rhythm = list[1];
+            Check("with all details", "R Music Night 2026-12-17 392783 Palette 2", rhythm.Name + " " + rhythm.Category + " " + rhythm.Tags[0] + " " + rhythm.Added + " " + rhythm.Size + " "
+                + rhythm.Options[0]["label"] + " " + ((System.Collections.ArrayList)rhythm.Options[0]["choices"]).Count);
+            Check("what is installed is compared", "True True 2.0.0", rhythm.Installed + " " + rhythm.HasUpdate + " " + rhythm.InstalledVersion);
+            Check("a theme without tags", true, list[0].Tags == null);
+            Check("installed copies find their tags in the list", "Night", Convert.ToString(WorkshopService.Known("rhythm").Tags[0]));
+            Check("an unknown theme", true, WorkshopService.Known("Nope") == null);
+            Check("a theme that is not installed", false, list[0].Installed || list[0].HasUpdate);
+            foreach (string broken in new string[] { "{\"themes\":[{\"id\":", "{}", null })
+            {
+                if (broken == null) _repo.Remove("workshop/catalog.json");
+                else _repo["workshop/catalog.json"] = Text(broken);
+                list = WorkshopService.FetchThemesAsync(themes, true).Result.Themes;
+                Check("without a usable catalog the folders are read", "Rhythm 2.0.0", list.Count == 1 ? list[0].Id + " " + list[0].Version : list.Count + " themes");
+            }
         }
 
         private static void TestBootstrap()
@@ -475,7 +521,7 @@ namespace Arkuzo
             {
                 foreach (string rel in Removal.Shipped) if (!rel.Contains("gone")) Touch(Path.Combine(app, rel));
                 foreach (string name in new string[] { "Arkuzo.exe", "VERSION", "version.json", "WebView2Loader.dll", "Microsoft.Web.WebView2.Core.dll" }) Touch(Path.Combine(app, name));
-                foreach (string rel in new string[] { "config.json", "config.json.bak", "install-folder.txt", "imported/a/b.mp4", "WebView2/c", "Roblox/Versions/d" }) Touch(Path.Combine(data, rel));
+                foreach (string rel in new string[] { "config.json", "config.json.bak", "install-folder.txt", "imported/a/b.mp4", "widgets/a/index.html", "ai-access.json", "WebView2/c", "Roblox/Versions/d" }) Touch(Path.Combine(data, rel));
                 Touch(link);
                 File.SetAttributes(Path.Combine(app, "ui\\index.html"), FileAttributes.ReadOnly);
             };
@@ -643,6 +689,7 @@ namespace Arkuzo
 
         private static void CheckInstalled(string version)
         {
+            CheckWidgets();
             Check("new program", version, InstalledVersion());
             Check("new files", "new app|new space|odd name|" + version, Read("ui\\app.js") + "|" + Read("wallpapers\\ArkuzoSpace\\index.html") + "|" + Read("ui\\a b#1 100%.txt") + "|" + Read("VERSION"));
             Check("new version was started", version, Read("started.log"));
@@ -660,6 +707,7 @@ namespace Arkuzo
 
         private static void CheckUntouched()
         {
+            CheckWidgets();
             Check("old program", "1.0.0", InstalledVersion());
             Check("old files", "old app|old space|vanta|1.0.0", Read("ui\\app.js") + "|" + Read("wallpapers\\ArkuzoSpace\\index.html") + "|" + Read("wallpapers\\VantaClouds\\index.html") + "|" + Read("VERSION"));
             Check("own files are untouched", "my theme|my unsaved work", Read("wallpapers\\Mine\\index.html") + "|" + Read("src\\Program.cs"));
