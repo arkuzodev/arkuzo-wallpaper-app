@@ -29,7 +29,10 @@ namespace Arkuzo
         private MouseCatcher _catcher;
         private MonitorSurface _pointerSurface;      // the display whose widget has the mouse
         private bool _pointerDown, _pointerBusy;
-        private int _pressTime, _pressCount;
+        private int _pressTime, _pressCount, _touchTime;
+        private string _pressKey;       // the widget that was pressed and has not made use of it yet
+        private WidgetEditor _editor;
+        private readonly System.Windows.Forms.Timer _calendarTimer = new System.Windows.Forms.Timer { Interval = 60000 };
         private Point _pressAt, _lastAt;
         private Rectangle _pressBox;
         private readonly Dictionary<string, Rectangle> _widgetPages = new Dictionary<string, Rectangle>();      // where the page of an added widget is, without its card
@@ -52,6 +55,7 @@ namespace Arkuzo
 
         private void SyncWidgetInput()
         {
+            SyncCalendars();
             if (_widgetInput.Enabled || _disposed || !_store.OwnWidgets.Exists(delegate(OwnWidget w) { return w.Interactive && _store.IsWidgetOn(w.Key) && TakesInput(GetWidgetSurface(w.Key)); })) return;
             _widgetInput.Tick -= WidgetInputTick;
             _widgetInput.Tick += WidgetInputTick;
@@ -105,8 +109,12 @@ namespace Arkuzo
                 _pointerSurface = s;
                 if (type != "mouseMoved") SendPointer(s, "mouseMoved", at, 0, 0);      // takes the shield of ui/widget-frame.js away
             }
+            _touchTime = Environment.TickCount;
             if (type == "mousePressed")
             {
+                if (_editor != null) _editor.Close();      // the press never reaches Windows, so the box would stay
+                _pressKey = null;
+                foreach (KeyValuePair<string, Rectangle> page in _widgetPages) if (page.Value.Contains(at) && _store.IsWidgetOn(page.Key) && GetWidgetSurface(page.Key) == s) _pressKey = page.Key;
                 bool again = unchecked((uint)(Environment.TickCount - _pressTime)) <= SystemInformation.DoubleClickTime && Math.Abs(at.X - _pressAt.X) < 5 && Math.Abs(at.Y - _pressAt.Y) < 5;
                 _pressCount = again ? _pressCount + 1 : 1;
                 _pressTime = Environment.TickCount;
@@ -180,6 +188,87 @@ namespace Arkuzo
             _catcher = null;
             SendLeave();
             _pointerDown = false;
+        }
+
+        // Reaching out of its page is something a widget may do once for every press the user made on it, never by itself.
+        // These messages come through the page of the theme, which could make them up: all it gets is what such a press allows.
+        private OwnWidget PressedWidget(MonitorSurface s, Dictionary<string, object> msg)
+        {
+            OwnWidget w = _store.FindOwnWidget(Convert.ToString(msg["key"]));
+            if (w == null || _pressKey != w.Key || !TakesInput(s) || GetWidgetSurface(w.Key) != s || unchecked((uint)(Environment.TickCount - _touchTime)) > 1500) return null;
+            _pressKey = null;
+            return w;
+        }
+
+        private void OpenFromWidget(MonitorSurface s, Dictionary<string, object> msg)
+        {
+            OwnWidget w = PressedWidget(s, msg);
+            if (w != null) _store.OpenApp(w, Convert.ToString(msg["id"]));
+        }
+
+        private void EditInWidget(MonitorSurface s, Dictionary<string, object> msg)
+        {
+            Dictionary<string, object> field = msg["field"] as Dictionary<string, object>;
+            OwnWidget w = field == null ? null : PressedWidget(s, msg);
+            Rectangle page;
+            if (w == null || !_widgetPages.TryGetValue(w.Key, out page)) return;
+            double left = Share(field, "left"), top = Share(field, "top"), wide = Share(field, "width"), high = Share(field, "height"), across = WallpaperStore.ToDouble(field["page"], 0);
+            Rectangle place = Rectangle.Intersect(page, new Rectangle(page.X + (int)Math.Round(left * page.Width), page.Y + (int)Math.Round(top * page.Height), (int)Math.Round(wide * page.Width), (int)Math.Round(high * page.Height)));
+            if (place.Width < 8 || place.Height < 6 || !(across > 0)) return;
+            if (_editor != null) _editor.Close();
+            string key = w.Key;
+            WidgetEditor editor = new WidgetEditor(key, place, field, page.Width / across, delegate(string text, bool done)
+            {
+                if (!s.Disposed) PostToSurface(s, new { type = "ownWidgetText", key = key, text = text, done = done });
+            });
+            editor.FormClosed += delegate { if (_editor == editor) _editor = null; editor.Dispose(); };
+            _editor = editor;
+            editor.Show();
+        }
+
+        private static double Share(Dictionary<string, object> field, string name)
+        {
+            object v;
+            double n = WallpaperStore.ToDouble(field.TryGetValue(name, out v) ? v : null, 0);
+            return n >= 0 && n <= 1 ? n : 0;
+        }
+
+        /// <summary>Something about the connected calendars is different: for the Widgets page.</summary>
+        public Action CalendarsChanged;
+
+        private List<WidgetCalendar> ShownCalendars()
+        {
+            List<WidgetCalendar> list = new List<WidgetCalendar>();
+            if (!_disposed) foreach (OwnWidget w in _store.OwnWidgets) if (w.Calendar && _store.IsWidgetOn(w.Key) && TakesInput(GetWidgetSurface(w.Key))) list.AddRange(_store.RightsOf(w).Calendars);
+            return list;
+        }
+
+        // Looks once a minute whether a calendar is due, and only while one can be seen.
+        private void SyncCalendars()
+        {
+            if (_calendarTimer.Enabled || ShownCalendars().Count == 0) return;
+            _calendarTimer.Tick -= CalendarTick;
+            _calendarTimer.Tick += CalendarTick;
+            _calendarTimer.Start();
+            RefreshCalendars(false);
+        }
+
+        private void CalendarTick(object sender, EventArgs e)
+        {
+            if (ShownCalendars().Count == 0) _calendarTimer.Stop();
+            else RefreshCalendars(false);
+        }
+
+        public async void RefreshCalendars(bool now)
+        {
+            try
+            {
+                if (!await CalendarFeed.Refresh(ShownCalendars(), now) || _disposed) return;
+                _store.SaveRights();
+                SendOverlayConfig(_store.Overlay);
+                if (CalendarsChanged != null) CalendarsChanged();
+            }
+            catch (Exception ex) { Log.Write("Calendars", ex.GetType().Name); }
         }
 
         private void SaveOwnWidget(MonitorSurface s, Dictionary<string, object> msg)

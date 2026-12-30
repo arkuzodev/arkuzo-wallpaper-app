@@ -14,6 +14,8 @@ jobs:
         run: ./build.ps1 -OutputName check.exe
       - name: C# tests
         run: ./tests/run.ps1
+      - name: Calendar
+        run: node tests/calendar.test.js
       - name: JavaScript syntax
         shell: bash
         run: git ls-files '*.js' | while read -r f; do node --check "$f" || exit 1; done

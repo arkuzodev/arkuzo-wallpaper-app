@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<style>
+  body { padding: 10px 14px 20px; }
+  #pad { position: relative; height: 100%; color: var(--ink); transition: transform .25s cubic-bezier(.2,.8,.3,1); }
+  .tilt #pad { transform: rotate(-1.6deg); }
+  .tilt #pad.on { transform: none; }
+  /* The sheets below, as many as there are notes (up to two are seen), and the shadow of the corner that comes off the wall. */
+  #pad::before { content: ''; position: absolute; left: 10%; right: 4%; bottom: 1px; height: 30px; background: rgba(0,0,0,.6); filter: blur(8px); transform: rotate(2.2deg); transform-origin: 0 100%; }
+  .sheet { position: absolute; inset: 0; background: var(--paper); border-radius: 2px 2px 14px 3px / 2px 2px 5px 3px; }
+  .below { background: color-mix(in srgb, var(--paper), #000 14%); transform: translate(3px, 4px) rotate(.7deg); }
+  .below + .below { background: color-mix(in srgb, var(--paper), #000 8%); transform: translate(1px, 2px) rotate(-.5deg); }
+  #top { box-shadow: 0 5px 14px rgba(0,0,0,.28); display: grid; grid-template-rows: 34px minmax(0, 1fr); overflow: hidden; }
+  /* The strip that sticks, and light that falls off towards the loose end. */
+  #top::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#0000 82%, rgba(0,0,0,.075)), linear-gradient(105deg, rgba(255,255,255,.22), #fff0 38%); }
+  nav { display: flex; align-items: center; gap: 2px; padding: 0 6px 0 14px; background: color-mix(in srgb, var(--paper), #000 7%); font: 500 12px "Segoe UI", sans-serif; }
+  nav span { margin-right: auto; opacity: .6; font-variant-numeric: tabular-nums; }
+  button { all: unset; box-sizing: border-box; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; cursor: pointer; opacity: .55; transition: opacity .15s, background-color .15s; }
+  button:hover { opacity: 1; background: rgba(0,0,0,.1); }
+  button[disabled] { opacity: .2; pointer-events: none; }
+  button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  #color::before { content: ''; width: 14px; height: 14px; border-radius: 50%; background: var(--next); box-shadow: inset 0 0 0 1px rgba(0,0,0,.22); }
+  textarea { all: unset; box-sizing: border-box; width: 100%; height: 100%; padding: 10px 14px 12px; overflow: hidden auto; scrollbar-width: none; white-space: pre-wrap; overflow-wrap: break-word; cursor: text; background: var(--paper); color: var(--ink); font-family: var(--hand); font-size: var(--size); line-height: normal; }
+  textarea::placeholder { color: var(--ink); opacity: .45; }
+  .away { animation: away .22s ease-in both; }
+  @keyframes away { to { transform: translate(18px, 30px) rotate(7deg); opacity: 0; } }
+</style>
+<div id="pad"><div id="top" class="sheet">
+  <nav><span></span>
+    <button id="back"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+    <button id="next"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+    <button id="color"></button>
+    <button id="bin"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5 5 13h6l.5-8.5"/></svg></button>
+    <button id="new"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button></nav>
+  <textarea spellcheck="false" maxlength="8000"></textarea></div></div>
+<script>
+  const $ = id => document.getElementById(id), pad = $('pad'), top_ = $('top'), text = document.querySelector('textarea'), css = document.documentElement.style;
+  // Paper and ink
+  const COLORS = [['#fbe37c', '#3a2f0c'], ['#f7b8c4', '#43141f'], ['#b9e3b0', '#17341a'], ['#a9d6f2', '#0f2c40'], ['#f6f1e4', '#2b2925'], ['#2c3036', '#eef1f4']];
+  const WORDS = {
+    en: { hint: 'Click and write …', back: 'Note before', next: 'Next note', color: 'Other color', bin: 'Throw away', new: 'New note' },
+    de: { hint: 'Klicken und schreiben …', back: 'Vorige Notiz', next: 'Nächste Notiz', color: 'Andere Farbe', bin: 'Wegwerfen', new: 'Neue Notiz' }
+  };
+  let data = { at: 0, notes: [{ text: '', color: 0 }] };
+
+  function draw() {
+    const note = data.notes[data.at], count = data.notes.length;
+    css.setProperty('--paper', COLORS[note.color][0]);
+    css.setProperty('--ink', COLORS[note.color][1]);
+    css.setProperty('--next', COLORS[(note.color + 1) % COLORS.length][0]);
+    if (text.value !== note.text) { text.value = note.text; text.scrollTop = 0; }
+    document.querySelector('nav span').textContent = count > 1 ? data.at + 1 + ' / ' + count : '';
+    $('back').disabled = data.at === 0;
+    $('next').disabled = data.at === count - 1;
+    $('bin').disabled = count === 1 && !note.text;
+    pad.querySelectorAll('.below').forEach(s => s.remove());
+    for (let i = Math.min(2, count - 1); i > 0; i--) { const s = document.createElement('div'); s.className = 'sheet below'; pad.prepend(s); }
+  }
+  function keep() { arkuzo.save(data); draw(); }
+
+  text.oninput = () => { data.notes[data.at].text = text.value; keep(); };
+  $('back').onclick = () => { data.at--; keep(); };
+  $('next').onclick = () => { data.at++; keep(); };
+  $('color').onclick = () => { const n = data.notes[data.at]; n.color = (n.color + 1) % COLORS.length; keep(); };
+  $('new').onclick = () => {
+    // What a widget may save is limited; this leaves room for all of it.
+    if (data.notes.length >= 30 || JSON.stringify(data).length > 52000) return;
+    data.notes.push({ text: '', color: data.notes[data.at].color });
+    data.at = data.notes.length - 1;
+    keep();
+  };
+  $('bin').onclick = () => {
+    top_.classList.add('away');
+    setTimeout(() => {
+      top_.classList.remove('away');
+      data.notes.splice(data.at, 1);
+      if (!data.notes.length) data.notes.push({ text: '', color: 0 });
+      data.at = Math.min(data.at, data.notes.length - 1);
+      keep();
+    }, 220);
+  };
+  addEventListener('pointermove', () => pad.classList.add('on'));
+  document.documentElement.addEventListener('pointerleave', () => pad.classList.remove('on'));
+  pad.addEventListener('pointerleave', () => pad.classList.remove('on'));
+
+  const set = e => {
+    if (e.id === 'font') css.setProperty('--hand', '"' + e.value + '", "Segoe UI", sans-serif');
+    if (e.id === 'size') css.setProperty('--size', e.value + 'px');
+    if (e.id === 'tilt') document.body.classList.toggle('tilt', !!e.value);
+  }, options = new octos.UserOptions();
+  options.on('load', set);
+  options.on('change', set);
+  arkuzo.onSaved(d => {
+    if (d && Array.isArray(d.notes) && d.notes.length) {
+      data = { at: Math.max(0, Math.min(d.notes.length - 1, d.at | 0)), notes: d.notes.map(n => ({ text: String(n.text || ''), color: COLORS[n.color] ? n.color : 0 })) };
+    }
+    draw();
+  });
+  arkuzo.onLook(look => {
+    const w = WORDS[look.language] || WORDS.en;
+    text.placeholder = w.hint;
+    for (const id of ['back', 'next', 'color', 'bin', 'new']) $(id).title = $(id).ariaLabel = w[id];
+  });
+  draw();
+</script>

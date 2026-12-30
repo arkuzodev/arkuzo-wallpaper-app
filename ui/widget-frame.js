@@ -3,7 +3,8 @@
 (function () {
   'use strict';
   if (location.hostname !== 'widgets.arkuzo.local' || location.pathname.startsWith('/-/')) return;
-  var paused = false, held = [], look = {}, lookListeners = [], saved, savedListeners = [], saving = 0;
+  var paused = false, held = [], look = {}, lookListeners = [], saved, savedListeners = [], saving = 0,
+    apps, appListeners = [], calendar, calendarListeners = [], dates = '', datesRead = '';
 
   // Timers wait while the wallpaper is paused or covered. requestAnimationFrame and CSS animations are held by the bridge.
   var timeout = window.setTimeout, interval = window.setInterval, clear = window.clearTimeout, waiting = {};
@@ -51,6 +52,73 @@
     savedListeners.push(fn);
     if (saved !== undefined) tellSaved(fn);
   };
+  // The programs the user picked for this widget. It gets a name and a picture, and can only start them right after a press on it.
+  window.arkuzo.onApps = function (fn) {
+    if (typeof fn !== 'function') return;
+    appListeners.push(fn);
+    if (apps) fn(apps);
+  };
+  window.arkuzo.open = function (id) { parent.postMessage({ type: 'ownWidgetOpen', id: String(id) }, '*'); };
+
+  // The calendars the user connected. Reading them is the work of calendar.js, which is only loaded for widgets that ask.
+  window.arkuzo.onCalendar = function (fn) {
+    if (typeof fn !== 'function') return;
+    calendarListeners.push(fn);
+    if (calendar) fn(calendar); else loadCalendar();
+  };
+  function loadCalendar() {
+    if (!dates || dates === datesRead || !calendarListeners.length) return;
+    var url = datesRead = dates;
+    var code = window.arkuzoCalendar ? Promise.resolve() : new Promise(function (done, failed) {
+      var s = document.createElement('script');
+      s.src = '/-/calendar.js';
+      s.onload = done;
+      s.onerror = failed;
+      document.head.appendChild(s);
+    });
+    Promise.all([fetch(url).then(function (r) { return r.json(); }), code]).then(function (all) {
+      if (url !== dates) return;
+      calendar = window.arkuzoCalendar(all[0]);
+      calendarListeners.forEach(function (fn) { fn(calendar); });
+    }).catch(function () { datesRead = ''; });
+  }
+
+  // Typing: the wallpaper never has the keyboard, so Arkuzo lays a text box of its own over the field that was clicked and sends the text back.
+  var field = null;
+  addEventListener('click', function (e) {
+    var el = e.target.closest && e.target.closest('textarea,input');
+    if (!e.isTrusted || !el || el.disabled || el.readOnly || (el.tagName === 'INPUT' && !/^(text|search|url|email|tel|number|)$/.test(el.getAttribute('type') || ''))) return;
+    var r = el.getBoundingClientRect(), s = getComputedStyle(el), n = parseFloat;
+    var left = r.left + n(s.borderLeftWidth) + n(s.paddingLeft), top = r.top + n(s.borderTopWidth) + n(s.paddingTop);
+    var width = r.right - n(s.borderRightWidth) - n(s.paddingRight) - left, height = r.bottom - n(s.borderBottomWidth) - n(s.paddingBottom) - top;
+    field = el;
+    parent.postMessage({ type: 'ownWidgetEdit', field: { left: left / innerWidth, top: top / innerHeight, width: width / innerWidth, height: height / innerHeight, page: innerWidth,
+      x: (e.clientX - left) / width, y: (e.clientY - top) / height, scroll: el.scrollTop, lines: el.tagName === 'TEXTAREA', text: el.value, max: el.maxLength > 0 ? el.maxLength : 32000,
+      font: s.fontFamily.split(',')[0].replace(/["']/g, '').trim(), size: n(s.fontSize), weight: n(s.fontWeight), color: solid([s.color], el), back: solid([], el) } }, '*');
+  }, true);
+  // The color something really has: see-through layers one over the other, down to a dark ground.
+  function solid(layers, el) {
+    for (; el && el.nodeType === 1; el = el.parentNode) layers.push(getComputedStyle(el).backgroundColor);
+    var c = document.createElement('canvas').getContext('2d');
+    c.canvas.width = c.canvas.height = 1;
+    c.fillStyle = '#1a2127';
+    c.fillRect(0, 0, 1, 1);
+    layers.reverse().forEach(function (color) { c.fillStyle = color; c.fillRect(0, 0, 1, 1); });
+    return '#' + [].slice.call(c.getImageData(0, 0, 1, 1).data, 0, 3).map(function (v) { return (256 + v).toString(16).slice(1); }).join('');
+  }
+  function typed(text, done) {
+    if (!field) return;
+    if (field.value !== text) {
+      field.value = text;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    if (!done) return;
+    var el = field;
+    field = null;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    el.blur();
+  }
+
   function tellSaved(fn) {
     var value = null;
     try { if (saved) value = JSON.parse(saved); } catch (e) {}
@@ -78,6 +146,15 @@
       saved = e.data.json;
       savedListeners.forEach(tellSaved);
     }
+    if (e.data.type === 'access') {
+      if (e.data.apps && JSON.stringify(e.data.apps) !== JSON.stringify(apps)) {
+        apps = e.data.apps;
+        appListeners.forEach(function (fn) { fn(apps); });
+      }
+      dates = e.data.dates || '';
+      loadCalendar();
+    }
+    if (e.data.type === 'text') typed(String(e.data.text), e.data.done);
     if (e.data.type === 'pointerLeft') {
       leaving = true;
       document.documentElement.appendChild(shield);

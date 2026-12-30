@@ -794,16 +794,21 @@
     sendLook(w);
     tell(w, { type: 'saved', json: w.def.saved || '' });
     tell(w, { type: 'options', data: values });
+    tell(w, { type: 'access', apps: w.def.apps, dates: w.def.dates });
     if (w.def.pc && lastPcData) tell(w, { type: 'pc', data: lastPcData });
     tell(w, { type: 'idle', idle: overlayIdle });
     tell(w, { type: 'pause', paused: overlayPaused });
   }
 
   window.addEventListener('message', function (e) {
-    if (!e.data || (e.data.type !== 'ownWidgetReady' && e.data.type !== 'ownWidgetSave')) return;
+    if (!e.data || !/^ownWidget(Ready|Save|Open|Edit)$/.test(e.data.type)) return;
     for (var key in own) {
       if (e.source !== own[key].frame.contentWindow) continue;
       if (e.data.type === 'ownWidgetReady') { greet(own[key]); continue; }
+      if (e.data.type === 'ownWidgetOpen' || e.data.type === 'ownWidgetEdit') {
+        window.chrome.webview.postMessage({ type: e.data.type, key: key, id: e.data.id, field: e.data.field });
+        continue;
+      }
       own[key].def.saved = String(e.data.json);       // for the next time its page loads
       window.chrome.webview.postMessage({ type: 'ownWidgetSave', key: key, json: own[key].def.saved });
     }
@@ -817,6 +822,7 @@
       if (w && w.shape === shape) {
         for (var id in def.values) if (JSON.stringify(def.values[id]) !== JSON.stringify(w.def.values[id])) tell(w, { type: 'option', id: id, value: def.values[id] });
         if (def.saved === undefined) def.saved = w.def.saved;
+        if (JSON.stringify([def.apps, def.dates]) !== JSON.stringify([w.def.apps, w.def.dates])) tell(w, { type: 'access', apps: def.apps, dates: def.dates });
         w.def = def;
         return;
       }
@@ -1406,6 +1412,7 @@
         if (m && m.type === 'requestBounds') reportWidgetBounds(true);
         if (m && m.type === 'requestContent') sendContent(m);
         if (m && m.type === 'profilePointer') profilePointer(m);
+        if (m && m.type === 'ownWidgetText' && own[m.key]) tell(own[m.key], { type: 'text', text: m.text, done: m.done });
         if (m && m.type === 'ownPointerLeft') for (var key in own) if (own[key].def.interactive) tell(own[key], { type: 'pointerLeft' });
         if (m && m.type === 'widgetContent') showContent(m);
       });

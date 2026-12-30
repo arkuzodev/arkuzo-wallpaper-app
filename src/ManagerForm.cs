@@ -99,6 +99,7 @@ namespace Arkuzo
             }
 
             _host = new WallpaperHost(_store);
+            _host.CalendarsChanged = PushFullState;
             _rotation = new ThemeRotation(_store, this, delegate { return _host.ShowsDefault; }, OnRotated);
             _telemetry = new SystemTelemetry();
             _audio = new AudioCapture();

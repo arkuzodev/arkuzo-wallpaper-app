@@ -22,6 +22,7 @@ namespace Arkuzo
         public string Address = "127.0.0.1";
         public int Port = DefaultPort;
         public string Key = "";
+        public bool WidgetRights;       // an AI may let widgets use the internet, programs and calendars
 
         public static McpSettings Load(string file)
         {

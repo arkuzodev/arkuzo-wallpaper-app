@@ -44,6 +44,7 @@ $args = @(
   "/reference:System.Device.dll",
   "/reference:System.Windows.Forms.dll",
   "/reference:System.Web.Extensions.dll",
+  "/reference:System.Security.dll",
   "/reference:System.IO.Compression.dll",
   "/reference:System.IO.Compression.FileSystem.dll",
   "/reference:System.Management.dll",

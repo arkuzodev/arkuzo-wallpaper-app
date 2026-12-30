@@ -322,6 +322,7 @@
   });
   document.getElementById('btn-wg-add').addEventListener('click', function () { send({ type: 'addOwnWidget' }); });
   document.getElementById('btn-wg-new').addEventListener('click', function () { send({ type: 'newOwnWidget' }); });
+  document.querySelectorAll('[data-ready]').forEach(function (b) { b.addEventListener('click', function () { send({ type: 'readyOwnWidget', ready: b.dataset.ready }); }); });
   document.getElementById('btn-wg-adjust').addEventListener('click', function () {
     send({ type: 'startAdjustWidgets' });
   });
@@ -1137,6 +1138,7 @@
         r[0].hidden = !!m && (m[2] === undefined ? !value : String(value) !== m[2].trim());
       });
     }
+    window.addWidgetAccess(parent, w, send);
     w.options.forEach(function (o) { addOption(o, w.key + '.' + o.id, w.key + '.'); });
     if (w.look) {
       addOption({ type: 'heading', label: 'Look of this widget' });

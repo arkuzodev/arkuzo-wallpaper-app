@@ -1,0 +1,15 @@
+{
+  "name": "Kalender",
+  "description": "Der Monat mit deinen eigenen Einträgen, auf Wunsch mit Google Kalender",
+  "version": "1.0.0",
+  "author": "Arkuzo",
+  "width": 320,
+  "height": 450,
+  "interactive": true,
+  "calendar": true,
+  "options": {
+    "week": { "type": "select", "label": "Woche beginnt am", "value": "Montag", "options": ["Montag", "Sonntag"] },
+    "clock": { "type": "select", "label": "Uhrzeit", "value": "24 Stunden", "options": ["24 Stunden", "12 Stunden"] },
+    "numbers": { "type": "checkbox", "label": "Kalenderwochen", "value": false }
+  }
+}

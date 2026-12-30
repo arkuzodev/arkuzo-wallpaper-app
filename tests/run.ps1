@@ -3,7 +3,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $env:TEMP 'arkuzo-tests'
 New-Item -ItemType Directory -Force $out | Out-Null
 Copy-Item (Join-Path $root 'Microsoft.Web.WebView2.Core.dll'), (Join-Path $root 'WebView2Loader.dll') $out -Force
-$refs = 'System', 'System.Core', 'System.Drawing', 'System.Device', 'System.Windows.Forms', 'System.Web.Extensions',
+$refs = 'System', 'System.Core', 'System.Drawing', 'System.Device', 'System.Windows.Forms', 'System.Web.Extensions', 'System.Security',
   'System.IO.Compression', 'System.IO.Compression.FileSystem', 'System.Management' | ForEach-Object { "/reference:$_.dll" }
 $refs += @(
   "/reference:System.Runtime.dll",

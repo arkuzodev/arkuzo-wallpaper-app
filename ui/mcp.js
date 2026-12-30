@@ -13,6 +13,8 @@
       '<input type="number" id="mcp-port" class="rot-input" min="1024" max="65535" step="1"></div>' +
     '<div class="settings-row" data-on data-icon="share"><div class="settings-copy"><span class="opt-label">Connect an AI app</span><span class="settings-sub">Paste this prompt into any AI app, and it connects itself. It contains the key.</span></div>' +
       '<button type="button" class="ws-refresh-btn" id="mcp-prompt">Copy prompt</button></div>' +
+    '<div class="settings-row" data-on data-icon="widgets"><div class="settings-copy"><span class="opt-label" id="mcp-rights-label">Full rights for widgets</span><span class="settings-sub">AIs may let your custom widgets use the internet, start programs of this PC and show calendars, without asking you each time. A program still only starts when you click the widget.</span></div>' +
+      '<button type="button" id="tog-mcp-rights" class="toggle" role="switch" aria-checked="false" aria-labelledby="mcp-rights-label"><span class="toggle-knob"></span></button></div>' +
     '<div class="settings-row" data-on data-icon="shield"><div class="settings-copy"><span class="opt-label">Key</span><span class="settings-sub">Whoever has it can change your themes, widgets and settings, add files from this PC and write widgets. A new one locks out every app connected so far.</span></div>' +
       '<button type="button" class="ws-refresh-btn" id="mcp-key">New key</button></div></div>';
 
@@ -20,6 +22,8 @@
   var pick = window.arkuzoSelect(card.querySelector('.mcp-address'), 'Address', function (value) { if (value !== data.address) send({ address: value }); });
 
   toggle.onclick = function () { send({ enabled: !data.enabled }); };
+  var rights = document.getElementById('tog-mcp-rights');
+  rights.onclick = function () { send({ widgetRights: !data.widgetRights }); };
   port.onchange = function () {
     if (port.value && port.checkValidity()) send({ port: Number(port.value) });
     else port.value = data.port;
@@ -50,6 +54,8 @@
     var here = data.address === '127.0.0.1';
     toggle.classList.toggle('on', data.enabled);
     toggle.setAttribute('aria-checked', String(data.enabled));
+    rights.classList.toggle('on', !!data.widgetRights);
+    rights.setAttribute('aria-checked', String(!!data.widgetRights));
     status.classList.toggle('mcp-error', !!data.error);
     status.textContent = data.error || (data.running ? 'Ready at ' + url() : 'Off. When on, they can change themes, widgets, displays, pinned windows and settings, and see a picture of the wallpaper.');
     card.querySelectorAll('[data-on]').forEach(function (row) { row.hidden = !data.enabled; });

@@ -20,6 +20,8 @@ namespace Arkuzo
         public bool Frame;              // in the card of the chosen look, or free on the wallpaper
         public bool Pc;                 // gets the PC readings
         public bool Interactive;        // gets clicks, drags and the wheel (WidgetInput.cs)
+        public bool Apps;               // starts programs the user picked (WidgetAccess.cs)
+        public bool Calendar;           // shows calendars the user connected (WidgetCalendar.cs)
         public List<string> Sites = new List<string>();     // what it asks to reach, "*" for any site
         public List<WallpaperOptionDef> Options = new List<WallpaperOptionDef>();
         public long Stamp;              // changes with any of its files, so a page is loaded again
@@ -98,6 +100,8 @@ namespace Arkuzo
                 w.Frame = ToBool(d.TryGetValue("frame", out value) ? value : null, true);
                 w.Pc = ToBool(d.TryGetValue("pc", out value) ? value : null, false);
                 w.Interactive = ToBool(d.TryGetValue("interactive", out value) ? value : null, false);
+                w.Apps = ToBool(d.TryGetValue("apps", out value) ? value : null, false);
+                w.Calendar = ToBool(d.TryGetValue("calendar", out value) ? value : null, false);
                 if (d.TryGetValue("internet", out value) && value is ArrayList)
                 {
                     foreach (object o in (ArrayList)value)
@@ -300,17 +304,36 @@ namespace Arkuzo
             return FindOwnWidget(id);
         }
 
+        /// <summary>The widgets that come with Arkuzo and can be added with one click, by the name of their folder.</summary>
+        public static readonly string[] ReadyWidgets = { "calendar", "notes", "launcher" };
+
         /// <summary>A new widget from the example, ready to be changed.</summary>
         public OwnWidget NewWidget(string name)
         {
             name = (name ?? "").Trim();
-            if (WidgetId(name).Length == 0) name = "My widget";
+            return CopyNew(WidgetId(name).Length == 0 ? "My widget" : name, "widget-example");
+        }
+
+        /// <summary>A copy of a ready-made widget. It is the user's from then on: updates leave it as it is, like any other.</summary>
+        public OwnWidget AddReadyWidget(string ready)
+        {
+            if (Array.IndexOf(ReadyWidgets, ready) < 0) throw new InvalidDataException("There is no ready-made widget \"" + ready + "\".");
+            return CopyNew(ready, "widget-ready\\" + ready);
+        }
+
+        private OwnWidget CopyNew(string name, string from)
+        {
             string id = WidgetId(name), folder = Path.Combine(WidgetRoot, id);
             for (int n = 2; Directory.Exists(folder); n++) folder = Path.Combine(WidgetRoot, WidgetId(id + "-" + n));
             long bytes = MaxWidgetBytes;
             int files = MaxWidgetFiles;
-            CopyWidget(new DirectoryInfo(Path.Combine(_appDir, "ui", "widget-example")), folder, ref bytes, ref files);
-            string manifest = Path.Combine(folder, WidgetFile);
+            CopyWidget(new DirectoryInfo(Path.Combine(_appDir, "ui", from)), folder, ref bytes, ref files);
+            string manifest = Path.Combine(folder, WidgetFile), german = Path.Combine(folder, "widget.de.json");
+            if (File.Exists(german))
+            {
+                if (Language == "de") File.Copy(german, manifest, true);
+                File.Delete(german);
+            }
             File.WriteAllText(manifest, File.ReadAllText(manifest, Encoding.UTF8).Replace("\"My widget\"", _json.Serialize(name)), new UTF8Encoding(false));
             RefreshOwnWidgets();
             OwnWidget w = FindOwnWidget(Path.GetFileName(folder));
@@ -380,6 +403,7 @@ namespace Arkuzo
             OwnWidget w = FindOwnWidget(idOrKey);
             if (w == null || !RecycleBin.Take(w.Folder)) return false;
             foreach (string key in new List<string>(Overlay.Keys)) if (OwnKeyOf(key) == w.Key) Overlay.Remove(key);
+            ForgetRights(w);
             WriteWidgetData();
             _widgetData.Remove(w.Id);
             _widgetDataLeft.Remove(w.Id);
@@ -475,6 +499,7 @@ namespace Arkuzo
             d["interactive"] = w.Interactive;
             d["saved"] = WidgetData(w.Id);
             d["values"] = values;
+            DescribeAccess(w, d);
             // Another address for other rights: the page has to be asked for again.
             d["url"] = OwnWidgetPages.Root + "-/" + w.Id + "?v=" + unchecked((ulong)w.Stamp).ToString("x") + (WidgetMayGoOnline(w) ? "i" : "");
             return d;
@@ -553,7 +578,17 @@ namespace Arkuzo
                         "<iframe sandbox=\"allow-scripts\" referrerpolicy=\"no-referrer\" src=\"/" + shown.Id + "/" + Uri.EscapeUriString(shown.Entry).Replace("\"", "%22") + "?v=" + unchecked((ulong)shown.Stamp).ToString("x") + "\"></iframe>" +
                         "<script>const inner=document.querySelector('iframe').contentWindow;addEventListener('message',e=>{if(e.source===parent)inner.postMessage(e.data,'*');else if(e.source===inner)parent.postMessage(e.data,'*')})</script>"));
                 }
-                if (!parts[1].EndsWith(".woff2", StringComparison.OrdinalIgnoreCase)) return null;
+                string[] own = parts[1].Split('/');
+                OwnWidget asks = own.Length == 2 ? store.WidgetByToken(own[0]) : null;
+                if (asks != null)
+                {
+                    byte[] supply = store.WidgetSupply(asks, own[1]);
+                    if (supply == null) return null;
+                    headers = "Content-Type: " + Types[Path.GetExtension(own[1])] + "\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nContent-Security-Policy: " + policy;
+                    return new MemoryStream(supply);
+                }
+                if (parts[1] == "calendar.js") folder = Path.Combine(store.AppDir, "ui");
+                else if (!parts[1].EndsWith(".woff2", StringComparison.OrdinalIgnoreCase)) return null;
             }
             else
             {
@@ -621,6 +656,32 @@ namespace Arkuzo
             }
         }
 
+        private async void SendPrograms()
+        {
+            List<object> list = new List<object>();
+            foreach (WidgetApp a in await Task.Run(new Func<List<WidgetApp>>(StartApps.List))) list.Add(new Dictionary<string, object> { { "name", a.Name }, { "target", a.Target } });
+            if (_uiWeb != null) _uiWeb.PostWebMessageAsJson(_json.Serialize(new Dictionary<string, object> { { "type", "programs" }, { "programs", list } }));
+        }
+
+        private void PickProgram(OwnWidget w)
+        {
+            using (OpenFileDialog dialog = new OpenFileDialog())
+            {
+                dialog.Title = Lang.T("Choose a program");
+                dialog.Filter = Lang.T("Programs") + "|*.exe;*.lnk;*.url";
+                dialog.DereferenceLinks = false;      // a shortcut knows how its program has to be started
+                dialog.RestoreDirectory = true;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                try
+                {
+                    _store.AddApp(w, dialog.FileName);
+                    _store.SaveRights();
+                    ShowOwnWidgets();
+                }
+                catch (InvalidDataException ex) { TellWidgets(new List<OwnWidget>(), Lang.T(ex.Message)); }
+            }
+        }
+
         private void TellWidgets(List<OwnWidget> added, string error)
         {
             if (_uiWeb == null) return;
@@ -645,7 +706,28 @@ namespace Arkuzo
                     TellWidgets(new List<OwnWidget> { w }, "");
                     Elevation.OpenAsUser(w.Folder);
                 }
+                else if (type == "readyOwnWidget")
+                {
+                    w = _store.AddReadyWidget(Convert.ToString(msg["ready"]));
+                    ShowOwnWidgets();
+                    TellWidgets(new List<OwnWidget> { w }, "");
+                }
                 else if (w == null) return;
+                else if (type == "listOwnWidget") SendPrograms();
+                else if (type == "pickOwnWidget") BeginInvoke(new Action(delegate { PickProgram(w); }));
+                else if (type == "appsOwnWidget" || type == "calendarOwnWidget")
+                {
+                    bool apps = type == "appsOwnWidget";
+                    string gone = msg.ContainsKey("remove") ? Convert.ToString(msg["remove"]) : null;
+                    if (gone != null && apps) _store.RightsOf(w).Apps.RemoveAll(delegate(WidgetApp a) { return a.Id == gone; });
+                    else if (gone != null) _store.RightsOf(w).Calendars.RemoveAll(delegate(WidgetCalendar c) { return c.Id == gone; });
+                    else if (apps) _store.AddApp(w, Convert.ToString(msg["add"]));
+                    else _store.AddCalendar(w, Convert.ToString(msg["add"]));
+                    _store.SaveRights();
+                    ShowOwnWidgets();
+                    TellWidgets(new List<OwnWidget>(), "");
+                    if (!apps) _host.RefreshCalendars(false);
+                }
                 else if (type == "openOwnWidget") Elevation.OpenAsUser(w.Folder);
                 else if (type == "setOwnWidgetInternet")
                 {
@@ -662,7 +744,7 @@ namespace Arkuzo
             catch (Exception ex)
             {
                 Log.Write("Own widget", ex);
-                TellWidgets(new List<OwnWidget>(), ex.Message);
+                TellWidgets(new List<OwnWidget>(), Lang.T(ex.Message));
             }
         }
     }

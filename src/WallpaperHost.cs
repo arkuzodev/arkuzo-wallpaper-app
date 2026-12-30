@@ -1067,6 +1067,8 @@ namespace Arkuzo
                     PickProfile(surf, Convert.ToString(msg["name"]));
                     return;
                 }
+                if (msgType == "ownWidgetOpen") { OpenFromWidget(surf, msg); return; }
+                if (msgType == "ownWidgetEdit") { EditInWidget(surf, msg); return; }
                 if (msgType == "ownWidgetSave")
                 {
                     SaveOwnWidget(surf, msg);
@@ -1239,6 +1241,8 @@ namespace Arkuzo
             _musicInput.Dispose();
             _profileInput.Dispose();
             _widgetInput.Dispose();
+            _calendarTimer.Dispose();
+            if (_editor != null) _editor.Close();
             if (_catcher != null) _catcher.Dispose();
             try { SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged; } catch { }
             try { SystemEvents.PowerModeChanged -= OnPowerModeChanged; } catch { }

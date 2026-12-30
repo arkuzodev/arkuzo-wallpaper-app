@@ -157,6 +157,27 @@ namespace Arkuzo
             s.DeleteWidget(mine.Key);
             Check("what a deleted one saved is gone too", "", s.WidgetData(mine.Id) + Store(root).WidgetData(mine.Id));
 
+            // ---------- ready-made ones, and what they may use of the PC ----------
+            OwnWidget launcher = s.AddReadyWidget("launcher"), calendar = s.AddReadyWidget("calendar");
+            Check("ready-made widgets ask for what they need", "True False False True", launcher.Apps + " " + launcher.Calendar + " " + calendar.Apps + " " + calendar.Calendar);
+            Check("only the ones that come with Arkuzo", "refused", Fails(delegate { s.AddReadyWidget("..\\widget-example"); }));
+            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            s.AddApp(launcher, explorer);
+            Check("no command line, no other computer, no other file, no widget that did not ask", "refused refused refused refused",
+                Fails(delegate { s.AddApp(launcher, explorer + " /e"); }) + " " + Fails(delegate { s.AddApp(launcher, "\\\\pc\\share\\a.exe"); }) + " " +
+                Fails(delegate { s.AddApp(launcher, Path.Combine(launcher.Folder, "index.html")); }) + " " + Fails(delegate { s.AddApp(calendar, explorer); }));
+            s.AddCalendar(calendar, "webcal://example.com/secret-1.ics");
+            Check("only encrypted addresses", "refused refused", Fails(delegate { s.AddCalendar(calendar, "http://example.com/a.ics"); }) + " " + Fails(delegate { s.AddCalendar(calendar, "file:///c:/a.ics"); }));
+            s.SaveRights();
+            Check("kept for the next start", "1 1", Store(root).RightsOf(launcher).Apps.Count + " " + Store(root).RightsOf(calendar).Calendars.Count);
+            bool told = false;
+            foreach (string f in Directory.GetFiles(root, "*", SearchOption.AllDirectories)) told |= File.ReadAllText(f).Contains("secret-1");
+            Check("the address of a calendar is written nowhere in plain text", false, told);
+            string trimmed = CalendarFeed.Trim("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:20270101T100000Z\r\nSUMMARY:Dentist\r\nATTENDEE:mailto:someone@example.com\r\nDESCRIPTION:Private\r\nEND:VEVENT\r\nEND:VCALENDAR", new DateTime(2026, 12, 1));
+            Check("a widget sees no guests and no notes", "True False False", trimmed.Contains("Dentist") + " " + trimmed.Contains("someone") + " " + trimmed.Contains("Private"));
+            s.DeleteWidget(launcher.Key); s.DeleteWidget(calendar.Key);
+            Check("a deleted widget keeps no rights", 0, Store(root).RightsOf(launcher).Apps.Count);
+
             for (int n = s.OwnWidgets.Count; n < WallpaperStore.MaxOwnWidgets; n++) Folder(s.WidgetRoot, "w" + n, "{}");
             s.RefreshOwnWidgets();
             Check("one too many", "refused", Fails(delegate { s.ImportWidgets(Folder(root, "zz", "{\"name\":\"zz\"}")); }));

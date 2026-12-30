@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<style>
+  body { --size: 48px; }
+  /* The cards of these two looks have no margin of their own. */
+  [data-style^=neo] body, [data-style^=retro] body { padding: 10px; }
+  #grid { height: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--size) + 26px), 1fr)); grid-auto-rows: max-content; align-content: safe center; gap: 6px; overflow-y: auto; scrollbar-width: none; }
+  #grid.more { mask: linear-gradient(#000 calc(100% - 22px), #0000); }
+  #grid.end { mask: none; }
+  #grid::-webkit-scrollbar { display: none; }
+  .app { all: unset; box-sizing: border-box; position: relative; display: grid; justify-items: center; gap: 7px; padding: 10px 4px 8px; border-radius: 14px; cursor: pointer; touch-action: none; transition: background-color .15s; }
+  .app:hover { background: color-mix(in srgb, var(--text) 11%, transparent); }
+  .icon { width: var(--size); height: var(--size); display: grid; place-items: center; transition: transform .18s cubic-bezier(.2,.9,.3,1.2), filter .18s; filter: drop-shadow(0 3px 5px rgba(0,0,0,.35)); }
+  .icon img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  .icon b { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 24%; background: var(--accent); color: #10151a; font-size: calc(var(--size) * .46); }
+  .app:hover .icon { transform: translateY(-3px); filter: drop-shadow(0 7px 9px rgba(0,0,0,.42)); }
+  .app:active .icon { transform: scale(.92); }
+  .app span { max-width: 100%; font-size: 12px; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  .bare .app span { display: none; }
+  .started .icon { animation: start .6s ease-out; }
+  @keyframes start { 30% { transform: translateY(-9px) scale(1.06); } 60% { transform: none; } 78% { transform: translateY(-3px); } }
+  .held { opacity: .45; }
+  #empty { grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: 13px; line-height: 19px; padding: 0 20px; }
+  #empty b { display: block; color: var(--text); font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+</style>
+<div id="grid"></div>
+<script>
+  const grid = document.getElementById('grid');
+  const WORDS = {
+    en: ['No programs yet', 'Pick them in Arkuzo under Widgets, Launcher'],
+    de: ['Noch keine Programme', 'Wähle sie in Arkuzo unter Widgets, Launcher aus']
+  };
+  let apps = [], order = [], lang = 'en', held = null, moved = false, from = null;
+
+  function draw() {
+    const place = a => { const i = order.indexOf(a.id); return i < 0 ? 1000 : i; };
+    grid.replaceChildren(...[...apps].sort((a, b) => place(a) - place(b)).map(a => {
+      const app = document.createElement('button'), icon = document.createElement('div'), img = new Image(), name = document.createElement('span');
+      app.className = 'app'; app.title = a.name; app.dataset.id = a.id;
+      icon.className = 'icon'; name.textContent = a.name;
+      img.alt = ''; img.src = a.icon; img.draggable = false;
+      img.onerror = () => { const b = document.createElement('b'); b.textContent = a.name.slice(0, 1).toUpperCase(); img.replaceWith(b); };
+      icon.append(img); app.append(icon, name);
+      return app;
+    }));
+    fade();
+    if (apps.length) return;
+    const empty = document.createElement('div'), title = document.createElement('b'), w = WORDS[lang] || WORDS.en;
+    empty.id = 'empty'; title.textContent = w[0];
+    empty.append(title, w[1]);
+    grid.append(empty);
+  }
+
+  // More below: the last row fades out until one is there.
+  function fade() {
+    grid.classList.toggle('more', grid.scrollHeight > grid.clientHeight + 2);
+    grid.classList.toggle('end', grid.scrollTop + grid.clientHeight > grid.scrollHeight - 4);
+  }
+  grid.onscroll = fade;
+  new ResizeObserver(fade).observe(grid);
+
+  // A press that stays in place starts the program, one that moves sorts.
+  grid.onpointerdown = e => {
+    held = e.target.closest('.app');
+    if (!held) return;
+    moved = false; from = [e.clientX, e.clientY];
+    held.setPointerCapture(e.pointerId);
+  };
+  grid.onpointermove = e => {
+    if (!held || (!moved && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 8)) return;
+    moved = true;
+    held.classList.add('held');
+    const over = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.classList.contains('app') && x !== held);
+    if (!over) return;
+    const list = [...grid.children];
+    if (list.indexOf(over) > list.indexOf(held)) over.after(held); else over.before(held);
+  };
+  grid.onpointerup = () => {
+    if (!held) return;
+    const app = held;
+    held = null;
+    app.classList.remove('held');
+    if (moved) { order = [...grid.children].map(x => x.dataset.id); arkuzo.save(order); return; }
+    arkuzo.open(app.dataset.id);
+    app.classList.remove('started'); void app.offsetWidth; app.classList.add('started');
+  };
+
+  const set = e => {
+    if (e.id === 'size') document.body.style.setProperty('--size', e.value + 'px');
+    if (e.id === 'names') document.body.classList.toggle('bare', !e.value);
+  }, options = new octos.UserOptions();
+  options.on('load', set);
+  options.on('change', set);
+  arkuzo.onSaved(list => { if (Array.isArray(list)) order = list; draw(); });
+  arkuzo.onApps(list => { apps = list; draw(); });
+  arkuzo.onLook(look => { if (lang !== look.language) { lang = look.language; draw(); } });
+</script>

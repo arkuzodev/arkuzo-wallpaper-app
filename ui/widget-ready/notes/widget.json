@@ -1,0 +1,15 @@
+{
+  "name": "Notes",
+  "description": "Paper notes you write on right on the desktop",
+  "version": "1.0.0",
+  "author": "Arkuzo",
+  "width": 270,
+  "height": 290,
+  "frame": false,
+  "interactive": true,
+  "options": {
+    "font": { "type": "select", "label": "Handwriting or type", "value": "Segoe Print", "options": ["Segoe Print", "Ink Free", "Segoe UI", "Georgia", "Consolas"] },
+    "size": { "type": "range", "label": "Text size", "value": 16, "min": 11, "max": 30, "step": 1, "unit": "px" },
+    "tilt": { "type": "checkbox", "label": "Slightly crooked", "value": false, "hint": "Straightens up while the mouse is on it." }
+  }
+}

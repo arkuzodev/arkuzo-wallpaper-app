@@ -276,11 +276,13 @@ Obsidian Glass takes its tint from your wallpaper. The other nine bring their ow
 
 ### Your own widgets
 
-Click **Add a widget** on the Widgets page to add one from a .zip file or folder, or **Make your own** to start from a working example. A widget is a small web page: it can be clicked, dragged and scrolled on the desktop, takes on the look you chose or gets colors and a font of its own, runs apart from everything else, and loads from the internet only if you allow it. Updates never touch it. [How to make one](docs/widgets.md)
+Three are ready to use on the Widgets page: a **calendar** with your own entries and, if you like, Google Calendar, Outlook or iCloud (read only, by their secret iCal address), paper **notes** you write on right on the desktop, and a **launcher** for programs and games.
+
+Click **Add a widget** on the Widgets page to add one from a .zip file or folder, or **Make your own** to start from a working example. A widget is a small web page: it can be clicked, dragged, scrolled and typed into on the desktop, start programs you picked, takes on the look you chose or gets colors and a font of its own, runs apart from everything else, and loads from the internet only if you allow it. Updates never touch it. [How to make one](docs/widgets.md)
 
 ## AI access
 
-AI apps that speak MCP, such as Claude Code or Cursor, can control Arkuzo: change and install themes, set their options, arrange widgets, write new ones and look at the result. Switch it on under **Settings**, choose the address, and paste the copied prompt into your AI app: it connects itself.
+AI apps that speak MCP, such as Claude Code or Cursor, can control Arkuzo: change and install themes, set their options, arrange widgets, write new ones and look at the result. Switch it on under **Settings**, choose the address, and paste the copied prompt into your AI app: it connects itself. With **Full rights for widgets**, off at first, it may also let widgets use the internet, programs and calendars.
 
 It is off until you switch it on, answers only this PC unless you choose another address, and every app needs the key. An AI cannot allow internet access, give administrator rights or install updates.
 

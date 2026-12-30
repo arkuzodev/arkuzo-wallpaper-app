@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<style>
+  body { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: 10px; }
+  /* Pulled wide, the day stands beside the month. */
+  @media (min-width: 520px) and (max-aspect-ratio: 5/2) , (min-width: 520px) and (max-height: 400px) {
+    body { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); column-gap: 20px; }
+    header { grid-area: 1 / 1; } #month { grid-area: 2 / 1 / 4 / 1; } #day { grid-area: 1 / 2 / 3 / 2; border: 0 !important; padding-top: 5px !important; } #add { grid-area: 3 / 2; }
+  }
+  /* The cards of these two looks have no margin of their own. */
+  [data-style^=neo] body, [data-style^=retro] body { padding: 10px; }
+  button { all: unset; cursor: pointer; box-sizing: border-box; }
+  svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+  header { display: flex; align-items: center; gap: 2px; }
+  h1 { margin: 0 auto 0 0; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h1 span { color: var(--muted); font-weight: 400; }
+  header button { height: 28px; min-width: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); transition: background-color .15s, color .15s; }
+  header button:hover { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
+  #today[hidden] { display: none; }
+
+  #month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(33px, 1fr); }
+  #month.numbers { grid-template-columns: 22px repeat(7, minmax(0, 1fr)); }
+  #month > span { display: grid; place-items: center; font-size: 11px; color: var(--muted); }
+  #month > button { position: relative; display: grid; place-items: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #month b { width: 26px; height: 26px; margin-bottom: 6px; display: grid; place-items: center; border-radius: 50%; font-weight: 500; transition: background-color .15s, box-shadow .15s; }
+  #month .far b { opacity: .34; }
+  #month .end b { color: var(--muted); }
+  #month > button:hover b { background: color-mix(in srgb, var(--text) 13%, transparent); }
+  #month .picked b { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  #month .now b { background: var(--accent); color: var(--ink); font-weight: 700; }
+  #month .now.picked b { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+  #month i { position: absolute; left: 0; right: 0; top: calc(50% + 11.5px); height: 4px; display: flex; justify-content: center; gap: 2px; pointer-events: none; }
+  #month i u { width: 4px; height: 4px; border-radius: 50%; background: var(--c); }
+  /* The colors are made for dark cards. */
+  .bright u, .bright .entry::before { background: color-mix(in srgb, var(--c), #000 38%) !important; }
+  #month .far i { opacity: .4; }
+
+  @media (max-height: 310px) {
+    #month { grid-auto-rows: minmax(0, 1fr); }
+    #month b { width: 22px; height: 22px; margin-bottom: 5px; }
+    #month > button { font-size: 12px; }
+    #month i { top: calc(50% + 9.5px); }
+  }
+
+  #day { overflow-y: auto; scrollbar-width: none; mask: linear-gradient(#000 calc(100% - 14px), #0000); border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); padding: 10px 0 12px; }
+  #day::-webkit-scrollbar { display: none; }
+  h2 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  .entry { position: relative; display: grid; grid-template-columns: 3px 44px minmax(0, 1fr); gap: 0 9px; padding: 6px 0; font-size: 13px; line-height: 17px; }
+  .entry::before { content: ''; grid-row: 1 / span 2; border-radius: 2px; background: var(--c); }
+  .entry time { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .entry p, .entry small { margin: 0; grid-column: 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .entry small { font-size: 11px; line-height: 15px; color: var(--muted); }
+  .entry.over { opacity: .5; }
+  .entry button { position: absolute; right: 0; top: 3px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; opacity: 0; color: var(--text); background: color-mix(in srgb, var(--text) 14%, transparent); backdrop-filter: blur(6px); transition: opacity .15s; }
+  .entry:hover button { opacity: 1; }
+  .entry button svg { width: 13px; height: 13px; }
+  .entry:has(button):hover p { padding-right: 28px; }
+  .none { margin: 0; font-size: 13px; color: var(--muted); }
+  .note { margin: 0 0 6px; font-size: 11px; line-height: 15px; color: #ffb4a2; }
+
+  #add { height: 34px; width: 100%; padding: 0 12px; border: 0; border-radius: 10px; outline: 0; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font: 13px var(--font); }
+  #add::placeholder { color: var(--muted); }
+  #add:hover { background: color-mix(in srgb, var(--text) 14%, transparent); }
+</style>
+<header><h1></h1><button id="today"><svg viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M5.5 2v3M10.5 2v3"/><circle cx="8" cy="9" r="1.1" fill="currentColor"/></svg></button><button id="back"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button><button id="next"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button></header>
+<div id="month"></div>
+<div id="day"></div>
+<input id="add" type="text" maxlength="120">
+<script>
+  const $ = id => document.getElementById(id), options = {}, own = [];
+  const WORDS = {
+    en: { today: 'Today', none: 'Nothing planned', add: 'Add an entry, e.g. 18:00 Dinner', allDay: 'All day', remove: 'Remove', back: 'Month before', next: 'Next month', until: 'until' },
+    de: { today: 'Heute', none: 'Nichts geplant', add: 'Neuer Eintrag, z. B. 18:00 Essen', allDay: 'Ganztags', remove: 'Entfernen', back: 'Monat zurück', next: 'Monat vor', until: 'bis' }
+  };
+  const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()), plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const name = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  let lang = 'en', words = WORDS.en, calendar = null, now = midnight(new Date()), picked = now, shown = new Date(now.getFullYear(), now.getMonth(), 1);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const half = () => /^12/.test(options.clock);
+  const clock = d => d.toLocaleTimeString(half() ? 'en-US' : 'de-DE', { hour: half() ? 'numeric' : '2-digit', minute: '2-digit', hour12: half() }).replace(':00 ', ' ');
+
+  function between(from, to) {
+    const list = calendar ? calendar.events(from, to) : [];
+    own.forEach(e => {
+      const [y, m, d] = e.day.split('-').map(Number), start = new Date(y, m - 1, d, ...(e.time ? e.time.split(':').map(Number) : [0, 0]));
+      if (start >= from && start < to) list.push({ title: e.title, start, end: e.time ? start : plus(start, 1), allDay: !e.time, color: 'var(--accent)', own: e });
+    });
+    return list.sort((a, b) => b.allDay - a.allDay || a.start - b.start);
+  }
+
+  function week(d) {      // ISO 8601: the week belongs to the year its Thursday lies in
+    const t = plus(d, 3 - (d.getDay() + 6) % 7), first = new Date(t.getFullYear(), 0, 4);
+    return 1 + Math.round((t - plus(first, 3 - (first.getDay() + 6) % 7)) / 604800000);
+  }
+
+  function draw() {
+    const begin = /^So|^Su/.test(options.week) ? 0 : 1, first = plus(shown, -(shown.getDay() - begin + 7) % 7), month = $('month');
+    const rows = Math.ceil((Math.round((shown - first) / 86400000) + new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate()) / 7);
+    document.querySelector('h1').replaceChildren(shown.toLocaleDateString(lang, { month: 'long' }) + ' ', el('span', '', shown.getFullYear()));
+    $('today').hidden = name(picked) === name(now) && shown.getMonth() === now.getMonth() && shown.getFullYear() === now.getFullYear();
+    month.className = options.numbers ? 'numbers' : '';
+    month.replaceChildren();
+    if (options.numbers) month.append(el('span'));
+    for (let i = 0; i < 7; i++) month.append(el('span', '', plus(first, i).toLocaleDateString(lang, { weekday: 'short' }).slice(0, 2)));
+    const busy = {};
+    between(first, plus(first, rows * 7)).forEach(e => {
+      for (let d = midnight(e.start < first ? first : e.start), n = 0; n < 42 && (n === 0 || d < e.end); n++, d = plus(d, 1)) (busy[name(d)] ||= new Set()).add(e.color);
+    });
+    for (let i = 0; i < rows * 7; i++) {
+      const d = plus(first, i), key = name(d), b = el('button');
+      if (options.numbers && i % 7 === 0) month.append(el('span', '', week(plus(d, begin ? 0 : 1))));
+      b.className = [d.getMonth() !== shown.getMonth() && 'far', d.getDay() % 6 === 0 && 'end', key === name(now) && 'now', key === name(picked) && 'picked'].filter(Boolean).join(' ');
+      b.append(el('b', '', d.getDate()));
+      b.ariaLabel = d.toLocaleDateString(lang, { dateStyle: 'full' });
+      if (busy[key]) {
+        const dots = el('i');
+        [...busy[key]].slice(0, 3).forEach(c => { const u = el('u'); u.style.setProperty('--c', c); dots.append(u); });
+        b.append(dots);
+      }
+      b.onclick = () => { picked = d; shown = new Date(d.getFullYear(), d.getMonth(), 1); draw(); };
+      month.append(b);
+    }
+    drawDay();
+  }
+
+  function drawDay() {
+    const day = $('day'), list = between(picked, plus(picked, 1)), at = new Date();
+    day.replaceChildren(el('h2', '', picked.toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })));
+    ((calendar && calendar.calendars) || []).filter(c => c.error).forEach(c => day.append(el('p', 'note', (c.name ? c.name + ': ' : '') + c.error)));
+    list.forEach(e => {
+      const row = el('div', 'entry' + (!e.allDay && (e.end > e.start ? e.end : new Date(+e.start + 3600000)) < at ? ' over' : ''));
+      row.style.setProperty('--c', e.color);
+      row.append(el('time', '', e.allDay ? '' : clock(e.start < picked ? picked : e.start)), el('p', '', e.title || '…'));
+      const more = [e.allDay && !e.own ? words.allDay : e.end > e.start && !e.allDay ? words.until + ' ' + clock(e.end) : '', e.location].filter(Boolean).join(', ');
+      if (more) row.append(el('small', '', more));
+      if (e.own) {
+        const x = el('button');
+        x.innerHTML = '<svg viewBox="0 0 16 16"><path d="m4 4 8 8m0-8-8 8"/></svg>';
+        x.ariaLabel = x.title = words.remove;
+        x.onclick = () => { own.splice(own.indexOf(e.own), 1); arkuzo.save(own); draw(); };
+        row.append(x);
+      }
+      day.append(row);
+    });
+    if (!list.length) day.append(el('p', 'none', words.none));
+  }
+
+  // "18:00 Dinner", "6 pm Dinner", "18 Uhr Essen" or just "Dinner".
+  function read(text) {
+    const m = /^(\d{1,2})(?:[:.](\d\d))?\s*(am|pm|uhr|h)?\s+(.+)$/i.exec(text), kind = m && (m[3] || '').toLowerCase();
+    if (!m || (!m[2] && !kind)) return { title: text };
+    let h = Number(m[1]);
+    if (kind === 'pm' && h < 12) h += 12;
+    if (kind === 'am' && h === 12) h = 0;
+    return h < 24 && Number(m[2] || 0) < 60 ? { time: String(h).padStart(2, '0') + ':' + (m[2] || '00'), title: m[4] } : { title: text };
+  }
+  $('add').onchange = () => {
+    const text = $('add').value.trim();
+    $('add').value = '';
+    if (!text) return;
+    own.push({ day: name(picked), ...read(text) });
+    if (own.length > 400) own.sort((a, b) => a.day < b.day ? -1 : 1).splice(0, own.length - 400);
+    arkuzo.save(own);
+    draw();
+  };
+
+  const turn = n => { shown = new Date(shown.getFullYear(), shown.getMonth() + n, 1); draw(); };
+  $('back').onclick = () => turn(-1);
+  $('next').onclick = () => turn(1);
+  $('today').onclick = () => { picked = now; shown = new Date(now.getFullYear(), now.getMonth(), 1); draw(); };
+  let rolled = 0;
+  $('month').onwheel = e => { rolled += e.deltaY; if (Math.abs(rolled) >= 100) { turn(Math.sign(rolled)); rolled = 0; } };
+
+  setInterval(() => {
+    const day = midnight(new Date());
+    if (+day !== +now) {
+      if (+picked === +now) { picked = day; shown = new Date(day.getFullYear(), day.getMonth(), 1); }
+      now = day;
+      draw();
+    } else if (+picked === +now) drawDay();
+  }, 60000);
+
+  const set = e => { options[e.id] = e.value; draw(); }, settings = new octos.UserOptions();
+  settings.on('load', set);
+  settings.on('change', set);
+  arkuzo.onSaved(list => { if (Array.isArray(list)) own.push(...list); draw(); });
+  arkuzo.onCalendar(c => { calendar = c; draw(); });
+  arkuzo.onLook(look => {
+    lang = look.language; words = WORDS[lang] || WORDS.en;
+    $('today').title = $('today').ariaLabel = words.today; $('add').placeholder = words.add; $('back').ariaLabel = words.back; $('next').ariaLabel = words.next;
+    // Dark or light numbers on the day in the accent color, whichever can be read.
+    const c = document.createElement('canvas').getContext('2d'), light = color => {
+      c.fillStyle = color; c.fillRect(0, 0, 1, 1);
+      const [r, g, b] = c.getImageData(0, 0, 1, 1).data;
+      return r * .3 + g * .59 + b * .11 > 140;
+    };
+    document.documentElement.style.setProperty('--ink', light(look.accent) ? '#10151a' : '#fff');
+    document.documentElement.classList.toggle('bright', !light(look.text));
+    draw();
+  });
+</script>

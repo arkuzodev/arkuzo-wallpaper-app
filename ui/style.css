@@ -382,6 +382,32 @@ textarea.loc-input { height: 104px; padding: 8px 12px; resize: vertical; line-he
 .wg-pick .tag { min-height: 22px; font: 700 12px/1 var(--font-display); vertical-align: 1px; }
 .wg-own { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .wg-own .opt-note { flex: 1 0 100%; margin: 2px 0 0; }
+.wg-ready { display: grid; gap: 4px; margin: 10px 0 0; padding: 0; list-style: none; }
+.wg-ready li { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 0; }
+.wg-ready img { width: 60px; height: 60px; border-radius: 9px; box-shadow: var(--edge), var(--rim); object-fit: cover; }
+.wg-ready button { width: 36px; height: 36px; padding: 0; justify-content: center; }
+.wg-ready button::before { margin: 0; }
+.wg-ready h3 { margin: 0; font: 600 13px/18px var(--font-display); }
+.wg-ready p { margin: 1px 0 0; color: var(--text-2); font-size: 12px; line-height: 1.4; }
+.acc-list { margin: 0; padding: 0; list-style: none; }
+.acc-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 30px; align-items: center; gap: 10px; min-height: 38px; }
+.acc-row span, .acc-pick { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-row span, .acc-row small { display: block; font-size: 13px; line-height: 18px; }
+.acc-row small { color: #ffb4a2; font-size: 12px; line-height: 1.35; }
+.acc-mark { width: 26px; height: 26px; }
+.acc-dot { width: 10px; height: 10px; margin: 0 8px; border-radius: 50%; }
+.acc-x { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
+.acc-x::before { margin: 0 !important; }
+.acc-x:hover { background: var(--field-hover); color: var(--text); }
+.acc-found:not(:empty) { padding: 4px; border-radius: 9px; background: var(--well); box-shadow: var(--sunk); }
+.acc-found .opt-note { padding: 6px 8px; }
+.acc-pick, .acc-pick[data-icon] { display: flex; align-items: center; justify-content: flex-start; width: 100%; padding: 7px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font: 13px/18px var(--font-ui, inherit); text-align: left; cursor: pointer; }
+.acc-pick:is(:hover, :focus-visible) { background: var(--field-hover); }
+.acc-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.acc-form .loc-input { flex: 1 1 170px; }
+.acc-help { font-size: 12px; line-height: 1.5; color: var(--text-2); }
+.acc-help summary { cursor: pointer; color: var(--text); }
+.acc-help ol { margin: 6px 0; padding-left: 20px; }
 .wg-own-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 #wg-settings { margin-bottom: 8px; padding: 8px 12px 14px 56px; border-radius: 0 0 10px 10px; background: var(--raised); box-shadow: 0 10px 14px -6px rgb(0 0 0 / .3); }
 #wg-settings :is(.loc-hint, .opt-note), .wg-card.selected small { color: var(--text-2); }

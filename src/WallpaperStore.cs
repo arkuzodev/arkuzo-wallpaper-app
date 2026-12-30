@@ -553,7 +553,7 @@ namespace Arkuzo
             return Path.GetFullPath(root + file).StartsWith(root, StringComparison.OrdinalIgnoreCase);
         }
 
-        private static double ToDouble(object o, double fallback)
+        internal static double ToDouble(object o, double fallback)
         {
             if (o == null) return fallback;
             try
@@ -574,7 +574,7 @@ namespace Arkuzo
             return fallback;
         }
 
-        private static bool ToBool(object o, bool fallback)
+        internal static bool ToBool(object o, bool fallback)
         {
             if (o is bool) return (bool)o;
             bool v;

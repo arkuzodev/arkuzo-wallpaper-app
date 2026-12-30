@@ -1,11 +1,13 @@
 {
-  "version": "1.16.0",
-  "date": "2026-12-30",
+  "version": "1.17.0",
+  "date": "2026-12-31",
   "notes": [
-    "Custom widgets can be clicked, dragged and scrolled on the desktop",
-    "Widgets can save something for the next start",
-    "Every custom widget can get its own font, colors, opacity and card",
-    "More kinds of options for people who make widgets"
+    "Three interactive widgets ready to use, on the Widgets page: Calendar, Notes and Launcher",
+    "Calendar: your own entries, and if you like Google Calendar, Outlook or iCloud by their secret iCal address, read only",
+    "Notes: paper notes you write on right on the desktop",
+    "Launcher: your programs and games, picked from the Start menu or as a file",
+    "Custom widgets can take typed text, start programs you picked for them and show your calendars",
+    "AI access: new switch Full rights for widgets, off at first"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

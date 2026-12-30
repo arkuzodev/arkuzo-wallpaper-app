@@ -288,6 +288,31 @@ namespace Arkuzo
             o = await Tool("widget_profile", "{\"action\":\"delete\",\"name\":\"Desk\"}");
             Check(((object[])At(o, "widget_profiles")).Length == 0 && Error(await Tool("widget_profile", "{\"action\":\"use\",\"name\":\"Desk\"}"), "no widget profile"), "widget_profile rename and delete", o);
 
+            // ready-made widgets, and what an AI may let them use: nothing while the switch is off, which it is at first
+            CalendarFeed.Answer = delegate(string url) { return "BEGIN:VCALENDAR\r\nX-WR-CALNAME:Family\r\nEND:VCALENDAR"; };
+            o = await Tool("add_ready_widget", "{\"name\":\"launcher\"}");
+            Check((string)At(o, "widget") == "own_launcher" && true.Equals(At(o, "on")) && ((object[])At(o, "programs")).Length == 0, "add_ready_widget", o);
+            Check(Error(await Tool("add_ready_widget", "{\"name\":\"../../x\"}"), "launcher"), "add_ready_widget knows only its own");
+            Check(!(bool)((Dictionary<string, object>)state.Invoke(manager, null))["widgetRights"], "full rights for widgets are off at first");
+            Check(Error(await Tool("set_widget_access", "{\"widget\":\"launcher\",\"add_programs\":[\"explorer\"]}"), "Full rights for widgets") && Error(await Tool("list_programs"), "Full rights for widgets"), "off: an AI gets no further");
+            set.Invoke(manager, new object[] { new Dictionary<string, object> { { "widgetRights", true } } });
+            object[] menu = (object[])await Tool("list_programs");
+            string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            o = await Tool("set_widget_access", Json.Serialize(new { widget = "launcher", add_programs = new object[] { explorer, menu[0] } }));
+            Check(menu.Length > 5 && ((object[])At(o, "programs")).Length == 2 && !Json.Serialize(o).Contains("explorer.exe"), "on: it picks programs", o);
+            o = await Tool("set_widget_access", "{\"widget\":\"launcher\",\"remove_programs\":[\"Explorer\"]}");
+            Check(((object[])At(o, "programs")).Length == 1, "and takes them away", o);
+            Check(Error(await Tool("set_widget_access", "{\"widget\":\"launcher\",\"add_programs\":[\"cmd.exe /c calc\"]}"), "no program") && Error(await Tool("set_widget_access", "{\"widget\":\"launcher\",\"internet\":true}"), "names no sites") && Error(await Tool("set_widget_access", "{\"widget\":\"clock\",\"internet\":true}"), "not added"), "set_widget_access says what is wrong");
+            await Tool("add_ready_widget", "{\"name\":\"calendar\"}");
+            o = await Tool("set_widget_access", "{\"widget\":\"calendar\",\"add_calendar\":\"https://example.com/private-abc.ics\"}");
+            await Task.Delay(400);
+            o = await Tool("list_widgets");
+            Check((string)At(Row(o, "widget", "own_calendar"), "calendars", "0", "name") == "Family" && !Json.Serialize(o).Contains("private-abc"), "a calendar shows its name, never its address", o);
+            o = await Tool("write_widget", "{\"id\":\"rates\",\"files\":{\"widget.json\":\"{\\\"name\\\":\\\"Rates\\\",\\\"internet\\\":[\\\"api.example.com\\\"]}\",\"index.html\":\"x\"}}");
+            Check(true.Equals(At(o, "internet_allowed")), "on: a widget it writes may use the internet at once", o);
+            set.Invoke(manager, new object[] { new Dictionary<string, object> { { "widgetRights", false } } });
+            foreach (string id in new[] { "launcher", "calendar", "rates" }) await Tool("delete_widget", "{\"widget\":\"" + id + "\"}");
+
             // a widget written by the AI
             string page = "<!DOCTYPE html><style>body{display:grid;place-items:center;height:100vh}b{font:600 34px var(--font);color:var(--text)}</style><b id=b></b><script>const o=new octos.UserOptions();o.on('load',e=>b.textContent=e.value);o.on('change',e=>b.textContent=e.value)</script>";
             string manifest = "{\"name\":\"Note\",\"version\":\"1.0.0\",\"width\":260,\"height\":120,\"internet\":[\"api.example.com\"],\"options\":{\"text\":{\"type\":\"text\",\"label\":\"Text\",\"value\":\"Hello\"}}}";

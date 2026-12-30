@@ -4,6 +4,8 @@ A widget is a folder with a `widget.json` and a web page. Arkuzo puts it on the 
 
 **The quick way:** open Arkuzo, go to Widgets and click *Make your own*. The folder of a working example opens: a list to tick off and sort on the desktop. Save a file while the Arkuzo window is open and the widget changes at once.
 
+**Ready to use:** Arkuzo comes with a calendar, notes and a launcher. *Add* puts a copy on the desktop that is yours to change, and a good place to look things up.
+
 **To share one,** zip the folder. Others click *Add a widget*, or drop the file on the Arkuzo window.
 
 ## widget.json
@@ -36,6 +38,8 @@ A widget is a folder with a `widget.json` and a web page. Arkuzo puts it on the 
 | `pc` | `true` if it needs the PC readings. |
 | `interactive` | `true` lets clicks, drags and the mouse wheel through to the page. See [Clicks and drags](#clicks-and-drags). |
 | `internet` | The sites it loads from: `"api.example.com"`, `"*.example.com"`, or `"*"` for any. The user has to allow it once. |
+| `apps` | `true` if it starts programs the user picks. See [Programs](#programs). |
+| `calendar` | `true` if it shows the calendars the user connects. See [Calendars](#calendars). |
 | `options` | Settings shown in Arkuzo. See [Options](#options). |
 
 ## Options
@@ -95,11 +99,47 @@ arkuzo.save({ count });
 arkuzo.onSaved(data => { if (data) count = data.count; });
 ```
 
-- **There is no keyboard.** Let the user type in an option instead, as the example does with its tasks.
+- **Typing works in `<input>` and `<textarea>`.** When one is clicked, Arkuzo lays a text box over it that looks the same. The page gets `input` events while the user types and `change` at the end. Enter or Escape closes it, Ctrl+Enter in one with several lines. There are no other key presses.
 - A drag stops at the edge of the widget. The right mouse button stays with Windows.
 - Leave out what opens a window of its own, such as `<select>` or a date field, and the drag and drop of HTML (`draggable`).
 - Desktop icons that lie on an interactive widget cannot be clicked.
 - Wait for `onSaved` before you save, or you replace what is there. What a widget saves survives updates, profile changes and a new version of the widget. Do not keep passwords in it: a theme could read them.
+
+## Programs
+
+With `"apps": true` and `"interactive": true`, the user picks programs, games and shortcuts for the widget on the Widgets page. The page learns only their names and icons.
+
+```js
+// At the start and whenever the user changes the list.
+arkuzo.onApps(apps => {
+  list.replaceChildren(...apps.map(app => {
+    const b = document.createElement('button'), icon = new Image();
+    icon.src = app.icon;
+    b.append(icon, app.name);
+    b.onclick = () => arkuzo.open(app.id);
+    return b;
+  }));
+});
+```
+
+`arkuzo.open` works only right after the user has clicked the widget, once per click, and only for programs on its list. Up to 40.
+
+## Calendars
+
+With `"calendar": true`, the user can connect calendars by their secret iCal address, such as the one from Google Calendar. The page gets the events, never the address, and cannot change anything.
+
+```js
+// At the start and whenever something in the calendars has changed.
+arkuzo.onCalendar(cal => {
+  const from = new Date(), to = new Date(+from + 7 * 864e5);
+  cal.events(from, to);   // [{ id, title, location, start, end, allDay, calendar, color }], sorted, repeats included
+  cal.calendars;          // [{ id, name, color, error }]
+});
+```
+
+`start` and `end` are Dates. `end` is the first moment after the event. Arkuzo asks for news every 20 minutes. Up to 8 calendars.
+
+The events pass through the page of the theme, as what you save does: a theme could read them, so the user should only use themes from people they trust while calendars are connected. A widget with `internet` could send away what it sees here, so ask for only one of the two if you can.
 
 ## Good to know
 
@@ -108,4 +148,5 @@ arkuzo.onSaved(data => { if (data) count = data.count; });
 - **Everything has to be in the folder.** Scripts, fonts and pictures from other sites only load if the site is listed under `internet` and the user has allowed it.
 - **A widget runs on its own.** It cannot see the wallpaper, other widgets, Arkuzo or your files, and it has no `localStorage` (use `arkuzo.save`). It cannot open other pages or windows.
 - **Updates leave widgets alone.** Arkuzo never writes into their folder on its own, and everything on this page stays as it is in later versions.
+- **Programs and calendars stay on this PC.** They are not part of a backup or a widget profile and have to be picked again on another one.
 - Up to 24 added widgets, each up to 200 MB and 2000 files. They live in `%LOCALAPPDATA%\Arkuzo\widgets`.

@@ -80,6 +80,7 @@ namespace Arkuzo
             if (msg.TryGetValue("address", out v)) _mcpSettings.Address = Convert.ToString(v);
             int port;
             if (msg.TryGetValue("port", out v) && int.TryParse(Convert.ToString(v), out port) && port >= 1024 && port <= 65535) _mcpSettings.Port = port;
+            if (msg.TryGetValue("widgetRights", out v)) _mcpSettings.WidgetRights = Convert.ToBoolean(v);
             if (msg.TryGetValue("newKey", out v)) _mcpSettings.Key = McpSettings.NewKey();
             _mcpSettings.Save(McpFile);
             SyncMcp(true);
@@ -99,7 +100,7 @@ namespace Arkuzo
             if (!listed) addresses.Add(new Dictionary<string, object> { { "address", _mcpSettings.Address }, { "network", "" } });
             return new Dictionary<string, object>
             {
-                { "enabled", _mcpSettings.Enabled }, { "address", _mcpSettings.Address }, { "port", _mcpSettings.Port }, { "key", _mcpSettings.Key },
+                { "enabled", _mcpSettings.Enabled }, { "widgetRights", _mcpSettings.WidgetRights }, { "address", _mcpSettings.Address }, { "port", _mcpSettings.Port }, { "key", _mcpSettings.Key },
                 { "addresses", addresses }, { "running", _mcp != null && _mcp.Running }, { "error", _mcpError }
             };
         }
@@ -123,6 +124,8 @@ namespace Arkuzo
             if (choices.Length > 0) d["enum"] = choices;
             return d;
         }
+
+        private static Dictionary<string, object> WordList(string about) { return new Dictionary<string, object> { { "type", "array" }, { "items", new Dictionary<string, object> { { "type", "string" } } }, { "description", about } }; }
 
         private static Dictionary<string, object> Switch(string about) { return new Dictionary<string, object> { { "type", "boolean" }, { "description", about } }; }
 
@@ -241,6 +244,19 @@ namespace Arkuzo
                 "*widget", Words("The key from list_widgets, for example clock."), "on", Switch("Show it."), "display", display, "x", Number("Left edge as a share of the display width.", 0, 1), "y", Number("Upper edge as a share of the display height.", 0, 1),
                 "scale", Number("Size, 1 is normal.", .55, 1.8), "stretch_width", Number("Width as a multiple of the normal width, 0 for the usual shape.", 0, 6), "stretch_height", Number("Height as a multiple of the normal width, 0 for the usual shape.", 0, 6),
                 "options", Any("Option id and new value, see list_widgets."));
+            Tool("set_widget_access", "Set what a widget may use", "Lets a widget the user added reach the internet, start programs or show calendars, or takes that away. Only works while the user allows it in Arkuzo under Settings, AI access. Only do what the user asked for.", delegate(Dictionary<string, object> a) { return SetWidgetAccess(a); },
+                "*widget", Words("The key or id from list_widgets."), "internet", Switch("Allow the sites its widget.json names."),
+                "add_programs", WordList("Names from list_programs, or full paths of .exe, .lnk or .url files on this PC."), "remove_programs", WordList("Names as list_widgets shows them."),
+                "add_calendar", Words("The secret iCal address of a calendar, only if the user gave it to you for this. It cannot be read again."), "remove_calendar", Words("Name of a calendar, see list_widgets.")).Destructive = true;
+            Tool("list_programs", "List programs", "Programs and games of the Start menu a launcher widget can start.", delegate(Dictionary<string, object> a) { return ProgramsForAi(Arg(a, "search", "")); }, "search", Words("Part of the name.")).ReadOnly = true;
+            Tool("add_ready_widget", "Add a ready-made widget", "Adds one of the widgets that come with Arkuzo: calendar (own entries and connected calendars), notes (written on the desktop) or launcher (starts programs). It is the user's from then on and can be changed with write_widget.", async delegate(Dictionary<string, object> a)
+            {
+                OwnWidget w;
+                try { w = _store.AddReadyWidget(Arg(a, "name", "")); }
+                catch (InvalidDataException ex) { throw new McpError(ex.Message); }
+                ShowOwnWidgets();
+                return await Settled(w.Key);
+            }, "*name", Words("Which one.", WallpaperStore.ReadyWidgets));
             Tool("set_widget_look", "Set the look of all widgets", "Style, opacity and size that all widgets share.", delegate(Dictionary<string, object> a)
             {
                 if (a.ContainsKey("style")) _store.Overlay["widgetStyle"] = a["style"];
@@ -312,7 +328,7 @@ namespace Arkuzo
             + "\"options\":{\"id\":{\"type\":\"text|textarea|checkbox|range|select|color|date|time|heading\",\"label\",\"hint\",\"value\",\"min\",\"max\",\"step\",\"unit\",\"options\":[..for select],\"showIf\":\"other option\" or \"other=value\"}}}. "
             + "In the page: use the CSS variables --text, --muted, --accent and --font on a transparent background and a layout that can stretch. "
             + "Options: const o = new octos.UserOptions(); o.on('load', e => ...); o.on('change', e => ...) with e.id and e.value. PC readings: arkuzo.onTelemetry(d => d.cpu, d.memUsed, d.memTotal, d.gpu.load, d.gpu.temp, d.down, d.up). "
-            + "Everything has to be in the files, there is no localStorage. \"interactive\":true in widget.json lets clicks, drags and the wheel through to the page on the desktop: use normal click and pointer events with setPointerCapture; there is no keyboard and no drag and drop of HTML. arkuzo.onSaved(data => ...) gives back once what arkuzo.save(data) kept last, or null; use it instead of localStorage. Timers stop by themselves while the wallpaper is covered. Redraw only when something changes. Check the result with take_screenshot.";
+            + "Everything has to be in the files, there is no localStorage. \"interactive\":true in widget.json lets clicks, drags and the wheel through to the page on the desktop: use normal click and pointer events with setPointerCapture; no drag and drop of HTML, a drag stops at the edge of the widget, and no <select>, its menu does not open. Typing works in <input> and <textarea>: Arkuzo lays a text box over them when clicked; you get input events while typing and change at the end. \"apps\":true: arkuzo.onApps(list => ...) gives [{id,name,icon}] of the programs the user or set_widget_access picked, arkuzo.open(id) starts one, only right after a click on the widget. \"calendar\":true: arkuzo.onCalendar(c => ...) gives the connected calendars; c.events(from, to) returns [{id,title,location,start,end,allDay,calendar,color}] with Dates, c.calendars their names and errors. arkuzo.onSaved(data => ...) gives back once what arkuzo.save(data) kept last, or null; use it instead of localStorage. Timers stop by themselves while the wallpaper is covered. Redraw only when something changes. Check the result with take_screenshot.";
 
         // ---------- arguments ----------
         private static string Arg(Dictionary<string, object> a, string key, string fallback)
@@ -598,6 +614,8 @@ namespace Arkuzo
                 d["description"] = own.Description;
                 d["added_by_user"] = true;
                 if (own.Sites.Count > 0) { d["internet"] = own.Sites; d["internet_allowed"] = _store.WidgetMayGoOnline(own); }
+                if (own.Apps) d["programs"] = _store.RightsOf(own).Apps.ConvertAll<string>(delegate(WidgetApp p) { return p.Name; });
+                if (own.Calendar) d["calendars"] = _store.RightsOf(own).Calendars.ConvertAll<object>(delegate(WidgetCalendar c) { return new Dictionary<string, object> { { "name", CalendarFeed.NameOf(c) }, { "problem", CalendarFeed.ErrorOf(c) } }; });
             }
             return d;
         }
@@ -659,7 +677,48 @@ namespace Arkuzo
             OwnWidget w;
             try { w = _store.WriteWidget(Arg(a, "id", ""), files); }
             catch (InvalidDataException ex) { throw new McpError(ex.Message); }
+            // With the switch on, what an AI writes works at once. Without, the user allows it on the Widgets page.
+            if (_mcpSettings.WidgetRights && w.Sites.Count > 0) _store.AllowInternet(w, true);
             ShowOwnWidgets();
+            return await Settled(w.Key);
+        }
+
+        private void NeedWidgetRights()
+        {
+            if (!_mcpSettings.WidgetRights) throw new McpError("The user has not allowed this. They can switch on \"Full rights for widgets\" in Arkuzo under Settings, AI access, or set it themselves on the Widgets page.");
+        }
+
+        private object ProgramsForAi(string search)
+        {
+            NeedWidgetRights();
+            List<string> names = StartApps.List().ConvertAll<string>(delegate(WidgetApp p) { return p.Name; });
+            return names.FindAll(delegate(string n) { return n.IndexOf(search, StringComparison.CurrentCultureIgnoreCase) >= 0; });
+        }
+
+        private async Task<object> SetWidgetAccess(Dictionary<string, object> a)
+        {
+            NeedWidgetRights();
+            OwnWidget w = OwnWidgetArg(a);
+            object v;
+            try
+            {
+                if (a.TryGetValue("internet", out v))
+                {
+                    if (w.Sites.Count == 0) throw new McpError("This widget names no sites. Put them into \"internet\" in its widget.json first.");
+                    _store.AllowInternet(w, (bool)v);
+                }
+                if (a.TryGetValue("remove_programs", out v)) foreach (object n in (IEnumerable)v) _store.RightsOf(w).Apps.RemoveAll(delegate(WidgetApp p) { return string.Equals(p.Name, Convert.ToString(n), StringComparison.OrdinalIgnoreCase); });
+                if (a.TryGetValue("add_programs", out v)) foreach (object n in (IEnumerable)v) _store.AddApp(w, Convert.ToString(n));
+                if (a.TryGetValue("remove_calendar", out v)) _store.RightsOf(w).Calendars.RemoveAll(delegate(WidgetCalendar c) { return string.Equals(CalendarFeed.NameOf(c), Convert.ToString(v), StringComparison.OrdinalIgnoreCase); });
+                if (a.TryGetValue("add_calendar", out v)) _store.AddCalendar(w, Convert.ToString(v));
+            }
+            catch (InvalidDataException ex) { throw new McpError(ex.Message); }
+            finally
+            {
+                _store.SaveRights();
+                ShowOwnWidgets();
+            }
+            _host.RefreshCalendars(false);
             return await Settled(w.Key);
         }
 

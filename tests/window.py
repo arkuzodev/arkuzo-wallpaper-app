@@ -1,6 +1,7 @@
 """The Widgets page and the German window, on the real settings page with a simulated host."""
 import json
 import re
+import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -288,6 +289,31 @@ with sync_playwright() as pw:
     stored = {m['id']: m['value'] for m in sent('setOverlay')}
     assert stored['own_alarm.day'] == '2027-02-03' and stored['own_alarm.notes'] == 'x\ny' and stored['own_alarm.mode'] == 'Countdown' and stored['own_alarmColors'] is True, stored
 
+    # Ready-made widgets, and what a widget may use: programs and calendars.
+    page.evaluate('messages.length = 0')
+    page.locator('[data-ready=notes]').click()
+    assert sent('readyOwnWidget') == [dict(type='readyOwnWidget', ready='notes')], sent()
+    assert page.evaluate("[...document.querySelectorAll('.wg-ready img')].every(i => i.naturalWidth > 100)")
+    icon = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='
+    own.update(options=[], apps=[dict(id='a1', name='Paint', icon=icon)], calendars=[dict(id='c1', name='Work', color='#7dd3fc', error='The calendar cannot be reached right now.')])
+    show(ownWidgets=[own], overlay=dict(showOwn_alarm=True))
+    page.evaluate('messages.length = 0')
+    form.locator('.acc-row', has_text='Paint').locator('.acc-x').click()
+    form.locator('input[type=search]').fill('no')
+    assert sent('listOwnWidget'), sent()
+    page.evaluate("emit({type:'programs',programs:[{name:'Casino <b>',target:'x'},{name:'Notepad',target:'shell:AppsFolder\\\\n'}]})")
+    assert form.locator('.acc-pick').all_inner_texts() == ['Notepad', 'Casino <b>']
+    form.locator('.acc-pick').first.click()
+    assert [{k: v for k, v in m.items() if k != 'type'} for m in sent('appsOwnWidget')] == [dict(id='alarm', remove='a1'), dict(id='alarm', add='shell:AppsFolder\\n')], sent('appsOwnWidget')
+    assert 'cannot be reached' in form.locator('.acc-row', has_text='Work').inner_text()
+    secret = form.locator('.acc-form input')
+    assert secret.get_attribute('type') == 'password'
+    secret.fill('https://example.com/a.ics')
+    secret.press('Enter')
+    assert sent('calendarOwnWidget') == [dict(type='calendarOwnWidget', id='alarm', add='https://example.com/a.ics')]
+    form.locator('.acc-help summary').click()
+    if len(sys.argv) > 1: page.screenshot(path=sys.argv[1])
+
     # AI access: off shows only the switch; on, the address is chosen from a list and the key only leaves by copying.
     page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
     mcp = dict(enabled=False, address='127.0.0.1', port=47800, key='secret-key', running=False, error='',
@@ -301,7 +327,7 @@ with sync_playwright() as pw:
     assert sent('setMcp') == [dict(type='setMcp', enabled=True)]
     mcp.update(enabled=True, running=True)
     page.evaluate("d => emit({type:'mcp',data:d})", mcp)
-    assert card.locator('.settings-row:visible').count() == 5 and 'http://127.0.0.1:47800/mcp' in page.locator('#mcp-status').inner_text()
+    assert card.locator('.settings-row:visible').count() == 6 and 'http://127.0.0.1:47800/mcp' in page.locator('#mcp-status').inner_text()
     assert 'secret-key' not in page.content()
     card.locator('.select-btn').click()
     assert card.locator('.select-item').all_inner_texts() == ['This PC only (127.0.0.1)', '192.168.1.20 (WLAN)']

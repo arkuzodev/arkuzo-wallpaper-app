@@ -1,0 +1,15 @@
+{
+  "name": "Calendar",
+  "description": "The month with your own entries, and Google Calendar if you connect it",
+  "version": "1.0.0",
+  "author": "Arkuzo",
+  "width": 320,
+  "height": 450,
+  "interactive": true,
+  "calendar": true,
+  "options": {
+    "week": { "type": "select", "label": "Week starts on", "value": "Monday", "options": ["Monday", "Sunday"] },
+    "clock": { "type": "select", "label": "Time format", "value": "24 hours", "options": ["24 hours", "12 hours"] },
+    "numbers": { "type": "checkbox", "label": "Week numbers", "value": false }
+  }
+}

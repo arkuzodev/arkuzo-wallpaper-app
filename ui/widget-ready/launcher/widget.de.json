@@ -1,0 +1,14 @@
+{
+  "name": "Launcher",
+  "description": "Deine Programme und Spiele, einen Klick entfernt",
+  "version": "1.0.0",
+  "author": "Arkuzo",
+  "width": 340,
+  "height": 222,
+  "interactive": true,
+  "apps": true,
+  "options": {
+    "size": { "type": "range", "label": "Symbolgröße", "value": 48, "min": 28, "max": 96, "step": 4, "unit": "px" },
+    "names": { "type": "checkbox", "label": "Namen anzeigen", "value": true }
+  }
+}
