@@ -107,6 +107,11 @@ def test(browser, name):
         p.evaluate(f'clock({start})')
         for w in ('Snowfall', 'Rain', 'Clear'): still[start, w] = look(p, time='Midday', weather=w)
         still[start, 'Clear night'] = look(p, time='Night')
+    if name == 'PineHollow':                                                          # the wind moves needles and grass, never wood, stones or the path
+        choose(p, 'time', 'Midday'); choose(p, 'smoke', False); wind = []
+        for at in (40, 44, 49, 57): p.evaluate(f'clock({at})'); wind.append(look(p, weather='Clear'))
+        change = lambda y, x: round(float(np.ptp(np.array(wind), 0)[y, x].mean()), 2); fixed = [change(*b) for b in np.array([np.s_[70:290, 64:108], np.s_[70:330, 858:902], np.s_[460:530, 290:318], np.s_[466:526, 580:594], np.s_[300:350, 600:700]], object)]; free = [change(*b) for b in np.array([np.s_[70:270, 140:200], np.s_[455:520, 640:900]], object)]
+        check('the wind moves needles and grass only', max(fixed) < 1.2 and min(free) > 3, ('trunks, path, fence, cabin', fixed, 'needles, grass', free))
     p.close()
     for w in ('Snowfall', 'Rain', 'Clear', 'Clear night'): a, b = abs(still[40, w] - still[40.02, w]).mean(), abs(still[9999.99, w] - still[10000.01, w]).mean(); check(f'{w}: the clock starts over without a jump', b < 1.15 * a + .1, (round(a, 2), round(b, 2)))
     def rows(m): a = m[10:120, 260:700].mean(-1); a = a - a.mean(); c = a.mean(0); c = c - np.convolve(c, np.ones(31) / 31, 'same'); return float(c[20:-20].std())
