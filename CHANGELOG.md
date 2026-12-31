@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.17.4] - 2026-12-31 (Beta)
+- Launcher: icons and names are no longer cut off in a small widget. The icons get smaller first, then the names go, and only whole rows are shown. Updates never change widgets you have added, so delete yours and add it again to get this
+
 ## [1.17.3] - 2026-12-31 (Beta)
 - The guide for AIs is now all about custom widgets: the steps, design rules so that a widget fits the chosen look, tested building blocks for dragging, timers, internet and charts, and how to find a mistake
 

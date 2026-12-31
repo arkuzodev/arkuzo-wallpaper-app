@@ -1,8 +1,8 @@
 {
-  "version": "1.17.3",
+  "version": "1.17.4",
   "date": "2026-12-31",
   "notes": [
-    "AIs now get a full guide to custom widgets: design rules, tested building blocks for dragging, timers, internet and charts, and how to find a mistake"
+    "Launcher: icons and names are no longer cut off in a small widget. Already have one? Delete it and add it again to get this"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

@@ -1,14 +1,15 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
 <style>
-  body { --size: 48px; }
+  body { --size: 48px; --pad: 10px; --room: 26px; display: grid; align-items: center; }
   /* The cards of these two looks have no margin of their own. */
-  [data-style^=neo] body, [data-style^=retro] body { padding: 10px; }
-  #grid { height: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--size) + 26px), 1fr)); grid-auto-rows: max-content; align-content: safe center; gap: 6px; overflow-y: auto; scrollbar-width: none; }
-  #grid.more { mask: linear-gradient(#000 calc(100% - 22px), #0000); }
-  #grid.end { mask: none; }
+  [data-style^=neo] body, [data-style^=retro] body { padding: min(10px, 10vh); }
+  /* Shows whole rows only (fit), so nothing is ever cut off. */
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--size) + var(--room))), 1fr)); grid-auto-rows: max-content; gap: 6px; scrollbar-width: none; }
+  #grid.more { overflow-y: auto; scroll-snap-type: y mandatory; }
+  #bar { position: fixed; right: 0; width: 3px; border-radius: 3px; background: color-mix(in srgb, var(--text) 38%, transparent); pointer-events: none; }
   #grid::-webkit-scrollbar { display: none; }
-  .app { all: unset; box-sizing: border-box; position: relative; display: grid; justify-items: center; gap: 7px; padding: 10px 4px 8px; border-radius: 14px; cursor: pointer; touch-action: none; transition: background-color .15s; }
+  .app { all: unset; box-sizing: border-box; position: relative; display: grid; justify-items: center; gap: 7px; padding: var(--pad) 4px calc(var(--pad) - 2px); border-radius: 14px; scroll-snap-align: start; cursor: pointer; touch-action: none; transition: background-color .15s; }
   .app:hover { background: color-mix(in srgb, var(--text) 11%, transparent); }
   .icon { width: var(--size); height: var(--size); display: grid; place-items: center; transition: transform .18s cubic-bezier(.2,.9,.3,1.2), filter .18s; filter: drop-shadow(0 3px 5px rgba(0,0,0,.35)); }
   .icon img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
@@ -17,20 +18,22 @@
   .app:active .icon { transform: scale(.92); }
   .app span { max-width: 100%; font-size: 12px; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
   .bare .app span { display: none; }
+  .bare { --room: 14px; }
+  .bare .app { padding-bottom: var(--pad); }
   .started .icon { animation: start .6s ease-out; }
   @keyframes start { 30% { transform: translateY(-9px) scale(1.06); } 60% { transform: none; } 78% { transform: translateY(-3px); } }
   .held { opacity: .45; }
   #empty { grid-column: 1 / -1; text-align: center; color: var(--muted); font-size: 13px; line-height: 19px; padding: 0 20px; }
   #empty b { display: block; color: var(--text); font-size: 15px; font-weight: 600; margin-bottom: 4px; }
 </style>
-<div id="grid"></div>
+<div id="grid"></div><i id="bar" hidden></i>
 <script>
-  const grid = document.getElementById('grid');
+  const grid = document.getElementById('grid'), bar = document.getElementById('bar');
   const WORDS = {
     en: ['No programs yet', 'Pick them in Arkuzo under Widgets, Launcher'],
     de: ['Noch keine Programme', 'Wähle sie in Arkuzo unter Widgets, Launcher aus']
   };
-  let apps = [], order = [], lang = 'en', held = null, moved = false, from = null;
+  let apps = [], order = [], lang = 'en', size = 48, names = true, held = null, moved = false, from = null;
 
   function draw() {
     const place = a => { const i = order.indexOf(a.id); return i < 0 ? 1000 : i; };
@@ -43,21 +46,36 @@
       icon.append(img); app.append(icon, name);
       return app;
     }));
-    fade();
-    if (apps.length) return;
+    if (apps.length) return fit();
     const empty = document.createElement('div'), title = document.createElement('b'), w = WORDS[lang] || WORDS.en;
     empty.id = 'empty'; title.textContent = w[0];
     empty.append(title, w[1]);
     grid.append(empty);
+    fit();
   }
 
-  // More below: the last row fades out until one is there.
-  function fade() {
-    grid.classList.toggle('more', grid.scrollHeight > grid.clientHeight + 2);
-    grid.classList.toggle('end', grid.scrollTop + grid.clientHeight > grid.scrollHeight - 4);
+  // In a small widget the icons get smaller first, then the names go. What is left are whole rows.
+  function fit() {
+    const css = getComputedStyle(document.body), high = document.body.clientHeight - 2 * parseFloat(css.paddingTop), wide = document.body.clientWidth - 2 * parseFloat(css.paddingLeft) - 8;
+    const NAME = 40, named = names && Math.min(size, high - NAME, wide) >= size * .7;      // 40: the name and the space around both
+    const pad = named ? 10 : Math.max(3, Math.min(10, (high - size) / 2)), icon = Math.max(16, Math.min(size, wide, high - (named ? NAME : 2 * pad)));
+    const row = icon + (named ? NAME : 2 * pad), rows = Math.max(1, Math.floor((high + 6) / (row + 6)));
+    document.body.classList.toggle('bare', !named);
+    document.body.style.setProperty('--size', icon + 'px');
+    document.body.style.setProperty('--pad', pad + 'px');
+    grid.style.maxHeight = apps.length ? rows * (row + 6) - 6 + 'px' : '';
+    grid.classList.toggle('more', apps.length > 0 && grid.scrollHeight > grid.clientHeight + 2);
+    mark();
   }
-  grid.onscroll = fade;
-  new ResizeObserver(fade).observe(grid);
+  // More rows than fit: a bar shows where you are.
+  function mark() {
+    bar.hidden = !grid.classList.contains('more');
+    const part = grid.clientHeight / grid.scrollHeight;
+    bar.style.height = grid.clientHeight * part + 'px';
+    bar.style.top = grid.offsetTop + grid.scrollTop * part + 'px';
+  }
+  grid.onscroll = mark;
+  addEventListener('resize', fit);
 
   // A press that stays in place starts the program, one that moves sorts.
   grid.onpointerdown = e => {
@@ -86,12 +104,13 @@
   };
 
   const set = e => {
-    if (e.id === 'size') document.body.style.setProperty('--size', e.value + 'px');
-    if (e.id === 'names') document.body.classList.toggle('bare', !e.value);
+    if (e.id === 'size') size = +e.value;
+    if (e.id === 'names') names = e.value;
+    fit();
   }, options = new octos.UserOptions();
   options.on('load', set);
   options.on('change', set);
   arkuzo.onSaved(list => { if (Array.isArray(list)) order = list; draw(); });
   arkuzo.onApps(list => { apps = list; draw(); });
-  arkuzo.onLook(look => { if (lang !== look.language) { lang = look.language; draw(); } });
+  arkuzo.onLook(look => { lang = look.language; draw(); });
 </script>

@@ -194,6 +194,7 @@ The launcher with the user's programs. `add_programs` takes names exactly as `li
 add_ready_widget   {"name":"launcher"}
 list_programs      {"search":"steam"}
 set_widget_access  {"widget":"launcher","add_programs":["Steam","Spotify"]}
+set_widget         {"widget":"launcher","options":{"names":false,"size":40}}     without names, smaller icons
 ```
 
 The calendar with Google Calendar:
