@@ -139,13 +139,29 @@ namespace Arkuzo
         public static void CloseInherited()
         {
             if (!Socket.OSSupportsIPv4) return;       // also gets the sockets of Windows ready
-            for (int h = 4; h < 0x20000; h += 4)
+            const int End = 0x20000;
+            int next = 0;
+            ThreadStart look = delegate
             {
-                int listens = 0, size = 4;
-                if (getsockopt((IntPtr)h, 0xFFFF, 2, ref listens, ref size) == 0 && listens != 0) closesocket((IntPtr)h);      // SOL_SOCKET, SO_ACCEPTCONN
+                for (int h; (h = Interlocked.Add(ref next, 4)) < End; )
+                {
+                    int flags, listens = 0, size = 4;
+                    if (!GetHandleInformation((IntPtr)h, out flags) || (flags & 1) == 0) continue;      // not handed down
+                    if (getsockopt((IntPtr)h, 0xFFFF, 2, ref listens, ref size) == 0 && listens != 0) closesocket((IntPtr)h);      // SOL_SOCKET, SO_ACCEPTCONN
+                }
+            };
+            // Asking a pipe that somebody is reading from never returns. Then the next thread goes on behind it.
+            // shortcut: gives up after 8 such pipes, the AI access then says that its port is taken.
+            for (int i = 0; i < 8; i++)
+            {
+                Thread t = new Thread(look) { IsBackground = true };
+                t.Start();
+                if (t.Join(250)) return;
             }
+            Interlocked.Exchange(ref next, End);      // whoever wakes up later must not touch the sockets opened since
         }
 
+        [DllImport("kernel32.dll")] private static extern bool GetHandleInformation(IntPtr handle, out int flags);
         [DllImport("kernel32.dll")] private static extern bool SetHandleInformation(IntPtr handle, int mask, int flags);
         [DllImport("ws2_32.dll")] private static extern int getsockopt(IntPtr socket, int level, int name, ref int value, ref int size);
         [DllImport("ws2_32.dll")] private static extern int closesocket(IntPtr socket);

@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.18.2] - 2026-12-31 (Beta)
+- Arkuzo can no longer hang at the start when another program or script started it, new in 1.18.1
+
 ## [1.18.1] - 2026-12-31 (Beta)
 - AI access works again right after an update. The new version got the port of the old one handed down and then found it taken, until Arkuzo was started once more
 - A custom widget no longer flickers when a program keeps writing data into its folder. Only changes to its page, scripts, styles, helpers and widget.json load it again

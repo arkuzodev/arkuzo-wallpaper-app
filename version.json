@@ -1,10 +1,9 @@
 {
-  "version": "1.18.1",
+  "version": "1.18.2",
   "date": "2026-12-31",
   "notes": [
-    "AI access works again right after an update",
-    "Custom widgets no longer flicker when a program keeps writing data into their folder",
-    "AIs can change a widget while its program is running"
+    "Arkuzo can no longer hang at the start when another program started it",
+    "From 1.18.1: AI access works right after an update, and custom widgets no longer flicker"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

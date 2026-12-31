@@ -195,8 +195,19 @@ namespace Arkuzo
                 TcpListener left = new TcpListener(IPAddress.Loopback, _port);
                 left.Start();
                 System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
-                McpServer.CloseInherited();
-                Console.WriteLine("      looking for inherited listeners: " + w.ElapsedMilliseconds + " ms");
+                using (System.IO.Pipes.AnonymousPipeServerStream pipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out, HandleInheritability.Inheritable))
+                {
+                    System.IO.Pipes.AnonymousPipeClientStream reader = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, pipe.ClientSafePipeHandle);
+                    System.Threading.Thread waits = new System.Threading.Thread(delegate() { reader.ReadByte(); }) { IsBackground = true };
+                    waits.Start();
+                    System.Threading.Thread.Sleep(200);
+                    w.Restart();
+                    Task look = Task.Run(delegate { McpServer.CloseInherited(); });
+                    Check(look.Wait(5000), "a pipe somebody is reading from does not stop the search");
+                    Console.WriteLine("      looking for inherited listeners: " + w.ElapsedMilliseconds + " ms");
+                    pipe.WriteByte(1);
+                    waits.Join(2000);
+                }
                 try { next.Start("127.0.0.1", _port, Key); } catch (SocketException) { }
                 Check(next.Running, "a listener left by an older version is closed");
                 next.Dispose();
