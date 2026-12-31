@@ -1,13 +1,10 @@
 {
-  "version": "1.17.0",
+  "version": "1.17.1",
   "date": "2026-12-31",
   "notes": [
-    "Three interactive widgets ready to use, on the Widgets page: Calendar, Notes and Launcher",
-    "Calendar: your own entries, and if you like Google Calendar, Outlook or iCloud by their secret iCal address, read only",
-    "Notes: paper notes you write on right on the desktop",
-    "Launcher: your programs and games, picked from the Start menu or as a file",
-    "Custom widgets can take typed text, start programs you picked for them and show your calendars",
-    "AI access: new switch Full rights for widgets, off at first"
+    "Notes look like the other widgets now: the card, font and colors of the look you chose",
+    "Typing in a widget is readable in light looks too",
+    "AI access: AIs are told about the ready-made widgets, programs and calendars, and see whether full rights for widgets are on"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

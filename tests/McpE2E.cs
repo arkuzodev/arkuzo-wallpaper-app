@@ -293,9 +293,10 @@ namespace Arkuzo
             o = await Tool("add_ready_widget", "{\"name\":\"launcher\"}");
             Check((string)At(o, "widget") == "own_launcher" && true.Equals(At(o, "on")) && ((object[])At(o, "programs")).Length == 0, "add_ready_widget", o);
             Check(Error(await Tool("add_ready_widget", "{\"name\":\"../../x\"}"), "launcher"), "add_ready_widget knows only its own");
-            Check(!(bool)((Dictionary<string, object>)state.Invoke(manager, null))["widgetRights"], "full rights for widgets are off at first");
+            Check(!(bool)((Dictionary<string, object>)state.Invoke(manager, null))["widgetRights"] && false.Equals(At(await Tool("get_state"), "full_rights_for_widgets")), "full rights for widgets are off at first, and an AI can see it");
             Check(Error(await Tool("set_widget_access", "{\"widget\":\"launcher\",\"add_programs\":[\"explorer\"]}"), "Full rights for widgets") && Error(await Tool("list_programs"), "Full rights for widgets"), "off: an AI gets no further");
             set.Invoke(manager, new object[] { new Dictionary<string, object> { { "widgetRights", true } } });
+            Check(true.Equals(At(await Tool("get_state"), "full_rights_for_widgets")), "and that they are on");
             object[] menu = (object[])await Tool("list_programs");
             string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
             o = await Tool("set_widget_access", Json.Serialize(new { widget = "launcher", add_programs = new object[] { explorer, menu[0] } }));

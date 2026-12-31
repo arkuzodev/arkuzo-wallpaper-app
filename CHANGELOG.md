@@ -1,9 +1,14 @@
 # Changelog
 
+## [1.17.1] - 2026-12-31 (Beta)
+- Notes look like the other widgets now: the card, font and colors of the look you chose, instead of colored paper. Notes you already added stay as they are, add them again for the new look
+- Typing in a widget is readable in light looks too
+- AI access: AIs are told about the ready-made widgets, typing, programs and calendars, and see whether full rights for widgets are on
+
 ## [1.17.0] - 2026-12-31 (Beta)
 - Three interactive widgets ready to use, on the Widgets page: Calendar, Notes and Launcher
 - Calendar: your month and your own entries, and if you like Google Calendar, Outlook or iCloud by their secret iCal address. Read only, and the address stays encrypted on this PC
-- Notes: paper notes in several colors that you write on right on the desktop
+- Notes: write right on the desktop
 - Launcher: your programs and games with their icons, picked from the Start menu or as a file, sorted by dragging
 - Custom widgets can take typed text, start programs you picked for them and show your calendars
 - AI access: new switch Full rights for widgets, off at first. With it, AIs may let widgets use the internet, programs and calendars. They can also add the ready-made widgets

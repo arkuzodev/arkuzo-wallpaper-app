@@ -1,15 +1,12 @@
 {
   "name": "Notizen",
-  "description": "Notizzettel, die du direkt auf dem Desktop beschreibst",
+  "description": "Notizen, die du direkt auf dem Desktop schreibst",
   "version": "1.0.0",
   "author": "Arkuzo",
   "width": 270,
-  "height": 290,
-  "frame": false,
+  "height": 260,
   "interactive": true,
   "options": {
-    "font": { "type": "select", "label": "Handschrift oder Druckschrift", "value": "Segoe Print", "options": ["Segoe Print", "Ink Free", "Segoe UI", "Georgia", "Consolas"] },
-    "size": { "type": "range", "label": "Schriftgröße", "value": 16, "min": 11, "max": 30, "step": 1, "unit": "px" },
-    "tilt": { "type": "checkbox", "label": "Leicht schief", "value": false, "hint": "Richtet sich auf, solange die Maus darauf ist." }
+    "size": { "type": "range", "label": "Schriftgröße", "value": 14, "min": 11, "max": 30, "step": 1, "unit": "px" }
   }
 }

@@ -38,7 +38,7 @@ window.arkuzoGerman =
 "Add Notes": "Notizen hinzufügen",
 "Add Launcher": "Launcher hinzufügen",
 "Your month and entries, with Google Calendar if you like": "Dein Monat mit Einträgen, auf Wunsch mit Google Kalender",
-"Paper notes you write on right on the desktop": "Notizzettel, die du direkt auf dem Desktop beschreibst",
+"Notes you write right on the desktop": "Notizen, die du direkt auf dem Desktop schreibst",
 "Your programs and games, one click away": "Deine Programme und Spiele, einen Klick entfernt",
 "Programs": "Programme",
 "Search your programs": "Programme durchsuchen",

@@ -29,8 +29,8 @@
     </td>
     <td width="33%" valign="top">
       <img src="docs/icons/widgets.svg" width="56" alt="" /><br />
-      <b>Seven widgets</b><br />
-      Clock, PC statistics, graphics card, weather, music, AI agents and a profile switcher, on every wallpaper.
+      <b>Ten widgets</b><br />
+      Clock, weather, music, PC statistics, calendar, notes, a launcher and more, on every wallpaper.
     </td>
     <td width="33%" valign="top">
       <img src="docs/icons/weather.svg" width="56" alt="" /><br />
@@ -263,6 +263,9 @@ Sounds in El Silbón, Dead Oak, Dead Air, Forlorn Hope, Last Field, Fjord, Long 
 | **Music player** | The current song with controls and lyrics, on the desktop only while music plays |
 | **AI agents** | Coding assistants that are running on this PC |
 | **Profile switcher** | Your saved layouts as buttons on the desktop |
+| **Calendar** | Your month and your own entries, with Google Calendar, Outlook or iCloud if you like (read only) |
+| **Notes** | What you type right on the desktop, in the look you chose |
+| **Launcher** | Your programs and games, one click away |
 
 Drag widgets into place in the preview, or choose **Arrange** to do it on the desktop itself. They snap to the edges, the middle and each other. Pull an edge to change the shape, or the corner to change the size.
 
@@ -276,15 +279,15 @@ Obsidian Glass takes its tint from your wallpaper. The other nine bring their ow
 
 ### Your own widgets
 
-Three are ready to use on the Widgets page: a **calendar** with your own entries and, if you like, Google Calendar, Outlook or iCloud (read only, by their secret iCal address), paper **notes** you write on right on the desktop, and a **launcher** for programs and games.
+**Calendar**, **Notes** and **Launcher** wait there ready to use: click **+**, and the copy is yours to change. Other calendars are connected by their secret iCal address.
 
 Click **Add a widget** on the Widgets page to add one from a .zip file or folder, or **Make your own** to start from a working example. A widget is a small web page: it can be clicked, dragged, scrolled and typed into on the desktop, start programs you picked, takes on the look you chose or gets colors and a font of its own, runs apart from everything else, and loads from the internet only if you allow it. Updates never touch it. [How to make one](docs/widgets.md)
 
 ## AI access
 
-AI apps that speak MCP, such as Claude Code or Cursor, can control Arkuzo: change and install themes, set their options, arrange widgets, write new ones and look at the result. Switch it on under **Settings**, choose the address, and paste the copied prompt into your AI app: it connects itself. With **Full rights for widgets**, off at first, it may also let widgets use the internet, programs and calendars.
+AI apps that speak MCP, such as Claude Code or Cursor, can control Arkuzo: change and install themes, set their options, arrange widgets, write new ones and look at the result. Switch it on under **Settings**, choose the address, and paste the copied prompt into your AI app: it connects itself.
 
-It is off until you switch it on, answers only this PC unless you choose another address, and every app needs the key. An AI cannot allow internet access, give administrator rights or install updates.
+It is off until you switch it on, answers only this PC unless you choose another address, and every app needs the key. An AI cannot give administrator rights or install updates, and it can allow a widget the internet, programs or calendars only while **Full rights for widgets** is on.
 
 ## Install
 

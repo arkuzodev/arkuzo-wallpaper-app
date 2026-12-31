@@ -91,17 +91,18 @@
     var r = el.getBoundingClientRect(), s = getComputedStyle(el), n = parseFloat;
     var left = r.left + n(s.borderLeftWidth) + n(s.paddingLeft), top = r.top + n(s.borderTopWidth) + n(s.paddingTop);
     var width = r.right - n(s.borderRightWidth) - n(s.paddingRight) - left, height = r.bottom - n(s.borderBottomWidth) - n(s.paddingBottom) - top;
+    var ink = solid([s.color], el), rgb = parseInt(ink.slice(1), 16), light = (rgb >> 16) * .3 + (rgb >> 8 & 255) * .59 + (rgb & 255) * .11 < 128;
     field = el;
     parent.postMessage({ type: 'ownWidgetEdit', field: { left: left / innerWidth, top: top / innerHeight, width: width / innerWidth, height: height / innerHeight, page: innerWidth,
       x: (e.clientX - left) / width, y: (e.clientY - top) / height, scroll: el.scrollTop, lines: el.tagName === 'TEXTAREA', text: el.value, max: el.maxLength > 0 ? el.maxLength : 32000,
-      font: s.fontFamily.split(',')[0].replace(/["']/g, '').trim(), size: n(s.fontSize), weight: n(s.fontWeight), color: solid([s.color], el), back: solid([], el) } }, '*');
+      font: s.fontFamily.split(',')[0].replace(/["']/g, '').trim(), size: n(s.fontSize), weight: n(s.fontWeight), color: ink, back: solid([], el, light) } }, '*');
   }, true);
-  // The color something really has: see-through layers one over the other, down to a dark ground.
-  function solid(layers, el) {
+  // The color something really has: see-through layers one over the other, down to the card, which is dark when the text is light.
+  function solid(layers, el, light) {
     for (; el && el.nodeType === 1; el = el.parentNode) layers.push(getComputedStyle(el).backgroundColor);
     var c = document.createElement('canvas').getContext('2d');
     c.canvas.width = c.canvas.height = 1;
-    c.fillStyle = '#1a2127';
+    c.fillStyle = light ? '#ececec' : '#1a2127';
     c.fillRect(0, 0, 1, 1);
     layers.reverse().forEach(function (color) { c.fillStyle = color; c.fillRect(0, 0, 1, 1); });
     return '#' + [].slice.call(c.getImageData(0, 0, 1, 1).data, 0, 3).map(function (v) { return (256 + v).toString(16).slice(1); }).join('');

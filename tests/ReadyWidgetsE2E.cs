@@ -224,14 +224,15 @@ namespace Arkuzo
             await Click(In(notes, .5, .5));
             await Type("notes", "Milk\r\nBread \u00e4\u00f6\u00fc");
             Check("written down", true, _store.WidgetData(notes.Id).Contains("Milk\\nBread \u00e4\u00f6\u00fc"));
-            await Click(In(notes, .885, .095));
+            await Click(In(notes, .94, .061));
             Check("a second note", true, _store.WidgetData(notes.Id).StartsWith("{\"at\":1"));
-            await Click(In(notes, .69, .095));
             await Click(In(notes, .5, .5));
             await Type("notes", "Call Tom\nabout Saturday");
             await Shot(Path.Combine(root, "4-notes.png"));
-            Check("another color", true, _store.WidgetData(notes.Id).Contains("Saturday\",\"color\":1"));
-            await Click(In(notes, .79, .095));
+            await Click(In(notes, .556, .061));
+            Check("back to the first", true, _store.WidgetData(notes.Id).StartsWith("{\"at\":0") && _store.WidgetData(notes.Id).Contains("Saturday"));
+            await Click(In(notes, .684, .061));
+            await Click(In(notes, .812, .061));
             await Task.Delay(400);
             Check("thrown away", true, _store.WidgetData(notes.Id).StartsWith("{\"at\":0") && !_store.WidgetData(notes.Id).Contains("Saturday"));
 
@@ -274,7 +275,6 @@ namespace Arkuzo
             _store.Overlay[calendar.Key + "W"] = 2.2;
             _store.Overlay[calendar.Key + "H"] = 1.0;
             _store.Overlay[calendar.Key + ".numbers"] = true;
-            _store.Overlay[notes.Key + ".tilt"] = true;
             _store.Language = "de";
             Lang.Use("de", app);
             _store.Overlay[calendar.Key + ".week"] = "Sunday";
@@ -283,6 +283,12 @@ namespace Arkuzo
                 _store.Overlay["widgetStyle"] = look;
                 Show();
                 await Task.Delay(600);
+                await Click(In(notes, .5, .6));
+                await Until("true");
+                await Task.Delay(150);
+                Form box = Get(_host, "_editor") as Form;
+                Check("readable while typing in " + look, true, box != null && Math.Abs(box.BackColor.GetBrightness() - box.Controls[0].ForeColor.GetBrightness()) > .4);
+                if (box != null) box.Close();
                 await Shot(Path.Combine(root, "look-" + look.Replace(" ", "") + ".png"));
             }
 
