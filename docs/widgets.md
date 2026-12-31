@@ -167,6 +167,8 @@ await arkuzo.start('C:/notes.txt');                // like a double click; also 
 
 ## Good to know
 
+- **A change loads the widget again** when it is in widget.json, a page, a script, a style or a helper. Data and pictures do not, so read those again yourself. Programs should still keep their state somewhere else, best in the folder for files of [Full access](#full-access).
+- **An installer** can put a finished widget into `%LOCALAPPDATA%\Arkuzo\widgets\<name>`. It cannot give it rights or pick programs for it. With `"fullAccess": true` the user allows it once on the Widgets page, and then the widget starts its program itself with `arkuzo.run` or `arkuzo.start`.
 - **Timers, `requestAnimationFrame` and CSS animations stop** while the wallpaper is paused or covered. You do not have to do anything. Draw only when something changes: a widget that repaints all the time costs power all day.
 - **Without `"interactive": true`, a widget is for looking at.** Clicks on the desktop do not reach it.
 - **Everything has to be in the folder.** Scripts, fonts and pictures from other sites only load if the site is listed under `internet` and the user has allowed it.

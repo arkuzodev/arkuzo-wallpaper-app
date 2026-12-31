@@ -56,6 +56,19 @@ namespace Arkuzo
             return OwnWidgets.Find(delegate(OwnWidget w) { return Same(w.Id, idOrKey) || Same(w.Key, idOrKey); });
         }
 
+        /// <summary>A change of these loads the widget again. Not of data and pictures: a program that keeps its state there would make it flicker.</summary>
+        internal static bool IsWidgetCode(string file)
+        {
+            return Regex.IsMatch(file, @"(\.(html|js|mjs|css|ps1|psm1|py|cmd|bat|cs)|[\\/]widget\.json)$", RegexOptions.IgnoreCase);
+        }
+
+        /// <summary>Whether a changed file is only data inside a widget.</summary>
+        internal bool IsWidgetData(string path)
+        {
+            string root = WidgetRoot + "\\";
+            return path.StartsWith(root, StringComparison.OrdinalIgnoreCase) && path.IndexOf('\\', root.Length) > 0 && Path.HasExtension(path) && !IsWidgetCode(path);
+        }
+
         /// <summary>Reads the widget folders again. True when something changed.</summary>
         public bool RefreshOwnWidgets()
         {
@@ -117,7 +130,7 @@ namespace Arkuzo
                 }
                 w.Options = ReadOptions(d.TryGetValue("options", out value) ? value as Dictionary<string, object> : null);
                 w.Options.RemoveAll(delegate(WallpaperOptionDef o) { return !Regex.IsMatch(o.Id, "^[A-Za-z0-9_-]{1,40}$") || Same("." + o.Id, Internet); });
-                foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) w.Stamp = unchecked(w.Stamp * 31 + File.GetLastWriteTimeUtc(file).Ticks);
+                foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) if (IsWidgetCode(file)) w.Stamp = unchecked(w.Stamp * 31 + File.GetLastWriteTimeUtc(file).Ticks);
                 return w;
             }
             catch (Exception ex)
@@ -189,13 +202,13 @@ namespace Arkuzo
                     string copy = Path.Combine(stage, "widget");
                     long left = MaxWidgetBytes;
                     int files = MaxWidgetFiles;
-                    CopyWidget(new DirectoryInfo(folder), copy, ref left, ref files);
+                    CopyWidget(new DirectoryInfo(folder), copy, ref left, ref files, null);
                     OwnWidget fresh = TryReadWidget(copy);
                     if (fresh == null) throw new InvalidDataException("Its widget.json cannot be read, or the page it names is missing.");
                     string id = WidgetId(fresh.Name);
                     if (id.Length == 0) id = WidgetId(Path.GetFileName(folder == source ? path : folder));
                     if (id.Length == 0) id = "widget";
-                    PlaceWidget(copy, id, stage);
+                    PlaceWidget(copy, id, stage, null, false);
                     ids.Add(id);
                 }
             }
@@ -216,12 +229,16 @@ namespace Arkuzo
             return added;
         }
 
-        private void PlaceWidget(string copy, string id, string stage)
+        // changed: the files that are new, null for all of them. stay: the old folder has files that could not be copied.
+        private void PlaceWidget(string copy, string id, string stage, ICollection<string> changed, bool stay)
         {
+            File.SetLastWriteTimeUtc(Path.Combine(copy, WidgetFile), DateTime.UtcNow);      // loads the page again, also when only its data is new
             string target = Path.Combine(WidgetRoot, id), aside = Path.Combine(stage, "old");
             bool replaces = Directory.Exists(target);
             TakeFullAccess(id);      // whoever made this version is not necessarily who made the last one
-            if (replaces) Directory.Move(target, aside);
+            if (stay) { OverwriteWidget(copy, target, changed); return; }
+            try { if (replaces) Directory.Move(target, aside); }
+            catch (IOException) { OverwriteWidget(copy, target, changed); return; }      // a program of the widget runs in its folder
             try { Directory.Move(copy, target); }
             catch
             {
@@ -231,18 +248,54 @@ namespace Arkuzo
             if (replaces) Directory.Move(aside, Path.Combine(stage, Guid.NewGuid().ToString("N")));
         }
 
-        private static void CopyWidget(DirectoryInfo from, string to, ref long bytes, ref int files)
+        private static void OverwriteWidget(string copy, string target, ICollection<string> changed)
+        {
+            List<string> files = new List<string>();
+            foreach (string file in Directory.GetFiles(copy, "*", SearchOption.AllDirectories))
+            {
+                string name = file.Substring(copy.Length + 1);
+                if (name == WidgetFile || (changed != null && !changed.Contains(name.Replace('\\', '/')))) continue;
+                if (File.Exists(Path.Combine(target, name)) && Same(File.ReadAllBytes(file), Path.Combine(target, name))) continue;
+                files.Add(name);
+            }
+            files.Add(WidgetFile);      // last: it makes the page load again
+            // All of them or none.
+            foreach (string name in files)
+            {
+                try { if (File.Exists(Path.Combine(target, name))) using (new FileStream(Path.Combine(target, name), FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) { } }
+                catch (Exception ex)
+                {
+                    if (!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
+                    throw new InvalidDataException("\"" + name + "\" is in use. End the program that has it open and try again.");
+                }
+            }
+            foreach (string name in files)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(target, name)));
+                File.Copy(Path.Combine(copy, name), Path.Combine(target, name), true);
+            }
+        }
+
+        private static bool Same(byte[] a, string file)
+        {
+            if (new FileInfo(file).Length != a.Length) return false;
+            try { return System.Linq.Enumerable.SequenceEqual(a, File.ReadAllBytes(file)); }
+            catch (IOException) { return false; }
+        }
+
+        private static void CopyWidget(DirectoryInfo from, string to, ref long bytes, ref int files, List<string> locked)
         {
             Directory.CreateDirectory(to);
             foreach (FileInfo f in from.GetFiles())
             {
                 bytes -= f.Length;
                 if (bytes < 0 || --files < 0) throw new InvalidDataException("A widget may have up to 2000 files and 200 MB.");
-                f.CopyTo(Path.Combine(to, f.Name), true);
+                try { f.CopyTo(Path.Combine(to, f.Name), true); }
+                catch (IOException) { if (locked == null) throw; locked.Add(f.Name); }       // a program of the widget is writing to it
             }
             foreach (DirectoryInfo sub in from.GetDirectories())
             {
-                if (sub.Name[0] != '.' && (sub.Attributes & FileAttributes.ReparsePoint) == 0) CopyWidget(sub, Path.Combine(to, sub.Name), ref bytes, ref files);
+                if (sub.Name[0] != '.' && (sub.Attributes & FileAttributes.ReparsePoint) == 0) CopyWidget(sub, Path.Combine(to, sub.Name), ref bytes, ref files, locked);
             }
         }
 
@@ -288,7 +341,8 @@ namespace Arkuzo
             {
                 long bytes = MaxWidgetBytes;
                 int files = MaxWidgetFiles;
-                if (old != null) CopyWidget(new DirectoryInfo(old.Folder), copy, ref bytes, ref files);
+                List<string> locked = new List<string>();
+                if (old != null) CopyWidget(new DirectoryInfo(old.Folder), copy, ref bytes, ref files, locked);
                 foreach (KeyValuePair<string, string> f in texts)
                 {
                     if (!Regex.IsMatch(f.Key, @"^[A-Za-z0-9_-][A-Za-z0-9_. -]*(/[A-Za-z0-9_-][A-Za-z0-9_. -]*)*$") || Regex.IsMatch(f.Key, @"(^|/)(con|prn|aux|nul|com[0-9]|lpt[0-9])\s*(\.|/|$)", RegexOptions.IgnoreCase) || !IsInside(copy, f.Key) || !OwnWidgetPages.Types.ContainsKey(Path.GetExtension(f.Key)) && !Regex.IsMatch(f.Key, @"\.(" + Helpers + ")$", RegexOptions.IgnoreCase))
@@ -300,7 +354,7 @@ namespace Arkuzo
                     File.WriteAllText(target, f.Value, new UTF8Encoding(Regex.IsMatch(f.Key, @"\.psm?1$", RegexOptions.IgnoreCase)));
                 }
                 if (TryReadWidget(copy) == null) throw new InvalidDataException("This is no widget yet: it needs a valid widget.json, and the page it names (index.html).");
-                PlaceWidget(copy, id, stage);
+                PlaceWidget(copy, id, stage, texts.Keys, locked.Count > 0);
             }
             finally
             {
@@ -335,7 +389,7 @@ namespace Arkuzo
             for (int n = 2; Directory.Exists(folder); n++) folder = Path.Combine(WidgetRoot, WidgetId(id + "-" + n));
             long bytes = MaxWidgetBytes;
             int files = MaxWidgetFiles;
-            CopyWidget(new DirectoryInfo(Path.Combine(_appDir, "ui", from)), folder, ref bytes, ref files);
+            CopyWidget(new DirectoryInfo(Path.Combine(_appDir, "ui", from)), folder, ref bytes, ref files, null);
             string manifest = Path.Combine(folder, WidgetFile), german = Path.Combine(folder, "widget.de.json");
             if (File.Exists(german))
             {

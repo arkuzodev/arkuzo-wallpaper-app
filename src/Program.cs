@@ -55,6 +55,7 @@ namespace Arkuzo
                 int pid;
                 if (arg.StartsWith(Elevation.WaitArg) && int.TryParse(arg.Substring(Elevation.WaitArg.Length), out pid)) Elevation.WaitForPrevious(pid);
             }
+            McpServer.CloseInherited();
 
             bool createdNew = false;
             Mutex mutex = null;

@@ -16,6 +16,7 @@ namespace Arkuzo
         private readonly List<FileSystemWatcher> _watchers = new List<FileSystemWatcher>();
 
         public event Action Changed;
+        public Predicate<string> Ignores = delegate { return false; };
 
         public LibraryWatcher(ISynchronizeInvoke ui)
         {
@@ -66,10 +67,11 @@ namespace Arkuzo
                 w.NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite;
                 w.InternalBufferSize = 32768;
                 w.SynchronizingObject = _ui;
-                w.Created += delegate { Poke(); };
-                w.Changed += delegate { Poke(); };
-                w.Deleted += delegate { Poke(); };
-                w.Renamed += delegate { Poke(); };
+                FileSystemEventHandler changed = delegate(object sender, FileSystemEventArgs e) { if (!Ignores(e.FullPath)) Poke(); };
+                w.Created += changed;
+                w.Changed += changed;
+                w.Deleted += changed;
+                w.Renamed += delegate(object sender, RenamedEventArgs e) { if (!Ignores(e.FullPath)) Poke(); };
                 w.Error += delegate { Poke(); };   // too many events at once, or the folder itself is gone
                 w.EnableRaisingEvents = true;
                 _watchers.Add(w);

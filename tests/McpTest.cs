@@ -184,7 +184,24 @@ namespace Arkuzo
             bool taken = false;
             try { new McpServer(new List<McpTool>(), "1", "").Start("127.0.0.1", _port, Key); } catch (SocketException) { taken = true; }
             Check(taken, "a taken port is an error, not a second server");
-            server.Stop();
+            // What Arkuzo starts, such as its next version after an update, must not hold the port.
+            using (System.Diagnostics.Process child = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true }))
+            {
+                server.Stop();
+                McpServer next = new McpServer(new List<McpTool>(), "1", "");
+                try { next.Start("127.0.0.1", _port, Key); } catch (SocketException) { }
+                Check(next.Running, "a program it started does not keep the port");
+                next.Dispose();
+                TcpListener left = new TcpListener(IPAddress.Loopback, _port);
+                left.Start();
+                System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
+                McpServer.CloseInherited();
+                Console.WriteLine("      looking for inherited listeners: " + w.ElapsedMilliseconds + " ms");
+                try { next.Start("127.0.0.1", _port, Key); } catch (SocketException) { }
+                Check(next.Running, "a listener left by an older version is closed");
+                next.Dispose();
+                child.Kill();
+            }
             bool closed = false;
             try { using (TcpClient c = new TcpClient()) c.Connect(IPAddress.Loopback, _port); } catch (SocketException) { closed = true; }
             Check(closed && !server.Running, "off: nothing listens");

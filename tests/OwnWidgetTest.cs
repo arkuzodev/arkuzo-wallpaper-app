@@ -178,6 +178,29 @@ namespace Arkuzo
             s.DeleteWidget(launcher.Key); s.DeleteWidget(calendar.Key);
             Check("a deleted widget keeps no rights", 0, Store(root).RightsOf(launcher).Apps.Count);
 
+            // ---------- a program that lives in the folder of its widget ----------
+            Dictionary<string, string> limit = new Dictionary<string, string> { { "widget.json", "{\"name\":\"Limit\"}" }, { "index.html", "one" }, { "stats.json", "0" } };
+            s.WriteWidget("limit", limit);
+            string home = Path.Combine(s.WidgetRoot, "limit"), stats = Path.Combine(home, "stats.json"), page = Path.Combine(home, "index.html");
+            File.WriteAllText(stats, "123");
+            File.SetLastWriteTimeUtc(stats, DateTime.UtcNow.AddMinutes(1));
+            Check("data a program keeps there does not load the page again", "False True", s.RefreshOwnWidgets() + " " + s.IsWidgetData(stats));
+            File.SetLastWriteTimeUtc(page, DateTime.UtcNow.AddMinutes(1));
+            Check("a new page does", "True False False False", s.RefreshOwnWidgets() + " " + s.IsWidgetData(page) + " " + s.IsWidgetData(home) + " " + s.IsWidgetData(Path.Combine(s.WidgetRoot, "new.widget")));
+            long stamp = s.FindOwnWidget("limit").Stamp;
+            s.WriteWidget("limit", new Dictionary<string, string> { { "data.json", "[]" } });
+            Check("and new data from an AI", true, s.FindOwnWidget("limit").Stamp != stamp);
+            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 30 127.0.0.1") { WorkingDirectory = home, UseShellExecute = false, CreateNoWindow = true }))
+            using (FileStream log = new FileStream(stats, FileMode.Open, FileAccess.Write, FileShare.None))
+            {
+                s.WriteWidget("limit", new Dictionary<string, string> { { "index.html", "two" }, { "sub/new.js", "x" } });
+                Check("it can be changed while its program runs", "two x", File.ReadAllText(page) + " " + File.ReadAllText(Path.Combine(home, "sub", "new.js")));
+                Check("a file in use stops the change, and nothing is half done", "refused two", Fails(delegate { s.WriteWidget("limit", new Dictionary<string, string> { { "index.html", "three" }, { "stats.json", "9" } }); }) + " " + File.ReadAllText(page));
+                p.Kill();
+            }
+            Check("what the program wrote stays", "123", File.ReadAllText(stats));
+            s.DeleteWidget("own_limit");
+
             for (int n = s.OwnWidgets.Count; n < WallpaperStore.MaxOwnWidgets; n++) Folder(s.WidgetRoot, "w" + n, "{}");
             s.RefreshOwnWidgets();
             Check("one too many", "refused", Fails(delegate { s.ImportWidgets(Folder(root, "zz", "{\"name\":\"zz\"}")); }));

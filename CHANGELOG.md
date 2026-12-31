@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.18.1] - 2026-12-31 (Beta)
+- AI access works again right after an update. The new version got the port of the old one handed down and then found it taken, until Arkuzo was started once more
+- A custom widget no longer flickers when a program keeps writing data into its folder. Only changes to its page, scripts, styles, helpers and widget.json load it again
+- AIs can change a widget while its program is running. A file that is in use is named instead of "access denied"
+- Settings are saved even if a virus scanner or backup is reading the file at that moment
+
 ## [1.18.0] - 2026-12-31 (Beta)
 - Custom widgets can get full access to this PC: read and write files at any time, run commands and helper programs of their own, open files, programs and addresses, all without a click. A widget asks for it with `"fullAccess": true` in its widget.json, and you allow it on the Widgets page
 - "Full rights for widgets" (Settings, AI access) now includes this for the widgets AIs make. Because it means more than before, it is off after the update and has to be switched on again. AIs can only use it while Arkuzo listens on 127.0.0.1

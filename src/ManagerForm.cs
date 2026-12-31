@@ -153,6 +153,7 @@ namespace Arkuzo
 
             _library = new LibraryWatcher(this);
             _library.Changed += RefreshLibrary;
+            _library.Ignores = _store.IsWidgetData;
             _media = new MediaImport(_store.ImportRoot, Path.Combine(_store.AppDir, "ui"));
 
             _trayMenu = BuildTrayMenu();

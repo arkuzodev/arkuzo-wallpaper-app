@@ -6,6 +6,7 @@ using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -123,12 +124,31 @@ namespace Arkuzo
             TcpListener l = new TcpListener(IPAddress.Parse(address), port);
             l.ExclusiveAddressUse = true;       // no other program may listen in on the same port
             l.Start();
+            SetHandleInformation(l.Server.Handle, 1, 0);      // or every program Arkuzo starts, also its own next version, would hold the port
             _address = address;
             _port = ((IPEndPoint)l.LocalEndpoint).Port;
             _key = key;
             _listener = l;
             Accept(l);
         }
+
+        /// <summary>
+        /// Closes the listeners this process got from the one that started it. Before 1.18.1 an update left its port to the new version that way,
+        /// which then found it taken by itself. For the very start: nothing of our own listens yet.
+        /// </summary>
+        public static void CloseInherited()
+        {
+            if (!Socket.OSSupportsIPv4) return;       // also gets the sockets of Windows ready
+            for (int h = 4; h < 0x20000; h += 4)
+            {
+                int listens = 0, size = 4;
+                if (getsockopt((IntPtr)h, 0xFFFF, 2, ref listens, ref size) == 0 && listens != 0) closesocket((IntPtr)h);      // SOL_SOCKET, SO_ACCEPTCONN
+            }
+        }
+
+        [DllImport("kernel32.dll")] private static extern bool SetHandleInformation(IntPtr handle, int mask, int flags);
+        [DllImport("ws2_32.dll")] private static extern int getsockopt(IntPtr socket, int level, int name, ref int value, ref int size);
+        [DllImport("ws2_32.dll")] private static extern int closesocket(IntPtr socket);
 
         public int Port { get { return _port; } }
 
@@ -154,6 +174,7 @@ namespace Arkuzo
                     Log.Write("AI access: accepting", ex);
                 }
                 if (c == null) { await Task.Delay(500).ConfigureAwait(false); continue; }
+                SetHandleInformation(c.Client.Handle, 1, 0);
                 if (Interlocked.Increment(ref _clients) > MaxClients) { Interlocked.Decrement(ref _clients); c.Close(); continue; }
                 Task ignored = Task.Run(delegate { return Serve(l, c); });
             }

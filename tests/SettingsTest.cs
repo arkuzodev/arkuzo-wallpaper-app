@@ -95,6 +95,12 @@ namespace Arkuzo
                 using (File.Open(config, FileMode.Open, FileAccess.Read, FileShare.Read)) s.SaveConfig();
                 s.SavePending();
                 Check(Loaded(root).OverlayNumber("pcX", 0) == 0.25, "what could not be saved is saved when the app ends");
+                s.Overlay["pcX"] = 0.75;
+                FileStream scanner = File.Open(config, FileMode.Open, FileAccess.Read, FileShare.Read);
+                System.Threading.Tasks.Task done = System.Threading.Tasks.Task.Delay(90).ContinueWith(delegate { scanner.Dispose(); });
+                s.SaveConfig();
+                done.Wait();
+                Check(Loaded(root).OverlayNumber("pcX", 0) == 0.75, "a file that is in use for a moment is saved all the same");
 
                 // The theme that is being replaced is in use.
                 string import = Path.Combine(root, "imported"), pack = Path.Combine(root, "pack"), zip = Path.Combine(root, "One.zip");

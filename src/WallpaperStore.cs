@@ -832,8 +832,17 @@ namespace Arkuzo
                 f.Write(bytes, 0, bytes.Length);
                 f.Flush(true);
             }
-            if (File.Exists(path)) File.Replace(temp, path, old);
-            else File.Move(temp, path);
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    if (File.Exists(path)) File.Replace(temp, path, old);
+                    else File.Move(temp, path);
+                    return;
+                }
+                catch (IOException) { if (attempt == 5) throw; }        // a virus scanner or backup is just reading it
+                System.Threading.Thread.Sleep(50);
+            }
         }
     }
 }

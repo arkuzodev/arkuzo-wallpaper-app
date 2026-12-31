@@ -187,6 +187,7 @@ watch.then(r => show('ended with ' + r.code));
 - For `cmd` commands: `run('cmd', ['/d', '/c', 'dir'])`. Arguments go in a list, never glued into one string.
 - Keep arguments short, together below 1000 characters. Longer text goes into `input`.
 - Programs have no window, the rights of the user, never those of an administrator, and end with the widget. Use `arkuzo.start` for what the user should see or what should stay open. At most 16 at a time, files up to 32 MB.
+- Let programs write their logs and state into the folder for files, not next to widget.json: `write_widget` cannot replace a file that is open.
 - A helper goes on while the wallpaper is covered. Let it wait for something instead of looking all the time.
 - Show what comes from files and programs with `textContent`. With `innerHTML`, a file from a stranger could run commands.
 - Do not build commands or paths from options or from what `onSaved` gives: these pass through the page of the theme, which could change them. Keep important settings in a file of your own.

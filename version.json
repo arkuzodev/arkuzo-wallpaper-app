@@ -1,10 +1,10 @@
 {
-  "version": "1.18.0",
+  "version": "1.18.1",
   "date": "2026-12-31",
   "notes": [
-    "Custom widgets can get full access to this PC: read and write files, run commands and helper programs, talk to programs on this PC. You allow it per widget",
-    "\"Full rights for widgets\" (Settings, AI access) now includes this. Because it means more than before, switch it on again if you want it",
-    "Custom widgets can move to the music"
+    "AI access works again right after an update",
+    "Custom widgets no longer flicker when a program keeps writing data into their folder",
+    "AIs can change a widget while its program is running"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
