@@ -329,8 +329,23 @@ namespace Arkuzo
             Check((string)At(Row(o, "widget", "own_calendar"), "calendars", "0", "name") == "Family" && !Json.Serialize(o).Contains("private-abc"), "a calendar shows its name, never its address", o);
             o = await Tool("write_widget", "{\"id\":\"rates\",\"files\":{\"widget.json\":\"{\\\"name\\\":\\\"Rates\\\",\\\"internet\\\":[\\\"api.example.com\\\"]}\",\"index.html\":\"x\"}}");
             Check(true.Equals(At(o, "internet_allowed")), "on: a widget it writes may use the internet at once", o);
+            const string Helper = "{\"id\":\"helper\",\"files\":{\"widget.json\":\"{\\\"name\\\":\\\"Helper\\\",\\\"fullAccess\\\":true}\",\"index.html\":\"x\",\"helper.ps1\":\"1\"}}";
+            o = await Tool("write_widget", Helper);
+            Check(true.Equals(At(o, "full_access_allowed")), "and one that asks for full access has it, helper included", o);
+            o = await Tool("read_widget", "{\"widget\":\"helper\"}");
+            Check(Json.Serialize(o).Contains("\"helper.ps1\":\"1\""), "and reads the helper back", o);
+            Check(false.Equals(At(await Tool("set_widget_access", "{\"widget\":\"helper\",\"full_access\":false}"), "full_access_allowed")), "an AI can take it away");
+            Check(true.Equals(At(await Tool("set_widget_access", "{\"widget\":\"helper\",\"full_access\":true}"), "full_access_allowed")), "and give it back");
+            Check(Error(await Tool("set_widget_access", "{\"widget\":\"rates\",\"full_access\":true}"), "does not ask"), "not to a widget that does not ask for it");
+            McpSettings listens = (McpSettings)manager.GetType().GetField("_mcpSettings", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(manager);
+            listens.Address = "192.168.1.20";
+            Check(false.Equals(At(await Tool("write_widget", Helper), "full_access_allowed")) && Error(await Tool("set_widget_access", "{\"widget\":\"helper\",\"full_access\":true}"), "127.0.0.1"), "never while other computers can reach Arkuzo");
+            listens.Address = "127.0.0.1";
+            await Tool("set_widget_access", "{\"widget\":\"helper\",\"full_access\":true}");
             set.Invoke(manager, new object[] { new Dictionary<string, object> { { "widgetRights", false } } });
-            foreach (string id in new[] { "launcher", "calendar", "rates" }) await Tool("delete_widget", "{\"widget\":\"" + id + "\"}");
+            Check(Error(await Tool("set_widget_access", "{\"widget\":\"helper\",\"full_access\":true}"), "not allowed"), "off: an AI cannot give full access");
+            Check(false.Equals(At(await Tool("write_widget", Helper), "full_access_allowed")), "off: new code from an AI loses it");
+            foreach (string id in new[] { "launcher", "calendar", "rates", "helper" }) await Tool("delete_widget", "{\"widget\":\"" + id + "\"}");
 
             // a widget written by the AI
             string page = "<!DOCTYPE html><style>body{display:grid;place-items:center;height:100vh}b{font:600 34px var(--font);color:var(--text)}</style><b id=b></b><script>const o=new octos.UserOptions();o.on('load',e=>b.textContent=e.value);o.on('change',e=>b.textContent=e.value)</script>";

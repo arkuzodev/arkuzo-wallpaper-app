@@ -22,6 +22,8 @@ namespace Arkuzo
         public bool Interactive;        // gets clicks, drags and the wheel (WidgetInput.cs)
         public bool Apps;               // starts programs the user picked (WidgetAccess.cs)
         public bool Calendar;           // shows calendars the user connected (WidgetCalendar.cs)
+        public bool Audio;              // hears the music, as themes do
+        public bool FullAccess;         // files, commands and helpers of its own (WidgetFullAccess.cs)
         public List<string> Sites = new List<string>();     // what it asks to reach, "*" for any site
         public List<WallpaperOptionDef> Options = new List<WallpaperOptionDef>();
         public long Stamp;              // changes with any of its files, so a page is loaded again
@@ -102,6 +104,8 @@ namespace Arkuzo
                 w.Interactive = ToBool(d.TryGetValue("interactive", out value) ? value : null, false);
                 w.Apps = ToBool(d.TryGetValue("apps", out value) ? value : null, false);
                 w.Calendar = ToBool(d.TryGetValue("calendar", out value) ? value : null, false);
+                w.Audio = ToBool(d.TryGetValue("audio", out value) ? value : null, false);
+                w.FullAccess = ToBool(d.TryGetValue("fullAccess", out value) ? value : null, false);
                 if (d.TryGetValue("internet", out value) && value is ArrayList)
                 {
                     foreach (object o in (ArrayList)value)
@@ -216,6 +220,7 @@ namespace Arkuzo
         {
             string target = Path.Combine(WidgetRoot, id), aside = Path.Combine(stage, "old");
             bool replaces = Directory.Exists(target);
+            TakeFullAccess(id);      // whoever made this version is not necessarily who made the last one
             if (replaces) Directory.Move(target, aside);
             try { Directory.Move(copy, target); }
             catch
@@ -256,6 +261,8 @@ namespace Arkuzo
             }
         }
 
+        private const string Helpers = "ps1|psm1|py|cmd|bat|cs|ini";        // what a widget with full access may bring along to run
+
         /// <summary>The files of a widget: the text of those that are text, null for the others.</summary>
         public Dictionary<string, string> ReadWidget(string id)
         {
@@ -263,7 +270,7 @@ namespace Arkuzo
             Dictionary<string, string> files = new Dictionary<string, string>();
             foreach (string file in Directory.GetFiles(w.Folder, "*", SearchOption.AllDirectories))
             {
-                bool text = Regex.IsMatch(Path.GetExtension(file), @"^\.(html|js|mjs|css|json|txt|svg)$", RegexOptions.IgnoreCase) && new FileInfo(file).Length < 512 * 1024;
+                bool text = Regex.IsMatch(Path.GetExtension(file), @"^\.(html|js|mjs|css|json|txt|svg|" + Helpers + ")$", RegexOptions.IgnoreCase) && new FileInfo(file).Length < 512 * 1024;
                 files[file.Substring(w.Folder.Length + 1).Replace('\\', '/')] = text ? File.ReadAllText(file, Encoding.UTF8) : null;
             }
             return files;
@@ -284,12 +291,13 @@ namespace Arkuzo
                 if (old != null) CopyWidget(new DirectoryInfo(old.Folder), copy, ref bytes, ref files);
                 foreach (KeyValuePair<string, string> f in texts)
                 {
-                    if (!Regex.IsMatch(f.Key, @"^[A-Za-z0-9_-][A-Za-z0-9_. -]*(/[A-Za-z0-9_-][A-Za-z0-9_. -]*)*$") || Regex.IsMatch(f.Key, @"(^|/)(con|prn|aux|nul|com[0-9]|lpt[0-9])\s*(\.|/|$)", RegexOptions.IgnoreCase) || !IsInside(copy, f.Key) || !OwnWidgetPages.Types.ContainsKey(Path.GetExtension(f.Key)))
+                    if (!Regex.IsMatch(f.Key, @"^[A-Za-z0-9_-][A-Za-z0-9_. -]*(/[A-Za-z0-9_-][A-Za-z0-9_. -]*)*$") || Regex.IsMatch(f.Key, @"(^|/)(con|prn|aux|nul|com[0-9]|lpt[0-9])\s*(\.|/|$)", RegexOptions.IgnoreCase) || !IsInside(copy, f.Key) || !OwnWidgetPages.Types.ContainsKey(Path.GetExtension(f.Key)) && !Regex.IsMatch(f.Key, @"\.(" + Helpers + ")$", RegexOptions.IgnoreCase))
                         throw new InvalidDataException("\"" + f.Key + "\" is not a file name a widget can use.");
                     if (--files < 0) throw new InvalidDataException("A widget may have up to 2000 files and 200 MB.");
                     string target = Path.Combine(copy, f.Key);
                     Directory.CreateDirectory(Path.GetDirectoryName(target));
-                    File.WriteAllText(target, f.Value, new UTF8Encoding(false));
+                    // Windows PowerShell takes a script for ANSI text unless it starts with this mark.
+                    File.WriteAllText(target, f.Value, new UTF8Encoding(Regex.IsMatch(f.Key, @"\.psm?1$", RegexOptions.IgnoreCase)));
                 }
                 if (TryReadWidget(copy) == null) throw new InvalidDataException("This is no widget yet: it needs a valid widget.json, and the page it names (index.html).");
                 PlaceWidget(copy, id, stage);
@@ -408,6 +416,7 @@ namespace Arkuzo
             _widgetData.Remove(w.Id);
             _widgetDataLeft.Remove(w.Id);
             if (File.Exists(WidgetDataFile(w.Id))) RecycleBin.Take(WidgetDataFile(w.Id));
+            if (Directory.Exists(WidgetFiles(w))) RecycleBin.Take(WidgetFiles(w));
             RefreshOwnWidgets();
             SaveConfig();
             return true;
@@ -501,7 +510,7 @@ namespace Arkuzo
             d["values"] = values;
             DescribeAccess(w, d);
             // Another address for other rights: the page has to be asked for again.
-            d["url"] = OwnWidgetPages.Root + "-/" + w.Id + "?v=" + unchecked((ulong)w.Stamp).ToString("x") + (WidgetMayGoOnline(w) ? "i" : "");
+            d["url"] = OwnWidgetPages.FrameRoot + w.Id + "?v=" + unchecked((ulong)w.Stamp).ToString("x") + (WidgetMayGoOnline(w) ? "i" : "") + (WidgetMayDoAll(w) ? "f" : "");      // loads again when a right comes or goes
             return d;
         }
     }
@@ -515,6 +524,8 @@ namespace Arkuzo
     {
         public const string Host = "widgets.arkuzo.local";
         public const string Root = "https://" + Host + "/";
+        public const string FrameHost = "widget-frame.arkuzo.local";
+        public const string FrameRoot = "https://" + FrameHost + "/";
         private const long MaxFile = 64 * 1024 * 1024;
         internal static readonly Dictionary<string, string> Types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -528,6 +539,7 @@ namespace Arkuzo
         {
             string own = Root + w.Id + "/ " + Root + "-/", sites = "";
             if (store.WidgetMayGoOnline(w)) foreach (string s in w.Sites) sites += s == "*" ? " https: wss:" : " https://" + s + " wss://" + s;
+            if (store.WidgetMayDoAll(w)) sites += " http://127.0.0.1:* ws://127.0.0.1:* http://localhost:* ws://localhost:*";      // helpers and other programs on this PC
             return "default-src " + own + " data: blob: 'unsafe-inline' 'unsafe-eval'" + sites + "; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; webrtc 'block'; sandbox allow-scripts";
         }
 
@@ -547,17 +559,33 @@ namespace Arkuzo
         public static void Serve(CoreWebView2 web, WallpaperStore store)
         {
             // The frame has a process of its own. Only this way its files are asked for here as well.
-            web.AddWebResourceRequestedFilter(Root + "*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+            foreach (string root in new[] { Root, FrameRoot }) web.AddWebResourceRequestedFilter(root + "*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
             web.WebResourceRequested += delegate(object sender, CoreWebView2WebResourceRequestedEventArgs e)
             {
-                if (!e.Request.Uri.StartsWith(Root, StringComparison.OrdinalIgnoreCase)) return;
+                bool frame = e.Request.Uri.StartsWith(FrameRoot, StringComparison.OrdinalIgnoreCase);
+                if (!frame && !e.Request.Uri.StartsWith(Root, StringComparison.OrdinalIgnoreCase)) return;
                 string headers = null;
                 Stream body = null;
-                try { body = Open(store, new Uri(e.Request.Uri).AbsolutePath, out headers); }
+                try { string path = new Uri(e.Request.Uri).AbsolutePath; body = frame ? OpenFrame(store, path, out headers) : Open(store, path, out headers); }
                 catch (Exception ex) { Log.Write("A file of a widget", ex); }
                 e.Response = body != null ? web.Environment.CreateWebResourceResponse(body, 200, "OK", headers)
                     : web.Environment.CreateWebResourceResponse(null, 404, "Not found", "Content-Security-Policy: default-src 'none'");
             };
+        }
+
+        /// <summary>The page of Arkuzo around a widget. It has a host for itself: the code of a widget can give its page any other address of its own host.</summary>
+        internal static Stream OpenFrame(WallpaperStore store, string path, out string headers)
+        {
+            headers = null;
+            OwnWidget shown = store.FindOwnWidget(path.TrimStart('/'));
+            if (shown == null) return null;
+            headers = "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src " + Root + shown.Id + "/";
+            return new MemoryStream(Encoding.UTF8.GetBytes("<!DOCTYPE html><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style>" +
+                "<iframe sandbox=\"allow-scripts\" referrerpolicy=\"no-referrer\" src=\"" + Root + shown.Id + "/" + Uri.EscapeUriString(shown.Entry).Replace("\"", "%22") + "?v=" + unchecked((ulong)shown.Stamp).ToString("x") + "\"></iframe>" +
+                "<script>const inner=document.querySelector('iframe').contentWindow,app=window.chrome&&chrome.webview;addEventListener('message',e=>{const d=e.data,direct=d&&d.type==='direct';" +
+                // What is "direct" is between the widget and Arkuzo (WidgetFullAccess.cs). The theme around this page neither gets it nor gets it through.
+                "if(e.source===parent){if(!direct)inner.postMessage(d,'*')}else if(e.source===inner){if(!direct)parent.postMessage(d,'*');else if(app)app.postMessage(d)}});" +
+                "if(app)app.addEventListener('message',e=>inner.postMessage({type:'direct',answer:e.data},'*'))</script>"));
         }
 
         internal static Stream Open(WallpaperStore store, string path, out string headers)
@@ -570,14 +598,6 @@ namespace Arkuzo
             {
                 folder = Path.Combine(store.AppDir, "ui", "widgets");
                 policy = "default-src 'none'";
-                OwnWidget shown = store.FindOwnWidget(parts[1]);
-                if (shown != null)
-                {
-                    headers = "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src " + Root + shown.Id + "/";
-                    return new MemoryStream(Encoding.UTF8.GetBytes("<!DOCTYPE html><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;width:100%;height:100%;border:0}</style>" +
-                        "<iframe sandbox=\"allow-scripts\" referrerpolicy=\"no-referrer\" src=\"/" + shown.Id + "/" + Uri.EscapeUriString(shown.Entry).Replace("\"", "%22") + "?v=" + unchecked((ulong)shown.Stamp).ToString("x") + "\"></iframe>" +
-                        "<script>const inner=document.querySelector('iframe').contentWindow;addEventListener('message',e=>{if(e.source===parent)inner.postMessage(e.data,'*');else if(e.source===inner)parent.postMessage(e.data,'*')})</script>"));
-                }
                 string[] own = parts[1].Split('/');
                 OwnWidget asks = own.Length == 2 ? store.WidgetByToken(own[0]) : null;
                 if (asks != null)
@@ -732,6 +752,11 @@ namespace Arkuzo
                 else if (type == "setOwnWidgetInternet")
                 {
                     _store.AllowInternet(w, Convert.ToBoolean(msg["value"]));
+                    ShowOwnWidgets();
+                }
+                else if (type == "setOwnWidgetFull")
+                {
+                    _store.AllowAll(w, Convert.ToBoolean(msg["value"]));
                     ShowOwnWidgets();
                 }
                 else if (type == "deleteOwnWidget")

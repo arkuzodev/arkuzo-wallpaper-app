@@ -2,7 +2,7 @@
    theme does; this file adds what only a widget needs: the look of the other widgets, and standing still while nobody can see it. */
 (function () {
   'use strict';
-  if (location.hostname !== 'widgets.arkuzo.local' || location.pathname.startsWith('/-/')) return;
+  if (location.hostname !== 'widgets.arkuzo.local') return;
   var paused = false, held = [], look = {}, lookListeners = [], saved, savedListeners = [], saving = 0,
     apps, appListeners = [], calendar, calendarListeners = [], dates = '', datesRead = '';
 
@@ -59,6 +59,57 @@
     if (apps) fn(apps);
   };
   window.arkuzo.open = function (id) { parent.postMessage({ type: 'ownWidgetOpen', id: String(id) }, '*'); };
+
+  // Files, commands and helpers, with "fullAccess" and the right to it (src/WidgetFullAccess.cs). The page of
+  // Arkuzo around this one hands them on past the theme, which must neither see nor make them up.
+  var around = location.ancestorOrigins, calls = {}, lastCall = 0,
+    direct = around.length === 2 && around[0] === 'https://widget-frame.arkuzo.local' && around[1] !== 'https://ui.arkuzo.local';      // in the window of Arkuzo a widget is only a picture
+  function toArkuzo(message) { message.type = 'direct'; parent.postMessage(message, '*'); }
+  function ask(message, hear) {
+    message.call = ++lastCall;
+    var answer = new Promise(function (resolve, reject) {
+      if (!direct) return reject(new Error('This works on the desktop only.'));
+      calls[message.call] = function (a) {
+        if (hear && hear(a, resolve)) return;
+        delete calls[message.call];
+        if (a.error !== undefined) reject(new Error(a.error)); else if (!hear) resolve(a.value);
+      };
+      toArkuzo(message);
+    });
+    answer.call = message.call;
+    return answer;
+  }
+  // With "audio": what themes get, but not through the page of the theme.
+  var hearing = [];
+  window.arkuzo.onAudio = function (fn) {
+    if (typeof fn !== 'function') return;
+    if (hearing.push(fn) === 1) ask({ act: 'audio' }).catch(function (e) { if (direct) console.error(e); });
+  };
+  window.arkuzo.files = {
+    read: function (path, options) { return ask({ act: 'read', path: String(path), base64: !!(options && options.base64) }); },
+    write: function (path, text, options) { return ask({ act: 'write', path: String(path), text: String(text), base64: !!(options && options.base64), append: !!(options && options.append) }); },
+    list: function (path) { return ask({ act: 'list', path: String(path || '.') }); }
+  };
+  window.arkuzo.start = function (target) { return ask({ act: 'start', target: String(target) }); };
+  // Resolves with { code, out, err }. With onOutput(text, isError) the text comes while it runs instead.
+  window.arkuzo.run = function (program, args, options) {
+    options = options || {};
+    var out = '', err = '', run = ask({ act: 'run', program: String(program), args: (args || []).map(String), cwd: String(options.cwd || '') }, function (a, resolve) {
+      if (a.error !== undefined) return false;
+      if (a.code !== undefined) { resolve({ code: a.code, out: out, err: err }); return false; }
+      var text = a.out !== undefined ? a.out : a.err;
+      if (options.onOutput) options.onOutput(text, a.out === undefined);
+      else if (a.out !== undefined) out += text;
+      else err += text;
+      return true;
+    });
+    function tell(message) { if (calls[run.call]) { message.call = run.call; toArkuzo(message); } }
+    run.send = function (text) { tell({ act: 'input', text: String(text) }); };
+    run.end = function () { tell({ act: 'input', text: '', end: true }); };
+    run.stop = function () { tell({ act: 'stop' }); };
+    if (options.input !== undefined) { run.send(options.input); run.end(); }
+    return run;
+  };
 
   // The calendars the user connected. Reading them is the work of calendar.js, which is only loaded for widgets that ask.
   window.arkuzo.onCalendar = function (fn) {
@@ -143,6 +194,12 @@
   });
   addEventListener('message', function (e) {
     if (e.source !== parent || !e.data) return;
+    if (e.data.type === 'direct') {
+      var answer = direct && e.data.answer;
+      if (answer && answer.audio) hearing.forEach(function (fn) { fn(answer.audio); });
+      else if (answer && calls[answer.call]) calls[answer.call](answer);
+      return;
+    }
     if (e.data.type === 'saved' && saved === undefined) {
       saved = e.data.json;
       savedListeners.forEach(tellSaved);

@@ -20,7 +20,7 @@ namespace Arkuzo
 
         // Requests cannot be filtered for these, so limited pages (host "wp-") do not get them at all. Nor do the frames inside them:
         // the outermost page decides, and a frame that cannot tell which one that is counts as limited.
-        public const string Script = "if(location.hostname==='widgets.arkuzo.local'||!/^https:\\/\\/(web-[0-9a-f]+\\.)?arkuzo\\.local$/.test([].slice.call(location.ancestorOrigins).pop()||self.origin)){['WebSocket','WebTransport','RTCPeerConnection','webkitRTCPeerConnection']" +
+        public const string Script = "if(location.hostname==='widgets.arkuzo.local'||!/^https:\\/\\/(web-[0-9a-f]+\\.)?arkuzo\\.local$/.test([].slice.call(location.ancestorOrigins).pop()||self.origin)){['WebTransport','RTCPeerConnection','webkitRTCPeerConnection'].concat(location.hostname==='widgets.arkuzo.local'?[]:'WebSocket')" +       // the policy of a widget (OwnWidgetPages) covers sockets
             ".forEach(function(n){try{Object.defineProperty(window,n,{value:undefined})}catch(e){}})}";
 
         public static bool IsImported(WallpaperItem item)

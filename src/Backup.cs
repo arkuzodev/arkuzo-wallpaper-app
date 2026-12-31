@@ -241,7 +241,9 @@ namespace Arkuzo
                 foreach (string folder in Directory.GetDirectories(source))
                 {
                     string target = Path.Combine(kind[1], Path.GetFileName(folder));
-                    if (!Directory.Exists(target)) Directory.Move(folder, target);      // the installed one may be newer
+                    if (Directory.Exists(target)) continue;      // the installed one may be newer
+                    if (kind[0] == "widgets") TakeFullAccess(Path.GetFileName(folder));
+                    Directory.Move(folder, target);
                 }
             }
 

@@ -143,7 +143,7 @@ namespace Arkuzo
                 "await t('fetch',async()=>{await fetch(at(2)+'fetch',{mode:'no-cors'});return 'out'});" +
                 "await t('beacon',async()=>{navigator.sendBeacon(at(3)+'beacon','x');return 'sent'});" +
                 "await t('image',()=>new Promise((a,b)=>{const i=new Image();i.onload=()=>a('out');i.onerror=b;i.src=at(4)+'image'}));" +
-                "await t('socket',async()=>{new WebSocket(at(5).replace('http','ws'));return 'out'});" +
+                "await t('socket',()=>new Promise((a,b)=>{const s=new WebSocket(at(5).replace('http','ws'));s.onopen=()=>a('out');s.onerror=b}));" +
                 "await t('rtc',async()=>{new RTCPeerConnection();return 'out'});" +
                 "await t('worker',()=>new Promise((a,b)=>{const w=new Worker(URL.createObjectURL(new Blob([`fetch('${at(6)}worker',{mode:'no-cors'}).then(()=>postMessage('out'),()=>postMessage('blocked'))`])));w.onmessage=e=>a(e.data);w.onerror=b;setTimeout(b,1500)}));" +
                 "await t('page',async()=>parent.document.title);" +
@@ -214,7 +214,7 @@ namespace Arkuzo
         private static async Task FirstVersion(string app, string root)
         {
             // A built-in theme is at arkuzo.local, where every frame once waited 2 seconds for the network.
-            await Js("window.t9=0;(()=>{const f=document.createElement('iframe'),a=performance.now();f.onload=()=>{t9=performance.now()-a;f.remove()};f.src='" + OwnWidgetPages.Root + "-/moon';document.body.append(f)})()");
+            await Js("window.t9=0;(()=>{const f=document.createElement('iframe'),a=performance.now();f.onload=()=>{t9=performance.now()-a;f.remove()};f.src='" + OwnWidgetPages.FrameRoot + "moon';document.body.append(f)})()");
             await Until("t9");
             Check("a widget is there at once (" + await Js("location.hostname+' '+Math.round(t9)") + " ms)", "true", await Js("location.hostname==='arkuzo.local'&&t9<1000"));
 

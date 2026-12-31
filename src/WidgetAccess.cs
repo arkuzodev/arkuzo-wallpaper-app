@@ -23,6 +23,7 @@ namespace Arkuzo
     {
         public List<WidgetApp> Apps = new List<WidgetApp>();
         public List<WidgetCalendar> Calendars = new List<WidgetCalendar>();
+        public bool Full;       // files, commands and helpers (WidgetFullAccess.cs)
     }
 
     // The programs a widget may start and the calendars it may read. Not kept with the other widget settings: those go to the page of
@@ -120,6 +121,7 @@ namespace Arkuzo
 
         private void DescribeAccess(OwnWidget w, Dictionary<string, object> d)
         {
+            if (w.FullAccess) d["full"] = RightsOf(w).Full;
             if (w.Apps)
             {
                 List<object> apps = new List<object>();

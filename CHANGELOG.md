@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.18.0] - 2026-12-31 (Beta)
+- Custom widgets can get full access to this PC: read and write files at any time, run commands and helper programs of their own, open files, programs and addresses, all without a click. A widget asks for it with `"fullAccess": true` in its widget.json, and you allow it on the Widgets page
+- "Full rights for widgets" (Settings, AI access) now includes this for the widgets AIs make. Because it means more than before, it is off after the update and has to be switched on again. AIs can only use it while Arkuzo listens on 127.0.0.1
+- They can also talk to programs on this PC over `127.0.0.1`, by request or WebSocket
+- Custom widgets can move to the music: `"audio": true` and `arkuzo.onAudio`
+- Programs of widgets never run as administrator and end with the widget. A widget that is replaced by an imported one has to be allowed again, and themes cannot use the rights of a widget
+- The guide for AIs explains files, commands and helpers with examples, and AIs can send helper scripts along (.ps1, .py, .cmd and others)
+
 ## [1.17.4] - 2026-12-31 (Beta)
 - Launcher: icons and names are no longer cut off in a small widget. The icons get smaller first, then the names go, and only whole rows are shown. Updates never change widgets you have added, so delete yours and add it again to get this
 

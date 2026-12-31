@@ -1146,6 +1146,19 @@
     }
     showRows();
     showOwnRows = showRows;
+    if (w.full !== undefined) {
+      var all = document.createElement('div');
+      all.className = 'opt-toggle-row';
+      all.innerHTML = '<span class="opt-label" data-icon="shield">Full access to this PC</span><button type="button" class="toggle" role="switch" aria-label="Full access to this PC"><span class="toggle-knob"></span></button>';
+      syncToggle(all.lastChild, w.full);
+      all.lastChild.addEventListener('click', function () {
+        w.full = !w.full;
+        syncToggle(all.lastChild, w.full);
+        send({ type: 'setOwnWidgetFull', id: w.id, value: w.full });
+      });
+      parent.appendChild(all);
+      note('This widget may then read, change and delete your files and start any program, at any time and without a click. Only allow it if you trust where it comes from.');
+    }
     if (w.sites.length) {
       var row = document.createElement('div');
       row.className = 'opt-toggle-row';

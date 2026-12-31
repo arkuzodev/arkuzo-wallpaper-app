@@ -312,6 +312,11 @@ with sync_playwright() as pw:
     secret.press('Enter')
     assert sent('calendarOwnWidget') == [dict(type='calendarOwnWidget', id='alarm', add='https://example.com/a.ics')]
     form.locator('.acc-help summary').click()
+    assert not form.get_by_role('switch', name='Full access to this PC').count()
+    own.update(full=False)
+    show(ownWidgets=[own], overlay=dict(showOwn_alarm=True))
+    form.get_by_role('switch', name='Full access to this PC').click()
+    assert sent('setOwnWidgetFull') == [dict(type='setOwnWidgetFull', id='alarm', value=True)]
     if len(sys.argv) > 1: page.screenshot(path=sys.argv[1])
 
     # AI access: off shows only the switch; on, the address is chosen from a list and the key only leaves by copying.

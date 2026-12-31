@@ -4,7 +4,7 @@ For AIs. This is what the `guide` tool returns. The heart of it is making widget
 
 ## Make a widget of your own
 
-If a web page can do it, a widget nearly always can: timers, trackers, lists, boards to sort, counters, charts, prices, news, dashboards, drawing, small games, animated things. It can be clicked, dragged, scrolled and typed into, remembers what the user did, can go online, start programs and show calendars. Do not say something is impossible before you have read "What does not work".
+If a web page can do it, a widget nearly always can: timers, trackers, lists, boards to sort, counters, charts, prices, news, dashboards, drawing, small games, animated things. It can be clicked, dragged, scrolled and typed into, remembers what the user did, can go online, start programs and show calendars. With full access it reads and writes files and runs commands and helper programs you write for it, so it can do what any program can. Do not say something is impossible before you have read "What does not work".
 
 1. `get_state`: which look the user has, and whether `full_rights_for_widgets` is on.
 2. `write_widget` with an `id` and `files`. Two files are enough: widget.json and index.html. It is on the desktop at once.
@@ -94,6 +94,8 @@ index.html
 | `"internet": ["api.example.com"]` | `fetch` and pictures from exactly these sites | the right to go online, see Rights |
 | `"apps": true` | `arkuzo.onApps(fn)`, `arkuzo.open(id)` right after a click | programs, `set_widget_access` with `add_programs` |
 | `"calendar": true` | `arkuzo.onCalendar(fn)` | a calendar, `set_widget_access` with `add_calendar` |
+| `"audio": true` | `arkuzo.onAudio(fn)`: `{ active, level, bass, mid, treble, beat, bands }` of the music, many times a second, 16 `bands` from 0 to 1 | nothing |
+| `"fullAccess": true` | `arkuzo.files`, `arkuzo.run`, `arkuzo.start`: files, commands, helpers of its own, without a click | full access, see Rights |
 
 At the start the page always gets things in this order: the look, `onSaved` (with `null` the first time), one `load` for each option, then programs, calendars and PC readings. So by the first `load` you know what was saved. Do not save before `onSaved` was called.
 
@@ -155,19 +157,54 @@ function chart(values) {      // <svg id="line" viewBox="0 0 100 40" preserveAsp
 
 Move something all the time, such as a game on a `<canvas>`: run `requestAnimationFrame` only while something moves, and stop it afterwards. A widget that always repaints costs power all day.
 
+### Files, commands and helpers
+
+With `"fullAccess": true` a widget works like a program of the user. Everything returns a promise and fails with a readable error, so use `try` and show what went wrong.
+
+```js
+const files = arkuzo.files;
+await files.write('log.txt', 'one line\n', { append: true });       // a plain name lies in the widget's own folder for files
+const text = await files.read('~/Documents/todo.txt');              // ~ and %APPDATA% work, full paths too
+const list = await files.list('~/Downloads');                       // [{ name, path, folder, size, changed }]
+await files.write('C:/pictures/a.png', base64, { base64: true });   // read(path, { base64: true }) for bytes
+
+const r = await arkuzo.run('git', ['-C', folder, 'status', '--short']);   // { code, out, err }
+const s = await arkuzo.run('helper.ps1', ['-Days', '7'], { input: text });
+arkuzo.start('https://example.com');                                // opens it like a double click: file, folder, program or address
+```
+
+A helper that comes with the widget: send `helper.ps1`, `helper.py` or `helper.js` along in `files` of `write_widget` and name it in `run`. PowerShell is on every PC; `.py` and `.js` need Python and Node.js, so check with `run('python', ['--version'])` first. One that stays and talks to the page:
+
+```js
+const watch = arkuzo.run('watch.ps1', [], { onOutput: (text, isError) => add(text) });
+watch.send('refresh\n');     // its standard input; watch.end() closes it, watch.stop() ends it
+watch.then(r => show('ended with ' + r.code));
+```
+
+- Start a `.ps1` with `[Console]::InputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)` and read its input with `[Console]::In.ReadToEnd()` or `.ReadLine()`, or ä and € arrive broken.
+- `onOutput` gets pieces, not lines: collect them and split at `\n`.
+- A program that runs already: `fetch("http://127.0.0.1:8123/...")` and `new WebSocket("ws://127.0.0.1:8123")` work on any port. A web server has to answer with `Access-Control-Allow-Origin: *`, and it sees the origin `null`. Any web page can call such a server, so let it ask for a secret. For a helper of your own, `run` with `send` and `onOutput` is simpler and needs no port.
+- For `cmd` commands: `run('cmd', ['/d', '/c', 'dir'])`. Arguments go in a list, never glued into one string.
+- Keep arguments short, together below 1000 characters. Longer text goes into `input`.
+- Programs have no window, the rights of the user, never those of an administrator, and end with the widget. Use `arkuzo.start` for what the user should see or what should stay open. At most 16 at a time, files up to 32 MB.
+- A helper goes on while the wallpaper is covered. Let it wait for something instead of looking all the time.
+- Show what comes from files and programs with `textContent`. With `innerHTML`, a file from a stranger could run commands.
+- Do not build commands or paths from options or from what `onSaved` gives: these pass through the page of the theme, which could change them. Keep important settings in a file of your own.
+- Delete or overwrite files of the user only when that is what they asked for.
+
 ## Rights
 
 `full_rights_for_widgets` is a switch only the user can turn on: Arkuzo, Settings, AI access, "Full rights for widgets".
 
-- **On:** a widget you write may use the sites its widget.json names at once, and `set_widget_access` and `list_programs` work.
-- **Off:** you can still write any widget, also interactive ones that save data. Only internet, programs and calendars are then allowed by the user, on the Widgets page. Say so, and go on with the rest.
+- **On:** a widget you write gets what its widget.json asks for at once: the sites under `internet`, and everything with `fullAccess`. `set_widget_access` and `list_programs` work. Full access needs Arkuzo to listen on 127.0.0.1, which it does unless the user picked another address.
+- **Off:** you can still write any widget, also interactive ones that save data. Only full access, internet, programs and calendars are then allowed by the user, on the Widgets page. Say so, and go on with the rest.
 
 ## What does not work
 
 - In a widget: `<select>` and date fields (their menu does not open; use buttons, or an option in widget.json), `draggable` (use pointer events), `localStorage` (use `arkuzo.save`), `alert`, the right mouse button, keys other than typing in a field, scripts and fonts from sites it may not use.
-- Reading files of the PC, running commands, changing events in a connected calendar.
+- Reading files and running commands without `"fullAccess": true`. Changing events in a connected calendar.
 - `write_widget` takes text files only. Draw pictures as SVG or on a canvas.
-- Starting a program by yourself: the user clicks it. Giving Arkuzo administrator rights or installing its updates.
+- `arkuzo.open` without a click; `arkuzo.start` with full access does not need one. Giving Arkuzo administrator rights or installing its updates.
 
 ## When something is wrong
 

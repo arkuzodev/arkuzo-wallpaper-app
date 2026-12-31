@@ -55,7 +55,7 @@ namespace Arkuzo
         private static string Get(WallpaperStore s, string path)
         {
             string headers;
-            using (Stream body = OwnWidgetPages.Open(s, path, out headers)) return body == null ? null : headers + "\n" + new StreamReader(body).ReadToEnd();
+            using (Stream body = path.StartsWith("frame/") ? OwnWidgetPages.OpenFrame(s, path.Substring(5), out headers) : OwnWidgetPages.Open(s, path, out headers)) return body == null ? null : headers + "\n" + new StreamReader(body).ReadToEnd();
         }
 
         private static string Fails(Action a)
@@ -115,7 +115,7 @@ namespace Arkuzo
             Check("a new version that wants more has to ask again", false, s.WidgetMayGoOnline(w));
             foreach (string path in new[] { "/train-times/../one/index.html", "/train-times/..%5C..%5Cconfig.json", "/train-times/C:%5CWindows%5Cwin.ini", "/-/..%2F..%2Findex.html", "/-/themes.css", "/nothing/index.html", "/train-times/" })
                 Check("not " + path, null, Get(s, path));
-            Check("the frame around it only shows this widget", true, Get(s, "/-/one").Contains("frame-src https://widgets.arkuzo.local/one/\n"));
+            Check("the frame around it only shows this widget", true, Get(s, "frame/one").Contains("frame-src https://widgets.arkuzo.local/one/\n"));
 
             // ---------- profiles ----------
             s.SaveProfile("With");

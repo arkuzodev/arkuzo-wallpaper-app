@@ -1179,6 +1179,7 @@ namespace Arkuzo
             foreach (OwnWidget w in _store.OwnWidgets) if (w.Pc && _store.IsWidgetOn(w.Key)) pc = gpu = true;
             _telemetry.SetWanted(pc, gpu, agents);
             _telemetry.SetPaused(_host.IsPaused || !(pc || gpu || agents));
+            SyncAudioCaptureState();
         }
 
         private async void StartStartupUpdateCheck()

@@ -80,7 +80,7 @@ namespace Arkuzo
             if (msg.TryGetValue("address", out v)) _mcpSettings.Address = Convert.ToString(v);
             int port;
             if (msg.TryGetValue("port", out v) && int.TryParse(Convert.ToString(v), out port) && port >= 1024 && port <= 65535) _mcpSettings.Port = port;
-            if (msg.TryGetValue("widgetRights", out v)) _mcpSettings.WidgetRights = Convert.ToBoolean(v);
+            if (msg.TryGetValue("widgetRights", out v)) _mcpSettings.WidgetsMayDoAll = Convert.ToBoolean(v);
             if (msg.TryGetValue("newKey", out v)) _mcpSettings.Key = McpSettings.NewKey();
             _mcpSettings.Save(McpFile);
             SyncMcp(true);
@@ -100,7 +100,7 @@ namespace Arkuzo
             if (!listed) addresses.Add(new Dictionary<string, object> { { "address", _mcpSettings.Address }, { "network", "" } });
             return new Dictionary<string, object>
             {
-                { "enabled", _mcpSettings.Enabled }, { "widgetRights", _mcpSettings.WidgetRights }, { "address", _mcpSettings.Address }, { "port", _mcpSettings.Port }, { "key", _mcpSettings.Key },
+                { "enabled", _mcpSettings.Enabled }, { "widgetRights", _mcpSettings.WidgetsMayDoAll }, { "address", _mcpSettings.Address }, { "port", _mcpSettings.Port }, { "key", _mcpSettings.Key },
                 { "addresses", addresses }, { "running", _mcp != null && _mcp.Running }, { "error", _mcpError }
             };
         }
@@ -114,7 +114,7 @@ namespace Arkuzo
         // ---------- the tools ----------
         // Apps cut long texts, some after 1000 characters, and an AI never learns what stood behind. So these stay short (McpE2E checks it) and the guide tells the rest.
         private const string McpInstructions = "Arkuzo shows animated wallpapers and interactive widgets on the Windows desktop. "
-            + "You can make widgets of your own with write_widget: anything a small web page can do, such as trackers, timers, charts, boards or games, that can be clicked, dragged and typed into, save data, go online, start programs and show calendars. "
+            + "You can make widgets of your own with write_widget: trackers, timers, charts, boards, games, anything a web page can do and more: they save data, go online, start programs, show calendars, and with \"fullAccess\":true read and write files and run commands and helpers you write. "
             + "Call guide first: it has a complete example, building blocks and design rules, and recipes for the ready-made calendar, notes and launcher. "
             + "get_state shows what is there now and whether full_rights_for_widgets is on; only the user can turn that on (Settings, AI access). "
             + "Displays are called \"Display 1\", \"Display 2\". Places and sizes are shares of a display: 0 is the left or upper edge, 1 the right or lower one. Look at the result with take_screenshot. "
@@ -250,8 +250,8 @@ namespace Arkuzo
                 "*widget", Words("The key from list_widgets, for example clock."), "on", Switch("Show it."), "display", display, "x", Number("Left edge as a share of the display width.", 0, 1), "y", Number("Upper edge as a share of the display height.", 0, 1),
                 "scale", Number("Size, 1 is normal.", .55, 1.8), "stretch_width", Number("Width as a multiple of the normal width, 0 for the usual shape.", 0, 6), "stretch_height", Number("Height as a multiple of the normal width, 0 for the usual shape.", 0, 6),
                 "options", Any("Option id and new value, see list_widgets."));
-            Tool("set_widget_access", "Set what a widget may use", "Lets a widget the user added reach the internet, start programs or show calendars, or takes that away. Works only while full_rights_for_widgets is on in get_state. The widget.json has to ask for it with \"internet\", \"apps\" or \"calendar\"; the ready-made launcher and calendar do. A program starts when the user clicks it in the widget, never by itself. Only do what the user asked for.", delegate(Dictionary<string, object> a) { return SetWidgetAccess(a); },
-                "*widget", Words("The key or id from list_widgets."), "internet", Switch("Allow the sites its widget.json names."),
+            Tool("set_widget_access", "Set what a widget may use", "Lets a widget the user added do everything (full_access: files, commands, helpers of its own), reach the internet, start programs or show calendars, or takes that away. Works only while full_rights_for_widgets is on in get_state. The widget.json has to ask for it with \"fullAccess\", \"internet\", \"apps\" or \"calendar\"; the ready-made launcher and calendar do. Without full_access a program starts only when the user clicks it in the widget. Only do what the user asked for.", delegate(Dictionary<string, object> a) { return SetWidgetAccess(a); },
+                "*widget", Words("The key or id from list_widgets."), "full_access", Switch("Read and write files, run commands and helpers of its own, without a click."), "internet", Switch("Allow the sites its widget.json names."),
                 "add_programs", WordList("Names from list_programs, or full paths of .exe, .lnk or .url files on this PC."), "remove_programs", WordList("Names as list_widgets shows them."),
                 "add_calendar", Words("The secret iCal address of a calendar, only if the user gave it to you for this. It cannot be read again."), "remove_calendar", Words("Name of a calendar, see list_widgets.")).Destructive = true;
             Tool("list_programs", "List programs", "Programs and games of the Start menu, for add_programs of set_widget_access. Works only while full_rights_for_widgets is on in get_state.", delegate(Dictionary<string, object> a) { return ProgramsForAi(Arg(a, "search", "")); }, "search", Words("Part of the name.")).ReadOnly = true;
@@ -329,9 +329,9 @@ namespace Arkuzo
             return _tools;
         }
 
-        private const string WriteWidgetHelp = "Creates or changes a widget of your own: a small web page on the desktop that can be clicked, dragged, typed into, save data, go online, start programs and show calendars. "
+        private const string WriteWidgetHelp = "Creates or changes a widget of your own: a small web page on the desktop that can be clicked, dragged, typed into, save data, go online, start programs and show calendars, and with \"fullAccess\":true read and write files and run commands and helper scripts you send along. "
             + "Call guide first: it has a complete example, design rules and building blocks, and with topic \"widgets\" every field and function. "
-            + "Needs widget.json ({\"name\",\"width\":280,\"height\":160,\"frame\":true,\"interactive\":true,\"options\":{}}, also \"pc\", \"internet\":[sites], \"apps\", \"calendar\") and index.html. "
+            + "Needs widget.json ({\"name\",\"width\":280,\"height\":160,\"frame\":true,\"interactive\":true,\"options\":{}}, also \"pc\", \"internet\":[sites], \"apps\", \"calendar\", \"fullAccess\") and index.html. "
             + "In the page: CSS variables --text, --muted, --accent and --font and no background or padding on body (the card has both), arkuzo.save(data) and arkuzo.onSaved(fn) instead of localStorage, no <select>. Look at the result with take_screenshot.";
 
         private static string Embedded(string name)
@@ -450,7 +450,7 @@ namespace Arkuzo
             return new Dictionary<string, object>
             {
                 { "version", AutoUpdater.CurrentVersion }, { "paused", _host.IsPaused }, { "paused_by_user", _host.ManuallyPaused }, { "displays", displays }, { "widgets_on", on }, { "widget_look", LookForAi() },
-                { "widget_profiles", profiles }, { "current_profile", current }, { "rotation", rotation }, { "favorites", _store.Favorites }, { "full_rights_for_widgets", _mcpSettings.WidgetRights }, { "how_to", "Call guide to learn how to make widgets of your own and everything else." }, { "settings", SettingsForAi() }
+                { "widget_profiles", profiles }, { "current_profile", current }, { "rotation", rotation }, { "favorites", _store.Favorites }, { "full_rights_for_widgets", _mcpSettings.WidgetsMayDoAll }, { "how_to", "Call guide to learn how to make widgets of your own and everything else." }, { "settings", SettingsForAi() }
             };
         }
 
@@ -633,6 +633,7 @@ namespace Arkuzo
                 d["description"] = own.Description;
                 d["added_by_user"] = true;
                 if (own.Sites.Count > 0) { d["internet"] = own.Sites; d["internet_allowed"] = _store.WidgetMayGoOnline(own); }
+                if (own.FullAccess) d["full_access_allowed"] = _store.WidgetMayDoAll(own);
                 if (own.Apps) d["programs"] = _store.RightsOf(own).Apps.ConvertAll<string>(delegate(WidgetApp p) { return p.Name; });
                 if (own.Calendar) d["calendars"] = _store.RightsOf(own).Calendars.ConvertAll<object>(delegate(WidgetCalendar c) { return new Dictionary<string, object> { { "name", CalendarFeed.NameOf(c) }, { "problem", CalendarFeed.ErrorOf(c) } }; });
             }
@@ -697,14 +698,19 @@ namespace Arkuzo
             try { w = _store.WriteWidget(Arg(a, "id", ""), files); }
             catch (InvalidDataException ex) { throw new McpError(ex.Message); }
             // With the switch on, what an AI writes works at once. Without, the user allows it on the Widgets page.
-            if (_mcpSettings.WidgetRights && w.Sites.Count > 0) _store.AllowInternet(w, true);
+            if (_mcpSettings.WidgetsMayDoAll && w.Sites.Count > 0) _store.AllowInternet(w, true);
+            // Full access is for the code the user or a trusted AI put there, so it goes when another one changes it.
+            _store.AllowAll(w, _mcpSettings.WidgetsMayDoAll && OnlyThisPc);
             ShowOwnWidgets();
             return await Settled(w.Key);
         }
 
+        // On other addresses the key crosses the network unencrypted. Whoever reads it there must not be able to run programs here.
+        private bool OnlyThisPc { get { return _mcpSettings.Address == "127.0.0.1"; } }
+
         private void NeedWidgetRights()
         {
-            if (!_mcpSettings.WidgetRights) throw new McpError("The user has not allowed this. They can switch on \"Full rights for widgets\" in Arkuzo under Settings, AI access, or set it themselves on the Widgets page.");
+            if (!_mcpSettings.WidgetsMayDoAll) throw new McpError("The user has not allowed this. They can switch on \"Full rights for widgets\" in Arkuzo under Settings, AI access, or set it themselves on the Widgets page.");
         }
 
         private object ProgramsForAi(string search)
@@ -725,6 +731,12 @@ namespace Arkuzo
                 {
                     if (w.Sites.Count == 0) throw new McpError("This widget names no sites. Put them into \"internet\" in its widget.json first.");
                     _store.AllowInternet(w, (bool)v);
+                }
+                if (a.TryGetValue("full_access", out v))
+                {
+                    if (!w.FullAccess) throw new McpError("This widget does not ask for it. Put \"fullAccess\": true into its widget.json first.");
+                    if ((bool)v && !OnlyThisPc) throw new McpError("AIs can give full access only while Arkuzo listens on 127.0.0.1. The user can allow it on the Widgets page.");
+                    _store.AllowAll(w, (bool)v);
                 }
                 if (a.TryGetValue("remove_programs", out v)) foreach (object n in (IEnumerable)v) _store.RightsOf(w).Apps.RemoveAll(delegate(WidgetApp p) { return string.Equals(p.Name, Convert.ToString(n), StringComparison.OrdinalIgnoreCase); });
                 if (a.TryGetValue("add_programs", out v)) foreach (object n in (IEnumerable)v) _store.AddApp(w, Convert.ToString(n));

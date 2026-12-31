@@ -287,7 +287,7 @@ Click **Add a widget** on the Widgets page to add one from a .zip file or folder
 
 AI apps that speak MCP, such as Claude Code or Cursor, can control Arkuzo: change and install themes, set their options, arrange widgets, write new ones and look at the result. Switch it on under **Settings**, choose the address, and paste the copied prompt into your AI app: it connects itself.
 
-It is off until you switch it on, answers only this PC unless you choose another address, and every app needs the key. An AI cannot give administrator rights or install updates, and it can allow a widget the internet, programs or calendars only while **Full rights for widgets** is on.
+It is off until you switch it on, answers only this PC unless you choose another address, and every app needs the key. An AI cannot give administrator rights or install updates, and it can give a widget rights only while **Full rights for widgets** is on. With that, widgets the AI makes may do everything you can do on this PC: read, change and delete files, run programs, use the internet and your calendars. Only turn it on if you trust the AI.
 
 ## Install
 

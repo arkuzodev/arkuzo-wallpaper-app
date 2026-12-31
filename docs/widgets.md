@@ -37,6 +37,8 @@ A widget is a folder with a `widget.json` and a web page. Arkuzo puts it on the 
 | `frame` | `true` puts the widget in the card of the look the user chose, which has its own background and about 16 pixels of space inside. `false` leaves it free on the wallpaper. |
 | `pc` | `true` if it needs the PC readings. |
 | `interactive` | `true` lets clicks, drags and the mouse wheel through to the page. See [Clicks and drags](#clicks-and-drags). |
+| `audio` | `true`: `arkuzo.onAudio(fn)` gets `{ active, level, bass, mid, treble, beat, bands, wave }` of what the PC plays, with 16 bands. |
+| `fullAccess` | `true`: files, commands and helpers of its own, see [Full access](#full-access). The user has to allow it. |
 | `internet` | The sites it loads from: `"api.example.com"`, `"*.example.com"`, or `"*"` for any. The user has to allow it once. |
 | `apps` | `true` if it starts programs the user picks. See [Programs](#programs). |
 | `calendar` | `true` if it shows the calendars the user connects. See [Calendars](#calendars). |
@@ -142,12 +144,33 @@ arkuzo.onCalendar(cal => {
 
 The events pass through the page of the theme, as what you save does: a theme could read them, so the user should only use themes from people they trust while calendars are connected. A widget with `internet` could send away what it sees here, so ask for only one of the two if you can.
 
+## Full access
+
+With `"fullAccess": true`, and once the user has allowed it on the Widgets page, a widget may do what the user may: read, change and delete files and run any program, at any time and without a click. An AI can allow it while "Full rights for widgets" is on.
+
+```js
+await arkuzo.files.read(path);                     // text; read(path, { base64: true }) for bytes
+await arkuzo.files.write(path, text);              // makes missing folders; { append: true }, { base64: true }
+await arkuzo.files.list(path);                     // [{ name, path, folder, size, changed }]
+await arkuzo.run('helper.ps1', ['a', 'b']);        // { code, out, err }; options: input, cwd, onOutput(text, isError)
+await arkuzo.start('C:/notes.txt');                // like a double click; also folders, programs and addresses
+```
+
+- **Paths:** a plain name lies in `%LOCALAPPDATA%\Arkuzo\widget-files\<widget>`, which goes to the Recycle Bin with the widget. `~`, `%APPDATA%` and full paths work. Files up to 32 MB.
+- **Programs:** a file in the folder of the widget comes first, then what Windows finds under the name. `.ps1` runs in PowerShell, `.py` in Python, `.js` in Node.js, the last two if they are installed. Up to 16 at a time, arguments together below 1000 characters.
+- **While it runs:** `const p = arkuzo.run(...)` has `p.send(text)`, `p.end()` and `p.stop()`. Programs have no window and end when the widget is reloaded, switched off or deleted. What `arkuzo.start` opened stays.
+- **Programs on this PC:** `fetch` and `WebSocket` reach `127.0.0.1` and `localhost` on every port. A web server has to send `Access-Control-Allow-Origin: *`.
+- **Never as administrator,** even when Arkuzo runs as one.
+- **A copy from elsewhere asks again:** when a widget is replaced by an imported one, the user has to allow it anew.
+- **Everything can fail,** and then the promise is rejected with an `Error` that says why. In the window of Arkuzo, where widgets are only shown, it always is.
+- Show what you read with `textContent`, and do not build commands from options or from what you saved with `arkuzo.save`: a theme could change those.
+
 ## Good to know
 
 - **Timers, `requestAnimationFrame` and CSS animations stop** while the wallpaper is paused or covered. You do not have to do anything. Draw only when something changes: a widget that repaints all the time costs power all day.
 - **Without `"interactive": true`, a widget is for looking at.** Clicks on the desktop do not reach it.
 - **Everything has to be in the folder.** Scripts, fonts and pictures from other sites only load if the site is listed under `internet` and the user has allowed it.
-- **A widget runs on its own.** It cannot see the wallpaper, other widgets, Arkuzo or your files, and it has no `localStorage` (use `arkuzo.save`). It cannot open other pages or windows.
+- **A widget runs on its own.** It cannot see the wallpaper, other widgets, Arkuzo or, without `fullAccess`, your files, and it has no `localStorage` (use `arkuzo.save`). It cannot open other pages or windows.
 - **Updates leave widgets alone.** Arkuzo never writes into their folder on its own, and everything on this page stays as it is in later versions.
-- **Programs and calendars stay on this PC.** They are not part of a backup or a widget profile and have to be picked again on another one.
+- **Rights, programs and calendars stay on this PC.** They are not part of a backup or a widget profile and have to be picked again on another one.
 - Up to 24 added widgets, each up to 200 MB and 2000 files. They live in `%LOCALAPPDATA%\Arkuzo\widgets`.

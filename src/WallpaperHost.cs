@@ -71,6 +71,7 @@ namespace Arkuzo
             public bool Paused;
             public bool Ready;
             public bool Disposed;
+            public List<WidgetSession> Widgets = new List<WidgetSession>();
             public bool Limited;           // see ThemeAccess
             public TaskCompletionSource<bool> Covered;      // the page shows the picture of the theme that comes next
             public int ContentAsked;       // when the Widgets page last asked for what this display shows
@@ -171,7 +172,7 @@ namespace Arkuzo
         {
             CoreWebView2EnvironmentOptions opts = new CoreWebView2EnvironmentOptions();
             opts.AdditionalBrowserArguments =
-                "--host-resolver-rules=\"MAP arkuzo.local ~NOTFOUND\" " +      // else every frame in a built-in theme (added widgets) waits 2 s for the network to know this name
+                "--host-resolver-rules=\"MAP arkuzo.local ~NOTFOUND, MAP *.arkuzo.local ~NOTFOUND\" " +      // else every frame in a built-in theme (added widgets) waits 2 s for the network to know this name
                 "--disable-extensions --disable-background-networking --disable-sync " +
                 "--disable-component-update --disable-default-apps " +
                 "--disable-backgrounding-occluded-windows --disable-renderer-backgrounding " +
@@ -383,6 +384,7 @@ namespace Arkuzo
 
             await web.AddScriptToExecuteOnDocumentCreatedAsync(ThemeAccess.Script + BuildBridgeScript());
             await OwnWidgetPages.Prepare(web, _store, false);
+            surf.Widgets = WidgetSession.Watch(web, _store);
             if (!string.IsNullOrEmpty(_overlayJsCache))
             {
                 await web.AddScriptToExecuteOnDocumentCreatedAsync(_overlayJsCache);
@@ -416,6 +418,7 @@ namespace Arkuzo
         {
             if (s == null || s.Disposed) return;
             s.Disposed = true;
+            foreach (WidgetSession w in s.Widgets) w.End();      // a page that is closed as a whole does not tell its frames
             try
             {
                 if (s.Controller != null) s.Controller.Close();
@@ -623,7 +626,7 @@ namespace Arkuzo
 
   // A change is seen at once: the picture of the new theme lies over the old page, then over the new one until that has drawn.
   // A page that opens paused gets a moment below its picture, so that it stops with the light and weather of now.
-  var widget = location.hostname === 'widgets.arkuzo.local';      // the page of a user's widget: small, so it stops at once
+  var widget = /^widget(s|-frame)\.arkuzo\.local$/.test(location.hostname);      // the page of a user's widget: small, so it stops at once
   var cover = null, drawn = widget, pauseKnown = false, pauseDue = false, settling = 0, looks = document.createElement('canvas');
   function showCover(url) {
     var old = cover;
@@ -1148,6 +1151,7 @@ namespace Arkuzo
                     {
                         try { s.WebView.PostWebMessageAsJson(payload); } catch { }
                     }
+                    if (!s.Disposed && !s.Paused) foreach (WidgetSession w in s.Widgets) w.Hear(rawAudioJson);
                 }
             }
             catch { }

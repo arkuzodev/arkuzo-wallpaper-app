@@ -4,7 +4,7 @@
    free mouse-drag positioning, automatic resolution autofit, and bounds reporting. */
 (function () {
   'use strict';
-  if (window.__arkuzoOverlayMounted || location.hostname === 'widgets.arkuzo.local') return;
+  if (window.__arkuzoOverlayMounted || /^widget(s|-frame)\.arkuzo\.local$/.test(location.hostname)) return;
   window.__arkuzoOverlayMounted = true;
 
   var STYLE_SLUGS = {

@@ -149,9 +149,10 @@ namespace Arkuzo
         {
             get
             {
+                bool widget = _store.OwnWidgets.Exists(delegate(OwnWidget w) { return w.Audio && _store.IsWidgetOn(w.Key); });
                 foreach (MonitorSurface s in _surfaces.Values)
                 {
-                    if (!s.Disposed && !s.Paused && _store.NeedsSound(s.Item)) return true;
+                    if (!s.Disposed && !s.Paused && (widget || _store.NeedsSound(s.Item))) return true;
                 }
                 return false;
             }
