@@ -6,6 +6,8 @@ Copy-Item (Join-Path $root 'Microsoft.Web.WebView2.Core.dll'), (Join-Path $root 
 $refs = 'System', 'System.Core', 'System.Drawing', 'System.Device', 'System.Windows.Forms', 'System.Web.Extensions', 'System.Security',
   'System.IO.Compression', 'System.IO.Compression.FileSystem', 'System.Management' | ForEach-Object { "/reference:$_.dll" }
 $refs += @(
+  "/resource:$root\docs\ai-guide.md,ai-guide.md",
+  "/resource:$root\docs\widgets.md,widgets.md",
   "/reference:System.Runtime.dll",
   "/reference:System.Threading.Tasks.dll",
   "/reference:System.Runtime.InteropServices.WindowsRuntime.dll",

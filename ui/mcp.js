@@ -40,7 +40,7 @@
       'Add it to the MCP settings of the app you are running in, for all my projects, in the format this app uses. Keep the servers that are already there.\n\n' +
       'In Claude Code, run:\nclaude mcp add --scope user --transport http arkuzo ' + url() + ' --header "Authorization: Bearer ' + data.key + '"\n\n' +
       'Many other apps take this JSON:\n' + JSON.stringify({ mcpServers: { arkuzo: { type: 'http', url: url(), headers: { Authorization: 'Bearer ' + data.key } } } }, null, 2) + '\n\n' +
-      'Then check that it connects, and tell me if I have to restart the app or open a new chat. If you cannot change these settings yourself, tell me step by step what to do. ' +
+      'Then check that it connects, call its tool "guide" to learn what you can do for me, and tell me if I have to restart the app or open a new chat. If you cannot change these settings yourself, tell me step by step what to do. ' +
       'The key is a password: do not show it to anyone or put it into a project.';
   }
   var copy = document.getElementById('mcp-prompt'), label = copy.textContent;

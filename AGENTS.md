@@ -30,6 +30,10 @@ Never achieve lower resource usage by degrading visual quality. Achieve it throu
 - **They belong to the user.** No update, theme or clean-up writes into `%LOCALAPPDATA%\Arkuzo\widgets` or changes their `own_…` settings.
 - **What `docs/widgets.md` promises stays.** New fields and functions may be added, nothing is renamed, removed or drawn differently. `tests/widget-v1` is a widget from the first version and is never edited: when `tests/OwnWidgetsE2E.cs` fails on it, the change to the app is wrong. Built-in widgets never get a key that starts with `own_`.
 
+## AI Access (MCP)
+- **What AIs can do is written in `docs/ai-guide.md`**, which the `guide` tool returns. Change it together with every tool or widget function: an AI does not use what it is not told.
+- **Descriptions of tools stay below 1000 characters** and name the guide. Apps cut longer ones.
+
 ## Mandatory Verification Gate
 Before releasing any new wallpaper, shader, widget, or engine change:
 1. Visually inspect 1920×1080 rendered screenshots to confirm full visual fidelity (no banding, tiling, missing elements, or regressions).

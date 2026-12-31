@@ -223,8 +223,26 @@ namespace Arkuzo
             foreach (object t in list) names.Add((string)At(t, "name"));
             Console.WriteLine("      " + names.Count + " tools, " + Json.Serialize(list).Length / 1024 + " KB");
 
+            foreach (object t in list) Check(((string)At(t, "description")).Length <= 1000, "short enough for every app: " + At(t, "name"), ((string)At(t, "description")).Length);
+            string first = (string)typeof(ManagerForm).GetField("McpInstructions", Private | BindingFlags.Static).GetRawConstantValue();
+            Check(first.Length <= 1000 && first.IndexOf("Call guide first") < 200, "the first thing an AI reads names the guide", first.Length);
+
+            // the guide: its tools exist, and its example is a widget that works
+            string guide = (string)await Tool("guide");
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(guide, "`([a-z]+(?:_[a-z]+)+)(?: \\{[^`]*)?`|^([a-z_]+) +\\{", System.Text.RegularExpressions.RegexOptions.Multiline))
+            {
+                string named = m.Groups[1].Value + m.Groups[2].Value;
+                if (named != "full_rights_for_widgets" && named != "add_programs" && named != "add_calendar") Check(names.Contains(named), "the guide names a tool that exists: " + named);
+            }
+            System.Text.RegularExpressions.MatchCollection parts = System.Text.RegularExpressions.Regex.Matches(guide, "```(?:json|html)\\r?\\n(.*?)```", System.Text.RegularExpressions.RegexOptions.Singleline);
+            object o = await Tool("write_widget", Json.Serialize(new Dictionary<string, object> { { "id", "to-do" }, { "files", new Dictionary<string, object> { { "widget.json", parts[0].Groups[1].Value }, { "index.html", parts[1].Groups[1].Value } } } }));
+            Check(parts.Count == 2 && (string)At(o, "widget") == "own_to-do" && true.Equals(At(o, "on")), "the example of the guide is a widget", o);
+            await Tool("delete_widget", "{\"widget\":\"to-do\"}");
+            Check(((string)await Tool("guide", "{\"topic\":\"widgets\"}")).Contains("arkuzo.onCalendar") && ((string)await Tool("guide", "{\"topic\":\"launcher\"}")).Contains("arkuzo.open("), "the reference and the source of a widget");
+            Check(Error(await Tool("guide", "{\"topic\":\"../../x\"}"), "topic"), "no other files");
+
             // displays and themes
-            object o = await Tool("get_state");
+            o = await Tool("get_state");
             Check((string)At(o, "displays", "0", "theme") == "Alpha" && (string)At(o, "displays", "1", "display") == "Display 2" && At(o, "settings", "quality") as string == "high", "get_state", o);
             o = await Tool("list_themes");
             Check(Row(o, "id", "Beta") != null && true.Equals(At(Row(o, "id", "Alpha"), "shown")), "list_themes", o);

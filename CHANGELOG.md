@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.17.2] - 2026-12-31 (Beta)
+- AI access: a guide for AIs with step by step recipes, a complete example widget and the source of the ready-made ones. Until now some AI apps cut the long description of widgets, so the AI saw the new functions but not how to use them
+
 ## [1.17.1] - 2026-12-31 (Beta)
 - Notes look like the other widgets now: the card, font and colors of the look you chose, instead of colored paper. Notes you already added stay as they are, add them again for the new look
 - Typing in a widget is readable in light looks too

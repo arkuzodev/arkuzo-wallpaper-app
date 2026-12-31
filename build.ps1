@@ -38,6 +38,8 @@ $args = @(
   "/resource:$root\assets\setup.jpg,setup.jpg",
   "/resource:$root\assets\setup-logo.png,setup-logo.png",
   "/resource:$list,files.txt",
+  "/resource:$root\docs\ai-guide.md,ai-guide.md",
+  "/resource:$root\docs\widgets.md,widgets.md",
   "/reference:System.dll",
   "/reference:System.Core.dll",
   "/reference:System.Drawing.dll",

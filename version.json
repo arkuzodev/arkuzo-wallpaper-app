@@ -1,10 +1,8 @@
 {
-  "version": "1.17.1",
+  "version": "1.17.2",
   "date": "2026-12-31",
   "notes": [
-    "Notes look like the other widgets now: the card, font and colors of the look you chose",
-    "Typing in a widget is readable in light looks too",
-    "AI access: AIs are told about the ready-made widgets, programs and calendars, and see whether full rights for widgets are on"
+    "AI access: a guide for AIs with step by step recipes and a complete example widget, so they know how to build interactive widgets, launchers and calendars"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"
