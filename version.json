@@ -1,8 +1,8 @@
 {
-  "version": "1.17.2",
+  "version": "1.17.3",
   "date": "2026-12-31",
   "notes": [
-    "AI access: a guide for AIs with step by step recipes and a complete example widget, so they know how to build interactive widgets, launchers and calendars"
+    "AIs now get a full guide to custom widgets: design rules, tested building blocks for dragging, timers, internet and charts, and how to find a mistake"
   ],
   "downloadUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/archive/refs/heads/beta.zip",
   "releaseUrl": "https://github.com/arkuzodev/arkuzo-wallpaper-app/releases/latest"

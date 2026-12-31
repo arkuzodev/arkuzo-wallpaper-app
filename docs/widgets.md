@@ -34,7 +34,7 @@ A widget is a folder with a `widget.json` and a web page. Arkuzo puts it on the 
 | `name` | Shown in Arkuzo. A widget with the same name replaces the older copy when it is added. |
 | `entry` | The page to show. `index.html` if left out. |
 | `width`, `height` | The size at 100 %, frame included. |
-| `frame` | `true` puts the widget in the card of the look the user chose. `false` leaves it free on the wallpaper. |
+| `frame` | `true` puts the widget in the card of the look the user chose, which has its own background and about 16 pixels of space inside. `false` leaves it free on the wallpaper. |
 | `pc` | `true` if it needs the PC readings. |
 | `interactive` | `true` lets clicks, drags and the mouse wheel through to the page. See [Clicks and drags](#clicks-and-drags). |
 | `internet` | The sites it loads from: `"api.example.com"`, `"*.example.com"`, or `"*"` for any. The user has to allow it once. |
@@ -100,9 +100,10 @@ arkuzo.onSaved(data => { if (data) count = data.count; });
 ```
 
 - **Typing works in `<input>` and `<textarea>`.** When one is clicked, Arkuzo lays a text box over it that looks the same. The page gets `input` events while the user types and `change` at the end. Enter or Escape closes it, Ctrl+Enter in one with several lines. There are no other key presses.
-- A drag stops at the edge of the widget. The right mouse button stays with Windows.
+- During a drag the mouse stays inside the widget: at the edge it goes no further, and `pointerup` always comes. The right mouse button stays with Windows.
 - Leave out what opens a window of its own, such as `<select>` or a date field, and the drag and drop of HTML (`draggable`).
 - Desktop icons that lie on an interactive widget cannot be clicked.
+- The page gets the look first, then `onSaved`, then the `load` of each option, then programs, calendars and PC readings.
 - Wait for `onSaved` before you save, or you replace what is there. What a widget saves survives updates, profile changes and a new version of the widget. Do not keep passwords in it: a theme could read them.
 
 ## Programs

@@ -225,7 +225,7 @@ namespace Arkuzo
 
             foreach (object t in list) Check(((string)At(t, "description")).Length <= 1000, "short enough for every app: " + At(t, "name"), ((string)At(t, "description")).Length);
             string first = (string)typeof(ManagerForm).GetField("McpInstructions", Private | BindingFlags.Static).GetRawConstantValue();
-            Check(first.Length <= 1000 && first.IndexOf("Call guide first") < 200, "the first thing an AI reads names the guide", first.Length);
+            Check(first.Length <= 1000 && first.IndexOf("write_widget") < 200 && first.IndexOf("Call guide first") < 400, "the first thing an AI reads names the guide", first.Length);
 
             // the guide: its tools exist, and its example is a widget that works
             string guide = (string)await Tool("guide");

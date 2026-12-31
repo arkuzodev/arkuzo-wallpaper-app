@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.17.3] - 2026-12-31 (Beta)
+- The guide for AIs is now all about custom widgets: the steps, design rules so that a widget fits the chosen look, tested building blocks for dragging, timers, internet and charts, and how to find a mistake
+
 ## [1.17.2] - 2026-12-31 (Beta)
 - AI access: a guide for AIs with step by step recipes, a complete example widget and the source of the ready-made ones. Until now some AI apps cut the long description of widgets, so the AI saw the new functions but not how to use them
 
